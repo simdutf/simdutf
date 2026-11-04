@@ -4,23 +4,16 @@ namespace {
 namespace utf8_to_latin1 {
 using namespace simd;
 
-simdutf_really_inline size_t convert_1_2_byte_utf8_block_to_latin1(
-    const char *in, uint64_t utf8_leading_mask, char *&latin1_output) {
-  size_t consumed = 64;
-  if (uint8_t(in[63]) >= 0xc0) {
-    utf8_leading_mask &= ~(uint64_t(1) << 63);
-    consumed = 63;
-  }
-  latin1_output += convert_1_2_byte_utf8_to_latin1_16(
-      in, uint16_t(utf8_leading_mask), latin1_output);
-  latin1_output += convert_1_2_byte_utf8_to_latin1_16(
-      in + 16, uint16_t(utf8_leading_mask >> 16), latin1_output);
-  latin1_output += convert_1_2_byte_utf8_to_latin1_16(
-      in + 32, uint16_t(utf8_leading_mask >> 32), latin1_output);
-  latin1_output += convert_1_2_byte_utf8_to_latin1_16(
-      in + 48, uint16_t(utf8_leading_mask >> 48), latin1_output);
-  return consumed;
-}
+// Leading bytes counted back from the end of the input for the dynamic
+// safety margin: the least value proved in formal/safety_margins for the
+// kernels that compile this header. The LoongArch stores need 0,
+// but the 16-byte loads at pos + 51 need at least 2; the other kernels'
+// stores need 3.
+#if defined(SIMDUTF_IS_LSX) || defined(SIMDUTF_IS_LASX)
+constexpr size_t latin1_leading_bytes = 2;
+#else
+constexpr size_t latin1_leading_bytes = 3;
+#endif
 
 simdutf_really_inline simd8<uint8_t>
 check_special_cases(const simd8<uint8_t> input, const simd8<uint8_t> prev1) {
@@ -175,11 +168,11 @@ struct validating_transcoder {
     // last 16 bytes, and if the data is valid, then it is entirely safe because
     // 16 UTF-8 bytes generate at least 4 bytes. However, you cannot
     // generally assume that you have valid UTF-8 input, so we are going to go
-    // back from the end counting 3 leading bytes, the margin proved in
-    // formal/safety_margins.
+    // back from the end counting latin1_leading_bytes leading bytes, the margin
+    // proved in formal/safety_margins.
     size_t leading_byte = 0;
     size_t margin = size;
-    for (; margin > 0 && leading_byte < 3; margin--) {
+    for (; margin > 0 && leading_byte < latin1_leading_bytes; margin--) {
       leading_byte += (int8_t(in[margin - 1]) >
                        -65); // twos complement of -65 is 1011 1111 ...
     }
@@ -253,15 +246,15 @@ struct validating_transcoder {
     // last 16 bytes, and if the data is valid, then it is entirely safe because
     // 16 UTF-8 bytes generate at least 4 bytes. However, you cannot
     // generally assume that you have valid UTF-8 input, so we are going to go
-    // back from the end counting 3 leading bytes, the margin proved in
-    // formal/safety_margins.
+    // back from the end counting latin1_leading_bytes leading bytes, the margin
+    // proved in formal/safety_margins.
     size_t leading_byte = 0;
     size_t margin = size;
-    for (; margin > 0 && leading_byte < 3; margin--) {
+    for (; margin > 0 && leading_byte < latin1_leading_bytes; margin--) {
       leading_byte += (int8_t(in[margin - 1]) > -65);
     }
-    // If the input is long enough, then we have that margin is the third last
-    // leading byte.
+    // If the input is long enough, then margin is the position of the
+    // latin1_leading_bytes-th last leading byte.
     const size_t safety_margin = size - margin + 1; // to avoid overruns!
     while (pos + 64 + safety_margin <= size) {
       simd8x64<int8_t> input(reinterpret_cast<const int8_t *>(in + pos));

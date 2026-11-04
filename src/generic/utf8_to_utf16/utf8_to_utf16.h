@@ -4,37 +4,16 @@ namespace {
 namespace utf8_to_utf16 {
 using namespace simd;
 
-// In valid UTF-8, a 3-byte or 4-byte character has two adjacent continuation
-// bytes unless it starts at byte 62 (a lead at byte 63 is left for the next
-// block). Invalid input is caught by the validation as usual.
-simdutf_really_inline bool
-is_1_2_byte_utf8_block(const char *in, uint64_t utf8_continuation_mask) {
-  return (utf8_continuation_mask & (utf8_continuation_mask >> 1)) == 0 &&
-         uint8_t(in[62]) < 0xe0;
-}
-
-// Converts a block with only 1-byte and 2-byte characters, 16 bytes at a
-// time. Each chunk can write up to 8 code units past its output. A lead byte
-// at position 63 is left for the next block, so blocks still start on a code
-// point.
-template <endianness endian>
-simdutf_really_inline size_t convert_1_2_byte_utf8_block_to_utf16(
-    const char *in, uint64_t utf8_leading_mask, char16_t *&utf16_output) {
-  size_t consumed = 64;
-  if (uint8_t(in[63]) >= 0xc0) {
-    utf8_leading_mask &= ~(uint64_t(1) << 63);
-    consumed = 63;
-  }
-  utf16_output += convert_1_2_byte_utf8_to_utf16_16<endian>(
-      in, uint16_t(utf8_leading_mask), utf16_output);
-  utf16_output += convert_1_2_byte_utf8_to_utf16_16<endian>(
-      in + 16, uint16_t(utf8_leading_mask >> 16), utf16_output);
-  utf16_output += convert_1_2_byte_utf8_to_utf16_16<endian>(
-      in + 32, uint16_t(utf8_leading_mask >> 32), utf16_output);
-  utf16_output += convert_1_2_byte_utf8_to_utf16_16<endian>(
-      in + 48, uint16_t(utf8_leading_mask >> 48), utf16_output);
-  return consumed;
-}
+// Leading bytes counted back from the end of the input for the dynamic
+// safety margin: the least value proved in formal/safety_margins for the
+// kernels that compile this header. The arm64 stores need 2;
+// the 16-byte loads at pos + 51 need at least 2 everywhere; the other
+// kernels' stores need 3.
+#if defined(SIMDUTF_IS_ARM64)
+constexpr size_t utf16_leading_bytes = 2;
+#else
+constexpr size_t utf16_leading_bytes = 3;
+#endif
 
 simdutf_really_inline simd8<uint8_t>
 check_special_cases(const simd8<uint8_t> input, const simd8<uint8_t> prev1) {
@@ -205,15 +184,15 @@ struct validating_transcoder {
     // last 16 bytes, and if the data is valid, then it is entirely safe because
     // 16 UTF-8 bytes generate much more than 8 bytes. However, you cannot
     // generally assume that you have valid UTF-8 input, so we are going to go
-    // back from the end counting 3 leading bytes, the margin proved in
-    // formal/safety_margins.
+    // back from the end counting utf16_leading_bytes leading bytes, the margin
+    // proved in formal/safety_margins.
     size_t leading_byte = 0;
     size_t margin = size;
-    for (; margin > 0 && leading_byte < 3; margin--) {
+    for (; margin > 0 && leading_byte < utf16_leading_bytes; margin--) {
       leading_byte += (int8_t(in[margin - 1]) > -65);
     }
-    // If the input is long enough, then we have that margin is the third last
-    // leading byte.
+    // If the input is long enough, then margin is the position of the
+    // utf16_leading_bytes-th last leading byte.
     const size_t safety_margin = size - margin + 1; // to avoid overruns!
     while (pos + 64 + safety_margin <= size) {
       simd8x64<int8_t> input(reinterpret_cast<const int8_t *>(in + pos));
@@ -311,15 +290,15 @@ struct validating_transcoder {
     // last 16 bytes, and if the data is valid, then it is entirely safe because
     // 16 UTF-8 bytes generate much more than 8 bytes. However, you cannot
     // generally assume that you have valid UTF-8 input, so we are going to go
-    // back from the end counting 3 leading bytes, the margin proved in
-    // formal/safety_margins.
+    // back from the end counting utf16_leading_bytes leading bytes, the margin
+    // proved in formal/safety_margins.
     size_t leading_byte = 0;
     size_t margin = size;
-    for (; margin > 0 && leading_byte < 3; margin--) {
+    for (; margin > 0 && leading_byte < utf16_leading_bytes; margin--) {
       leading_byte += (int8_t(in[margin - 1]) > -65);
     }
-    // If the input is long enough, then we have that margin is the third last
-    // leading byte.
+    // If the input is long enough, then margin is the position of the
+    // utf16_leading_bytes-th last leading byte.
     const size_t safety_margin = size - margin + 1; // to avoid overruns!
     while (pos + 64 + safety_margin <= size) {
       simd8x64<int8_t> input(reinterpret_cast<const int8_t *>(in + pos));
