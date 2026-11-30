@@ -605,6 +605,25 @@ void base64_decode_block(char *out, const char *src) {
   vst3q_u8((uint8_t *)out, outvec);
 }
 
+// decode a block of 64 sextets, already in registers, and output 48 bytes
+simdutf_really_inline void base64_decode_block(char *out, const block64 &b) {
+  // De-interleave as vld4q_u8 would: str.val[k] holds the bytes at 4i + k.
+  const uint8x16_t even0 = vuzp1q_u8(b.chunks[0], b.chunks[1]);
+  const uint8x16_t odd0 = vuzp2q_u8(b.chunks[0], b.chunks[1]);
+  const uint8x16_t even1 = vuzp1q_u8(b.chunks[2], b.chunks[3]);
+  const uint8x16_t odd1 = vuzp2q_u8(b.chunks[2], b.chunks[3]);
+  uint8x16x4_t str;
+  str.val[0] = vuzp1q_u8(even0, even1);
+  str.val[1] = vuzp1q_u8(odd0, odd1);
+  str.val[2] = vuzp2q_u8(even0, even1);
+  str.val[3] = vuzp2q_u8(odd0, odd1);
+  uint8x16x3_t outvec;
+  outvec.val[0] = vsliq_n_u8(vshrq_n_u8(str.val[1], 4), str.val[0], 2);
+  outvec.val[1] = vsliq_n_u8(vshrq_n_u8(str.val[2], 2), str.val[1], 4);
+  outvec.val[2] = vsliq_n_u8(str.val[3], str.val[2], 6);
+  vst3q_u8((uint8_t *)out, outvec);
+}
+
 static size_t compress_block_single(block64 *b, uint64_t mask, char *output) {
   const size_t pos64 = trailing_zeroes(mask);
   const int8_t pos = pos64 & 0xf;
@@ -682,15 +701,17 @@ template <typename T> bool is_power_of_two(T x) { return (x & (x - 1)) == 0; }
 
 template <bool base64_url, bool default_or_url>
 simdutf_really_inline void decode_fixed_lines_impl(char *&dst, const char *&src,
-                                                   const char *srcend) {
+                                                   const char *srcend,
+                                                   size_t consumed) {
   base64_lines::plan plan;
-  if (!base64_lines::make_plan(src, size_t(srcend - src), plan, 256)) {
+  // Lines up to 256 characters: with longer lines, line breaks are rare
+  // enough that the general decoder is faster on Apple M4.
+  if (!base64_lines::make_plan(src, size_t(srcend - src), plan, 256, consumed,
+                               256)) {
     return;
   }
-  constexpr size_t batch = 8;
-  char local[batch * 64];
-  size_t n = 0;
-  size_t i = 0;
+  src += plan.skip;
+  size_t i = plan.start;
   while (base64_lines::has_room(src, srcend)) {
     const base64_lines::step &s = plan.steps[i];
     block64 b;
@@ -700,36 +721,48 @@ simdutf_really_inline void decode_fixed_lines_impl(char *&dst, const char *&src,
     if (m != 0 || base64_lines::check_eol(src, s) != 0) {
       break;
     }
-    copy_block(&b, local + 64 * n);
+    // Decode in registers: staging the block in a stack buffer made the
+    // speed depend on the relative alignment of the input and the output.
+    base64_decode_block(dst, b);
+    dst += 48;
     src += s.advance;
     i = i + 1 == plan.cycle ? 0 : i + 1;
-    if (++n == batch) {
-      for (size_t k = 0; k < batch; k++) {
-        base64_decode_block(dst + 48 * k, local + 64 * k);
-      }
-      dst += 48 * batch;
-      n = 0;
-    }
   }
-  for (size_t k = 0; k < n; k++) {
-    base64_decode_block(dst + 48 * k, local + 64 * k);
-  }
-  dst += 48 * n;
 }
 
+// consumed: characters before src, decoded as plain base64 (no line break).
 template <bool base64_url, bool default_or_url>
 static inline base64_lines::progress
-decode_fixed_lines(char *dst, const char *src, const char *srcend) {
+decode_fixed_lines(char *dst, const char *src, const char *srcend,
+                   size_t consumed) {
   char *out = dst;
   const char *in = src;
-  decode_fixed_lines_impl<base64_url, default_or_url>(out, in, srcend);
+  decode_fixed_lines_impl<base64_url, default_or_url>(out, in, srcend,
+                                                      consumed);
   return {size_t(in - src), size_t(out - dst)};
 }
 
 template <bool base64_url, bool default_or_url>
 static inline base64_lines::progress
-decode_fixed_lines(char *, const char16_t *, const char16_t *) {
+decode_fixed_lines(char *, const char16_t *, const char16_t *, size_t) {
   return {0, 0};
+}
+
+// Whether the first line could be 64 to 127 characters long, as with PEM (64)
+// and MIME (76): a line break among characters 64 to 127. Shorter lines do
+// not take the fast path. The caller ensures 128 readable bytes.
+static simdutf_really_inline bool early_line_break(const char *src) {
+  const uint8_t *in = reinterpret_cast<const uint8_t *>(src) + 64;
+  const uint8x16_t nl = vdupq_n_u8('\n');
+  const uint8x16_t any = vorrq_u8(
+      vorrq_u8(vceqq_u8(vld1q_u8(in), nl), vceqq_u8(vld1q_u8(in + 16), nl)),
+      vorrq_u8(vceqq_u8(vld1q_u8(in + 32), nl),
+               vceqq_u8(vld1q_u8(in + 48), nl)));
+  return vmaxvq_u8(any) != 0;
+}
+
+static simdutf_really_inline bool early_line_break(const char16_t *) {
+  return false;
 }
 
 template <bool base64_url, bool ignore_garbage, bool default_or_url,
@@ -763,9 +796,14 @@ compress_decode_base64(char *dst, const char_type *src, size_t srclen,
   constexpr size_t block_size = 10;
   simdutf_indeterminate char buffer[block_size * 64];
   char *bufferptr = buffer;
-  {
+  // Fixed-length lines (see base64_lines.h): short lines are found here,
+  // longer ones when the first line break reaches the loop below. Clean
+  // inputs never search for a line break past their first 128 characters.
+  bool try_lines = size_t(srcend - src) >= 256;
+  if (try_lines && early_line_break(src)) {
+    try_lines = false;
     const base64_lines::progress p =
-        decode_fixed_lines<base64_url, default_or_url>(dst, src, srcend);
+        decode_fixed_lines<base64_url, default_or_url>(dst, src, srcend, 0);
     src += p.read;
     dst += p.written;
   }
@@ -791,6 +829,26 @@ compress_decode_base64(char *dst, const char_type *src, size_t srclen,
           }
           return {error_code::INVALID_BASE64_CHARACTER, size_t(src - srcinit),
                   size_t(dst - dstinit)};
+        }
+        // With long fixed-length lines, this is the first line break. Every
+        // block before it was clean and is still whole in the buffer.
+        if (try_lines) {
+          try_lines = false;
+          for (const char *pending = buffer; pending < bufferptr;
+               pending += 64) {
+            base64_decode_block(dst, pending);
+            dst += 48;
+          }
+          bufferptr = buffer;
+          const char_type *block = src - 64;
+          const base64_lines::progress p =
+              decode_fixed_lines<base64_url, default_or_url>(
+                  dst, block, srcend, size_t(block - srcinit));
+          if (p.read != 0) {
+            src = block + p.read;
+            dst += p.written;
+            continue;
+          }
         }
       }
 

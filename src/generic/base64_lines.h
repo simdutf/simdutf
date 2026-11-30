@@ -29,6 +29,8 @@ struct progress {
 struct plan {
   size_t cycle;
   size_t eol;
+  size_t skip;  // line-ending characters at src, before the first block
+  size_t start; // step of the first block
   step steps[max_cycle + max_group - 1];
 };
 
@@ -43,19 +45,28 @@ simdutf_really_inline bool has_room(const char *src, const char *srcend,
   return size_t(srcend - src) >= offset + 68;
 }
 
+// Plans for lines of 64 to max_line characters (max_line <= 1022).
+//
+// The first line starts `consumed` characters before src. The caller has
+// already decoded those characters as plain base64 blocks, so they hold no
+// line break; consumed is a multiple of 64. The plan resumes at step
+// consumed / 64 of the cycle, or, if the first line ends exactly at src,
+// after its line ending (skip), at the start of the cycle.
 static inline bool make_plan(const char *src, size_t len, plan &p,
-                             size_t min_len) {
-  if (len < min_len) {
+                             size_t min_len, size_t consumed = 0,
+                             size_t max_line = 1022) {
+  if (len < min_len || consumed > max_line) {
     return false;
   }
-  const void *newline = std::memchr(src, '\n', len < 1024 ? len : 1024);
+  const size_t limit = max_line + 2 - consumed;
+  const void *newline = std::memchr(src, '\n', len < limit ? len : limit);
   if (newline == nullptr) {
     return false;
   }
-  const size_t n = size_t(static_cast<const char *>(newline) - src);
-  const size_t eol = (n > 0 && src[n - 1] == '\r') ? 2 : 1;
-  const size_t line = n + 1 - eol;
-  if (line < 64) {
+  const size_t r = size_t(static_cast<const char *>(newline) - src);
+  const size_t eol = (r > 0 && src[r - 1] == '\r') ? 2 : 1;
+  const size_t line = consumed + r + 1 - eol;
+  if (line < 64 || line > max_line || line < consumed) {
     return false;
   }
   size_t g = line, h = 64;
@@ -70,6 +81,10 @@ static inline bool make_plan(const char *src, size_t len, plan &p,
   }
   p.cycle = cycle;
   p.eol = eol;
+  // When line == consumed, the first line ends at src: skip its line ending
+  // and start a new cycle (consumed / 64 == cycle).
+  p.skip = line == consumed ? eol : 0;
+  p.start = line == consumed ? 0 : consumed / 64;
   const uint8_t eol_bytes[2] = {uint8_t(eol == 2 ? '\r' : '\n'), uint8_t('\n')};
   const uint8_t full_bytes[2] = {0xff, uint8_t(eol == 2 ? 0xff : 0)};
   uint16_t expect;
