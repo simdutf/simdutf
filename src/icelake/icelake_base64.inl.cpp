@@ -428,13 +428,16 @@ load_gap_block(const char *src, size_t eol, const base64_lines::step &s) {
 simdutf_really_inline void decode_fixed_lines_impl(char *&dst, const char *&src,
                                                    const char *srcend,
                                                    const __m512i lookup0,
-                                                   const __m512i lookup1) {
+                                                   const __m512i lookup1,
+                                                   size_t consumed) {
   base64_lines::plan plan;
-  if (!base64_lines::make_plan(src, size_t(srcend - src), plan, 2048)) {
+  if (!base64_lines::make_plan(src, size_t(srcend - src), plan, 2048,
+                               consumed)) {
     return;
   }
+  src += plan.skip;
   const size_t cycle = plan.cycle;
-  size_t i = 0;
+  size_t i = plan.start;
   for (;;) {
     const base64_lines::step &s0 = plan.steps[i];
     const base64_lines::step &s1 = plan.steps[i + 1];
@@ -480,19 +483,33 @@ simdutf_really_inline void decode_fixed_lines_impl(char *&dst, const char *&src,
   }
 }
 
+// consumed: characters before src, decoded as plain base64 (no line break).
 static inline base64_lines::progress
 decode_fixed_lines(char *dst, const char *src, const char *srcend,
-                   const __m512i lookup0, const __m512i lookup1) {
+                   const __m512i lookup0, const __m512i lookup1,
+                   size_t consumed) {
   char *out = dst;
   const char *in = src;
-  decode_fixed_lines_impl(out, in, srcend, lookup0, lookup1);
+  decode_fixed_lines_impl(out, in, srcend, lookup0, lookup1, consumed);
   return {size_t(in - src), size_t(out - dst)};
 }
 
 static inline base64_lines::progress
 decode_fixed_lines(char *, const char16_t *, const char16_t *, const __m512i,
-                   const __m512i) {
+                   const __m512i, size_t) {
   return {0, 0};
+}
+
+// Whether the first line could be 64 to 127 characters long, as with PEM (64)
+// and MIME (76): a line break among characters 64 to 127. Shorter lines do
+// not take the fast path. The caller ensures 128 readable bytes.
+static simdutf_really_inline bool early_line_break(const char *src) {
+  return _mm512_cmpeq_epi8_mask(_mm512_loadu_si512(src + 64),
+                                _mm512_set1_epi8('\n')) != 0;
+}
+
+static simdutf_really_inline bool early_line_break(const char16_t *) {
+  return false;
 }
 
 template <bool base64_url, bool ignore_garbage, bool default_or_url,
@@ -538,9 +555,14 @@ compress_decode_base64(char *dst, const chartype *src, size_t srclen,
   constexpr size_t block_size = 6;
   simdutf_indeterminate char buffer[block_size * 64];
   char *bufferptr = buffer;
-  {
+  // Fixed-length lines (see base64_lines.h): short lines are found here,
+  // longer ones when the first line break stops the clean loop below. Clean
+  // inputs never search for a line break past their first 128 characters.
+  bool try_lines = size_t(srcend - src) >= 2048;
+  if (try_lines && early_line_break(src)) {
+    try_lines = false;
     const base64_lines::progress p =
-        decode_fixed_lines(dst, src, srcend, lookup0, lookup1);
+        decode_fixed_lines(dst, src, srcend, lookup0, lookup1, 0);
     src += p.read;
     dst += p.written;
   }
@@ -598,6 +620,13 @@ compress_decode_base64(char *dst, const chartype *src, size_t srclen,
       const __m512i p6 = base64_pack(t6);
       const __m512i p7 = base64_pack(t7);
       if (simdutf_unlikely(_mm512_movepi8_mask(any) != 0)) {
+        // With long fixed-length lines, the first line break stops this loop.
+        if (try_lines) {
+          const base64_lines::progress p = decode_fixed_lines(
+              dst, src, srcend, lookup0, lookup1, size_t(src - srcinit));
+          src += p.read;
+          dst += p.written;
+        }
         break;
       }
       // Overlapping 64-byte stores for all but the last of the group: a later

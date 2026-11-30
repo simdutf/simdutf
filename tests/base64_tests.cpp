@@ -4470,9 +4470,15 @@ void check_tc39_read_includes_trailing_whitespace(
 TEST(base64_decode_fixed_line_lengths) {
   std::mt19937 gen((std::mt19937::result_type)(seed));
   std::uniform_int_distribution<int> byte_generator{0, 255};
-  for (size_t line : {64, 65, 72, 76, 77, 100, 128, 200}) {
+  // Lines of 128 characters or more (512 on icelake) are found once the
+  // decoder has consumed whole blocks of the first line as plain base64;
+  // multiples of 64 end exactly at a block boundary. arm64 takes lines up to
+  // 256 characters, icelake up to 1022.
+  for (size_t line :
+       {64,  65,  72,  76,  77,  100, 127, 128,  192,  200,  256,
+        257, 320, 511, 512, 513, 576, 600, 1000, 1022, 1023, 1024}) {
     for (const char *eol : {"\n", "\r\n"}) {
-      for (size_t len : {200, 1000, 3001}) {
+      for (size_t len : {200, 1000, 3001, 8000}) {
         std::vector<char> source(len);
         for (char &c : source) {
           c = char(byte_generator(gen));
