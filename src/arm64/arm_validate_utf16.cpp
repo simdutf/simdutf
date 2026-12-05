@@ -1,5 +1,26 @@
 template <endianness big_endian>
+simdutf_really_inline bool arm_validate_utf16_last_block(const char16_t *start,
+                                                         const char16_t *end) {
+  const char16_t *input = end - 16;
+  const bool prev_is_lead =
+      input != start &&
+      (scalar::utf16::swap_if_needed<big_endian>(input[-1]) & 0xfc00) == 0xd800;
+  const uint8x16_t b0 = vld1q_u8(reinterpret_cast<const uint8_t *>(input));
+  const uint8x16_t b1 = vld1q_u8(reinterpret_cast<const uint8_t *>(input + 8));
+  const simd8<uint8_t> in =
+      big_endian == endianness::LITTLE ? vuzp2q_u8(b0, b1) : vuzp1q_u8(b0, b1);
+  const uint8x16_t top = in & simd8<uint8_t>::splat(0xfc);
+  const uint8x16_t lead = vceqq_u8(top, simd8<uint8_t>::splat(0xd8));
+  const uint8x16_t trail = vceqq_u8(top, simd8<uint8_t>::splat(0xdc));
+  const uint8x16_t prev = vdupq_n_u8(prev_is_lead ? 0xff : 0);
+  const uint8x16_t err = vorrq_u8(veorq_u8(vextq_u8(prev, lead, 15), trail),
+                                  vextq_u8(lead, vdupq_n_u8(0), 15));
+  return simd8<bool>(err).to_bitmask64() == 0;
+}
+
+template <endianness big_endian>
 const char16_t *arm_validate_utf16(const char16_t *input, size_t size) {
+  const char16_t *start = input;
   const char16_t *end = input + size;
   const auto v_d8 = simd8<uint8_t>::splat(0xd8);
   const auto v_fc = simd8<uint8_t>::splat(0xfc);
@@ -25,7 +46,12 @@ const char16_t *arm_validate_utf16(const char16_t *input, size_t size) {
     prev_lead = lead;
     input += 16;
   }
-  return input - (vgetq_lane_u8(prev_lead, 15) != 0);
+  const bool carry = vgetq_lane_u8(prev_lead, 15) != 0;
+  if (size >= 16 && (input != end || carry)) {
+    return arm_validate_utf16_last_block<big_endian>(start, end) ? end
+                                                                 : nullptr;
+  }
+  return input;
 }
 
 template <endianness big_endian>
@@ -80,6 +106,9 @@ const result arm_validate_utf16_with_errors(const char16_t *input,
     }
     prev_lead = lead;
     input += 16;
+  }
+  if (size >= 16 && arm_validate_utf16_last_block<big_endian>(start, end)) {
+    return result(error_code::SUCCESS, size);
   }
   return result(error_code::SUCCESS,
                 (input - start) - (vgetq_lane_u8(prev_lead, 15) != 0));
