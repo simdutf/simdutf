@@ -19,6 +19,9 @@ const char16_t *arm_validate_utf16(const char16_t *input, size_t size) {
     const auto t0 = in0.shr<8>();
     const auto t1 = in1.shr<8>();
     const simd8<uint8_t> in = simd16<uint16_t>::pack(t0, t1);
+    // 1. Lead surrogates are 0xD800..0xDBFF, trail surrogates 0xDC00..0xDFFF.
+    //    Every trail must follow a lead: compare the trail lanes against the
+    //    lead lanes shifted by one, carrying the previous block's last lane.
     const uint8x16_t top = in & v_fc;
     const uint8x16_t lead = vceqq_u8(top, v_d8);
     const uint8x16_t trail = vceqq_u8(top, v_dc);
@@ -29,6 +32,7 @@ const char16_t *arm_validate_utf16(const char16_t *input, size_t size) {
     prev_lead = lead;
     input += 16;
   }
+  // A lead in the last lane is left for the scalar tail.
   return input - (vgetq_lane_u8(prev_lead, 15) != 0);
 }
 
@@ -79,17 +83,23 @@ const result arm_validate_utf16_with_errors(const char16_t *input,
     const auto t0 = in0.shr<8>();
     const auto t1 = in1.shr<8>();
     const simd8<uint8_t> in = simd16<uint16_t>::pack(t0, t1);
+    // 1. Lead surrogates are 0xD800..0xDBFF, trail surrogates 0xDC00..0xDFFF.
+    //    Every trail must follow a lead: compare the trail lanes against the
+    //    lead lanes shifted by one, carrying the previous block's last lane.
     const uint8x16_t top = in & v_fc;
     const uint8x16_t lead = vceqq_u8(top, v_d8);
     const uint8x16_t trail = vceqq_u8(top, v_dc);
     const uint8x16_t err = veorq_u8(vextq_u8(prev_lead, lead, 15), trail);
     if (vmaxvq_u8(err) != 0) {
+      // The scalar code finds the exact position, starting from the carried
+      // lead if there is one.
       return result(error_code::SURROGATE,
                     (input - start) - (vgetq_lane_u8(prev_lead, 15) != 0));
     }
     prev_lead = lead;
     input += 16;
   }
+  // A lead in the last lane is left for the scalar tail.
   return result(error_code::SUCCESS,
                 (input - start) - (vgetq_lane_u8(prev_lead, 15) != 0));
 }
