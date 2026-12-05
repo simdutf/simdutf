@@ -1,5 +1,49 @@
 // depends on "tables/utf8_to_utf16_tables.h"
 
+template <endianness big_endian>
+simdutf_really_inline size_t convert_1_2_byte_utf8_to_utf16_16(
+    const char *input, uint16_t leading_mask, char16_t *utf16_output) {
+  const auto in = vector_u8::load(input);
+  const auto next = vector_u8::load(input + 1);
+  const auto is_lead = in >= vector_u8(0xc0);
+  const auto combined = in.shl<6>() | (next & uint8_t(0x3f));
+  const vector_u8 low = vec_sel(in.value, combined.value, is_lead.value);
+  const vector_u8 high =
+      in.shr<2>() & vector_u8(vec_and(is_lead.value, vec_splats(uint8_t(7))));
+  const uint8_t lo = uint8_t(leading_mask);
+  const uint8_t hi = uint8_t(leading_mask >> 8);
+  uint64_t indexes[2] = {tables::utf8_to_latin1::pack_8[lo],
+                         tables::utf8_to_latin1::pack_8[hi] +
+                             0x0808080808080808};
+#if SIMDUTF_IS_BIG_ENDIAN
+  indexes[0] = __builtin_bswap64(indexes[0]);
+  indexes[1] = __builtin_bswap64(indexes[1]);
+#endif
+  const auto shuffle = vector_u8::load(indexes);
+  const auto low_packed = shuffle.lookup_16(low);
+  const auto high_packed = shuffle.lookup_16(high);
+  vec_u8_t perm_first, perm_second;
+  if (big_endian) {
+    perm_first =
+        vec_u8_t{16, 0, 17, 1, 18, 2, 19, 3, 20, 4, 21, 5, 22, 6, 23, 7};
+    perm_second =
+        vec_u8_t{24, 8, 25, 9, 26, 10, 27, 11, 28, 12, 29, 13, 30, 14, 31, 15};
+  } else {
+    perm_first =
+        vec_u8_t{0, 16, 1, 17, 2, 18, 3, 19, 4, 20, 5, 21, 6, 22, 7, 23};
+    perm_second =
+        vec_u8_t{8, 24, 9, 25, 10, 26, 11, 27, 12, 28, 13, 29, 14, 30, 15, 31};
+  }
+  const vector_u8 first =
+      vec_perm(low_packed.value, high_packed.value, perm_first);
+  const vector_u8 second =
+      vec_perm(low_packed.value, high_packed.value, perm_second);
+  const size_t lo_count = count_ones(lo);
+  first.store(utf16_output);
+  second.store(utf16_output + lo_count);
+  return lo_count + count_ones(hi);
+}
+
 // Convert up to 12 bytes from utf8 to utf16 using a mask indicating the
 // end of the code points. Only the least significant 12 bits of the mask
 // are accessed.

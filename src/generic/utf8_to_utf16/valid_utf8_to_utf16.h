@@ -29,6 +29,11 @@ simdutf_warn_unused size_t convert_valid(const char *input, size_t size,
       // -65 is 0b10111111 in two-complement's, so largest possible continuation
       // byte
       uint64_t utf8_leading_mask = ~utf8_continuation_mask;
+      if (is_1_2_byte_utf8_block(input + pos, utf8_continuation_mask)) {
+        pos += convert_1_2_byte_utf8_block_to_utf16<endian>(
+            input + pos, utf8_leading_mask, utf16_output);
+        continue;
+      }
       // The *start* of code points is not so useful, rather, we want the *end*
       // of code points.
       uint64_t utf8_end_of_code_point_mask = utf8_leading_mask >> 1;
