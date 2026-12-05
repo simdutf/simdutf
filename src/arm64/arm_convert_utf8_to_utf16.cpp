@@ -1,3 +1,4 @@
+// depends on "tables/utf8_to_latin1_tables.h"
 template <endianness big_endian>
 simdutf_really_inline size_t convert_1_2_byte_utf8_to_utf16_16(
     const char *input, uint16_t leading_mask, char16_t *utf16_output) {

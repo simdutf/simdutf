@@ -4,12 +4,19 @@ namespace {
 namespace utf8_to_utf16 {
 using namespace simd;
 
+// In valid UTF-8, a 3-byte or 4-byte character has two adjacent continuation
+// bytes unless it starts at byte 62 (a lead at byte 63 is left for the next
+// block). Invalid input is caught by the validation as usual.
 simdutf_really_inline bool
 is_1_2_byte_utf8_block(const char *in, uint64_t utf8_continuation_mask) {
   return (utf8_continuation_mask & (utf8_continuation_mask >> 1)) == 0 &&
          uint8_t(in[62]) < 0xe0;
 }
 
+// Converts a block with only 1-byte and 2-byte characters, 16 bytes at a
+// time. Each chunk can write up to 8 code units past its output. A lead byte
+// at position 63 is left for the next block, so blocks still start on a code
+// point.
 template <endianness endian>
 simdutf_really_inline size_t convert_1_2_byte_utf8_block_to_utf16(
     const char *in, uint64_t utf8_leading_mask, char16_t *&utf16_output) {

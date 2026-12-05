@@ -1,4 +1,5 @@
 // depends on "tables/utf8_to_utf16_tables.h"
+// depends on "tables/utf8_to_latin1_tables.h"
 
 template <endianness big_endian>
 simdutf_really_inline size_t convert_1_2_byte_utf8_to_utf16_16(
