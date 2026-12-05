@@ -5,23 +5,28 @@ namespace utf8_to_utf16 {
 using namespace simd;
 
 // In valid UTF-8, a 3-byte or 4-byte character has two adjacent continuation
-// bytes unless it starts at byte 62 (a lead at byte 63 is left for the next
-// block). Invalid input is caught by the validation as usual.
+// bytes unless it starts at byte 62 or 63, which
+// convert_1_2_byte_utf8_block_to_utf16 leaves for the next block. Invalid
+// input is caught by the validation as usual.
 simdutf_really_inline bool
-is_1_2_byte_utf8_block(const char *in, uint64_t utf8_continuation_mask) {
-  return (utf8_continuation_mask & (utf8_continuation_mask >> 1)) == 0 &&
-         uint8_t(in[62]) < 0xe0;
+is_1_2_byte_utf8_block(uint64_t utf8_continuation_mask) {
+  return (utf8_continuation_mask & (utf8_continuation_mask >> 1)) == 0;
 }
 
 // Converts a block with only 1-byte and 2-byte characters, 16 bytes at a
-// time. Each chunk can write up to 8 code units past its output. A lead byte
-// at position 63 is left for the next block, so blocks still start on a code
-// point.
+// time. Each chunk can write up to 8 code units past its output. A 3-byte or
+// 4-byte lead at position 62, or any lead at position 63, is left for the
+// next block, so blocks still start on a code point. It is kept out of line so
+// that it does not take registers from the 12-byte loop below.
 template <endianness endian>
-simdutf_really_inline size_t convert_1_2_byte_utf8_block_to_utf16(
-    const char *in, uint64_t utf8_leading_mask, char16_t *&utf16_output) {
+simdutf_never_inline std::pair<size_t, char16_t *>
+convert_1_2_byte_utf8_block_to_utf16(const char *in, uint64_t utf8_leading_mask,
+                                     char16_t *utf16_output) {
   size_t consumed = 64;
-  if (uint8_t(in[63]) >= 0xc0) {
+  if (uint8_t(in[62]) >= 0xe0) {
+    utf8_leading_mask &= ~(uint64_t(3) << 62);
+    consumed = 62;
+  } else if (uint8_t(in[63]) >= 0xc0) {
     utf8_leading_mask &= ~(uint64_t(1) << 63);
     consumed = 63;
   }
@@ -33,7 +38,7 @@ simdutf_really_inline size_t convert_1_2_byte_utf8_block_to_utf16(
       in + 32, uint16_t(utf8_leading_mask >> 32), utf16_output);
   utf16_output += convert_1_2_byte_utf8_to_utf16_16<endian>(
       in + 48, uint16_t(utf8_leading_mask >> 48), utf16_output);
-  return consumed;
+  return {consumed, utf16_output};
 }
 
 simdutf_really_inline simd8<uint8_t>
@@ -245,9 +250,11 @@ struct validating_transcoder {
           return 0; // error
         }
         uint64_t utf8_leading_mask = ~utf8_continuation_mask;
-        if (is_1_2_byte_utf8_block(in + pos, utf8_continuation_mask)) {
-          pos += convert_1_2_byte_utf8_block_to_utf16<endian>(
+        if (is_1_2_byte_utf8_block(utf8_continuation_mask)) {
+          auto r = convert_1_2_byte_utf8_block_to_utf16<endian>(
               in + pos, utf8_leading_mask, utf16_output);
+          pos += r.first;
+          utf16_output = r.second;
           continue;
         }
         uint64_t utf8_end_of_code_point_mask = utf8_leading_mask >> 1;
@@ -355,9 +362,11 @@ struct validating_transcoder {
           return res;
         }
         uint64_t utf8_leading_mask = ~utf8_continuation_mask;
-        if (is_1_2_byte_utf8_block(in + pos, utf8_continuation_mask)) {
-          pos += convert_1_2_byte_utf8_block_to_utf16<endian>(
+        if (is_1_2_byte_utf8_block(utf8_continuation_mask)) {
+          auto r = convert_1_2_byte_utf8_block_to_utf16<endian>(
               in + pos, utf8_leading_mask, utf16_output);
+          pos += r.first;
+          utf16_output = r.second;
           continue;
         }
         uint64_t utf8_end_of_code_point_mask = utf8_leading_mask >> 1;
