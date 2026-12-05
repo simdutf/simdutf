@@ -9,21 +9,17 @@ const char16_t *arm_validate_utf16(const char16_t *input, size_t size) {
     // 0. Load data: since the validation takes into account only higher
     //    byte of each word, we compress the two vectors into one which
     //    consists only the higher bytes.
-    auto in0 = simd16<uint16_t>(input);
-    auto in1 =
-        simd16<uint16_t>(input + simd16<uint16_t>::SIZE / sizeof(char16_t));
-    if constexpr (!match_system(big_endian)) {
-      in0 = vreinterpretq_u16_u8(vrev16q_u8(vreinterpretq_u8_u16(in0)));
-      in1 = vreinterpretq_u16_u8(vrev16q_u8(vreinterpretq_u8_u16(in1)));
-    }
-    const auto t0 = in0.shr<8>();
-    const auto t1 = in1.shr<8>();
-    const simd8<uint8_t> in = simd16<uint16_t>::pack(t0, t1);
+    const uint8x16_t b0 = vld1q_u8(reinterpret_cast<const uint8_t *>(input));
+    const uint8x16_t b1 =
+        vld1q_u8(reinterpret_cast<const uint8_t *>(input + 8));
+    const simd8<uint8_t> in = big_endian == endianness::LITTLE
+                                  ? vuzp2q_u8(b0, b1)
+                                  : vuzp1q_u8(b0, b1);
     const uint8x16_t top = in & v_fc;
     const uint8x16_t lead = vceqq_u8(top, v_d8);
     const uint8x16_t trail = vceqq_u8(top, v_dc);
     const uint8x16_t err = veorq_u8(vextq_u8(prev_lead, lead, 15), trail);
-    if (vmaxvq_u8(err) != 0) {
+    if (simd8<bool>(err).to_bitmask64() != 0) {
       return nullptr;
     }
     prev_lead = lead;
@@ -68,22 +64,17 @@ const result arm_validate_utf16_with_errors(const char16_t *input,
     // 0. Load data: since the validation takes into account only higher
     //    byte of each word, we compress the two vectors into one which
     //    consists only the higher bytes.
-    auto in0 = simd16<uint16_t>(input);
-    auto in1 =
-        simd16<uint16_t>(input + simd16<uint16_t>::SIZE / sizeof(char16_t));
-
-    if constexpr (!match_system(big_endian)) {
-      in0 = vreinterpretq_u16_u8(vrev16q_u8(vreinterpretq_u8_u16(in0)));
-      in1 = vreinterpretq_u16_u8(vrev16q_u8(vreinterpretq_u8_u16(in1)));
-    }
-    const auto t0 = in0.shr<8>();
-    const auto t1 = in1.shr<8>();
-    const simd8<uint8_t> in = simd16<uint16_t>::pack(t0, t1);
+    const uint8x16_t b0 = vld1q_u8(reinterpret_cast<const uint8_t *>(input));
+    const uint8x16_t b1 =
+        vld1q_u8(reinterpret_cast<const uint8_t *>(input + 8));
+    const simd8<uint8_t> in = big_endian == endianness::LITTLE
+                                  ? vuzp2q_u8(b0, b1)
+                                  : vuzp1q_u8(b0, b1);
     const uint8x16_t top = in & v_fc;
     const uint8x16_t lead = vceqq_u8(top, v_d8);
     const uint8x16_t trail = vceqq_u8(top, v_dc);
     const uint8x16_t err = veorq_u8(vextq_u8(prev_lead, lead, 15), trail);
-    if (vmaxvq_u8(err) != 0) {
+    if (simd8<bool>(err).to_bitmask64() != 0) {
       return result(error_code::SURROGATE,
                     (input - start) - (vgetq_lane_u8(prev_lead, 15) != 0));
     }
