@@ -12,6 +12,9 @@ simdutf_warn_unused size_t convert_valid(const char *input, size_t size,
   // generic directory.
   size_t pos = 0;
   char16_t *start{utf16_output};
+  // After a 1-byte/2-byte block, convert_1_2_byte_utf8_block_to_utf16 writes
+  // at most 5 code units past its output (the last 8 bytes hold at least 3
+  // leading bytes), and 16 valid bytes always give at least 6 code units.
   const size_t safety_margin = 16; // to avoid overruns!
   while (pos + 64 + safety_margin <= size) {
     // this loop could be unrolled further. For example, we could process the
@@ -29,6 +32,11 @@ simdutf_warn_unused size_t convert_valid(const char *input, size_t size,
       // -65 is 0b10111111 in two-complement's, so largest possible continuation
       // byte
       uint64_t utf8_leading_mask = ~utf8_continuation_mask;
+      if (is_1_2_byte_utf8_block(input + pos, utf8_continuation_mask)) {
+        pos += convert_1_2_byte_utf8_block_to_utf16<endian>(
+            input + pos, utf8_leading_mask, utf16_output);
+        continue;
+      }
       // The *start* of code points is not so useful, rather, we want the *end*
       // of code points.
       uint64_t utf8_end_of_code_point_mask = utf8_leading_mask >> 1;
