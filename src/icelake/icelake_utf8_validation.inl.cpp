@@ -288,20 +288,24 @@ simdutf_really_inline const uint8_t *find_error_block(const uint8_t *input,
       } while (!_mm512_movepi8_mask(current));
     }
     const __m512i previous = _mm512_loadu_si512((const __m512i *)(input - 1));
-    const uint64_t cont =
-        _mm512_cmplt_epi8_mask(current, _mm512_set1_epi8(char(0xc0)));
-    const uint64_t first =
-        _mm512_cmpge_epu8_mask(previous, _mm512_set1_epi8(char(0xc0)));
-    const uint64_t second =
-        _mm512_cmpge_epu8_mask(_mm512_loadu_si512((const __m512i *)(input - 2)),
-                               _mm512_set1_epi8(char(0xe0)));
-    const uint64_t third =
-        _mm512_cmpge_epu8_mask(_mm512_loadu_si512((const __m512i *)(input - 3)),
-                               _mm512_set1_epi8(char(0xf0)));
-    const __m512i bounds = _mm512_permutexvar_epi8(
-        previous, _mm512_load_si512((const __m512i *)second_bounds));
-    const __m512i delta = _mm512_maskz_sub_epi8(first, current, bounds);
-    if (((cont ^ (first | second | third)) | _mm512_movepi8_mask(delta)) != 0) {
+    const __m512i lead =
+        _mm512_subs_epu8(previous, _mm512_set1_epi8(char(0x40)));
+    const __m512i expected = _mm512_ternarylogic_epi32(
+        lead,
+        _mm512_subs_epu8(_mm512_loadu_si512((const __m512i *)(input - 2)),
+                         _mm512_set1_epi8(char(0x60))),
+        _mm512_subs_epu8(_mm512_loadu_si512((const __m512i *)(input - 3)),
+                         _mm512_set1_epi8(char(0x70))),
+        0xfe);
+    const __m512i mismatch = _mm512_ternarylogic_epi32(
+        current, _mm512_add_epi8(current, _mm512_set1_epi8(char(0x40))),
+        expected, 0x6a);
+    const __m512i delta = _mm512_sub_epi8(
+        current,
+        _mm512_permutexvar_epi8(
+            previous, _mm512_load_si512((const __m512i *)second_bounds)));
+    if (_mm512_movepi8_mask(
+            _mm512_ternarylogic_epi32(delta, lead, mismatch, 0xea))) {
       return input - 1;
     }
   }
