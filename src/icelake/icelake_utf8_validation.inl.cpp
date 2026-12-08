@@ -114,3 +114,231 @@ struct avx512_utf8_checker {
     return _mm512_test_epi8_mask(this->error, this->error) != 0;
   }
 }; // struct avx512_utf8_checker
+
+/*
+ * Adapted from ffutf by Peter Fors (MIT licensed):
+ * https://github.com/vtlmks/ffutf
+ */
+namespace utf8_fast_validation {
+
+alignas(64) constexpr uint8_t second_bounds[64] = {
+    0xc0, 0xc0, 0x80, 0x80, 0x80, 0x80, 0x80, 0x80, 0x80, 0x80, 0x80,
+    0x80, 0x80, 0x80, 0x80, 0x80, 0x80, 0x80, 0x80, 0x80, 0x80, 0x80,
+    0x80, 0x80, 0x80, 0x80, 0x80, 0x80, 0x80, 0x80, 0x80, 0x80, 0xa0,
+    0x80, 0x80, 0x80, 0x80, 0x80, 0x80, 0x80, 0x80, 0x80, 0x80, 0x80,
+    0x80, 0x20, 0x80, 0x80, 0x90, 0x80, 0x80, 0x80, 0x10, 0xc0, 0xc0,
+    0xc0, 0xc0, 0xc0, 0xc0, 0xc0, 0xc0, 0xc0, 0xc0, 0xc0};
+
+simdutf_really_inline uint64_t check_block(__m512i bytes, uint64_t carry,
+                                           const uint8_t *input, size_t len) {
+  const uint64_t nonascii = _mm512_movepi8_mask(bytes);
+  if (!nonascii) {
+    return carry ? UINT64_MAX : 0;
+  }
+  const uint64_t lead =
+      _mm512_cmpge_epu8_mask(bytes, _mm512_set1_epi8(char(0xc0)));
+  const uint64_t three =
+      _mm512_cmpge_epu8_mask(bytes, _mm512_set1_epi8(char(0xe0)));
+  const uint64_t four =
+      _mm512_cmpge_epu8_mask(bytes, _mm512_set1_epi8(char(0xf0)));
+  if ((nonascii ^ lead) != ((lead << 1) | (three << 2) | (four << 3) | carry)) {
+    return UINT64_MAX;
+  }
+  const __m512i bounds = _mm512_permutexvar_epi8(
+      bytes, _mm512_load_si512((const __m512i *)second_bounds));
+  if (_mm512_mask_cmpneq_epi8_mask(lead, bounds,
+                                   _mm512_set1_epi8(char(0x80)))) {
+    const uint64_t active =
+        len > 64 ? UINT64_MAX : (UINT64_C(1) << (len - 1)) - 1;
+    const __m512i next =
+        _mm512_maskz_loadu_epi8(active, (const __m512i *)(input + 1));
+    const __m512i delta = _mm512_maskz_sub_epi8(lead, next, bounds);
+    if (_mm512_movepi8_mask(delta)) {
+      return UINT64_MAX;
+    }
+  }
+  return (lead >> 63) | (three >> 62) | (four >> 61);
+}
+
+struct block_checker {
+  __m512i error{};
+  __m512i prev_input_block{};
+  __m512i prev_incomplete{};
+
+  simdutf_really_inline void check_next_input(const __m512i input) {
+    if (_mm512_movepi8_mask(input) == 0) {
+      this->error = _mm512_or_si512(this->error, this->prev_incomplete);
+      return;
+    }
+    const __m512i prev1 = prev<1>(input, this->prev_input_block);
+    const __m512i lead = _mm512_subs_epu8(prev1, _mm512_set1_epi8(0x40));
+    const __m512i expected = _mm512_ternarylogic_epi32(
+        lead,
+        _mm512_subs_epu8(prev<2>(input, this->prev_input_block),
+                         _mm512_set1_epi8(0x60)),
+        _mm512_subs_epu8(prev<3>(input, this->prev_input_block),
+                         _mm512_set1_epi8(0x70)),
+        0xfe);
+    const __m512i mismatch = _mm512_ternarylogic_epi32(
+        input, _mm512_add_epi8(input, _mm512_set1_epi8(0x40)), expected, 0x6a);
+    const __m512i delta = _mm512_sub_epi8(
+        input, _mm512_permutexvar_epi8(
+                   prev1, _mm512_load_si512((const __m512i *)second_bounds)));
+    this->error = _mm512_or_si512(
+        this->error, _mm512_ternarylogic_epi32(delta, lead, mismatch, 0xea));
+    this->prev_incomplete = _mm512_subs_epu8(
+        input, _mm512_setr_epi64(-1, -1, -1, -1, -1, -1, -1,
+                                 int64_t(0x406070ffffffffffULL)));
+    this->prev_input_block = input;
+  }
+
+  simdutf_really_inline bool valid() {
+    return _mm512_movepi8_mask(
+               _mm512_or_si512(this->error, this->prev_incomplete)) == 0;
+  }
+};
+
+simdutf_never_inline const uint8_t *find_error_short(const uint8_t *input,
+                                                     size_t len) {
+  block_checker checker;
+  size_t i = 0;
+  for (; i + 64 <= len; i += 64) {
+    checker.check_next_input(_mm512_loadu_si512((const __m512i *)(input + i)));
+  }
+  if (i < len) {
+    checker.check_next_input(_mm512_maskz_loadu_epi8(
+        UINT64_MAX >> (64 - (len - i)), (const __m512i *)(input + i)));
+  }
+  return checker.valid() ? nullptr : input;
+}
+
+simdutf_really_inline const uint8_t *find_error_block(const uint8_t *input,
+                                                      size_t len) {
+  const uint8_t *const start = input;
+  const size_t offset = reinterpret_cast<uintptr_t>(input) & 63;
+  if (len >= 256 && offset &&
+      !_mm512_movepi8_mask(_mm512_loadu_si512((const __m512i *)input))) {
+    input += 64 - offset;
+    len -= 64 - offset;
+  }
+  for (; len >= 256; input += 256, len -= 256) {
+    const __m512i first = _mm512_loadu_si512((const __m512i *)input);
+    const __m512i second = _mm512_loadu_si512((const __m512i *)(input + 64));
+    const __m512i third = _mm512_loadu_si512((const __m512i *)(input + 128));
+    const __m512i fourth = _mm512_loadu_si512((const __m512i *)(input + 192));
+    if (_mm512_movepi8_mask(_mm512_or_si512(
+            _mm512_ternarylogic_epi32(first, second, third, 0xfe), fourth))) {
+      break;
+    }
+  }
+  if (len == 0) {
+    return nullptr;
+  }
+  if (len < 64) {
+    const __m512i bytes = _mm512_maskz_loadu_epi8((UINT64_C(1) << len) - 1,
+                                                  (const __m512i *)input);
+    if (!_mm512_movepi8_mask(bytes)) {
+      return nullptr;
+    }
+    block_checker checker;
+    checker.check_next_input(bytes);
+    return checker.valid() ? nullptr : input;
+  }
+  const __m512i head = _mm512_loadu_si512((const __m512i *)input);
+  if (len < 256 && !_mm512_movepi8_mask(head)) {
+    if (len == 64) {
+      return nullptr;
+    }
+    __m512i tail = _mm512_loadu_si512((const __m512i *)(input + len - 64));
+    if (len > 128) {
+      tail = _mm512_or_si512(tail,
+                             _mm512_loadu_si512((const __m512i *)(input + 64)));
+    }
+    if (len > 192) {
+      tail = _mm512_or_si512(
+          tail, _mm512_loadu_si512((const __m512i *)(input + 128)));
+    }
+    if (!_mm512_movepi8_mask(tail)) {
+      return nullptr;
+    }
+  }
+  if (len <= 128) {
+    block_checker checker;
+    checker.check_next_input(head);
+    if (len > 64) {
+      checker.check_next_input(_mm512_maskz_loadu_epi8(
+          UINT64_MAX >> (128 - len), (const __m512i *)(input + 64)));
+    }
+    return checker.valid() ? nullptr : input;
+  }
+  if (len <= 1024) {
+    return find_error_short(input, len);
+  }
+  uint64_t carry = check_block(head, 0, input, len);
+  if (carry == UINT64_MAX) {
+    return input;
+  }
+  size_t step = 64 - (reinterpret_cast<uintptr_t>(input) & 63);
+  if (input + step < start + 3) {
+    step = 64;
+  }
+  input += step;
+  len -= step;
+  const uint8_t *const end = input + len;
+  for (; end - input >= 64; input += 64) {
+    __m512i current = _mm512_loadu_si512((const __m512i *)input);
+    if (!_mm512_movepi8_mask(current)) {
+      if (input[-1] >= 0xc0 || input[-2] >= 0xe0 || input[-3] >= 0xf0) {
+        return input - 1;
+      }
+      do {
+        input += 64;
+        if (end - input < 64) {
+          goto tail;
+        }
+        current = _mm512_loadu_si512((const __m512i *)input);
+      } while (!_mm512_movepi8_mask(current));
+    }
+    const __m512i previous = _mm512_loadu_si512((const __m512i *)(input - 1));
+    const __m512i lead =
+        _mm512_subs_epu8(previous, _mm512_set1_epi8(char(0x40)));
+    const __m512i expected = _mm512_ternarylogic_epi32(
+        lead,
+        _mm512_subs_epu8(_mm512_loadu_si512((const __m512i *)(input - 2)),
+                         _mm512_set1_epi8(char(0x60))),
+        _mm512_subs_epu8(_mm512_loadu_si512((const __m512i *)(input - 3)),
+                         _mm512_set1_epi8(char(0x70))),
+        0xfe);
+    const __m512i mismatch = _mm512_ternarylogic_epi32(
+        current, _mm512_add_epi8(current, _mm512_set1_epi8(char(0x40))),
+        expected, 0x6a);
+    const __m512i delta = _mm512_sub_epi8(
+        current,
+        _mm512_permutexvar_epi8(
+            previous, _mm512_load_si512((const __m512i *)second_bounds)));
+    if (_mm512_movepi8_mask(
+            _mm512_ternarylogic_epi32(delta, lead, mismatch, 0xea))) {
+      return input - 1;
+    }
+  }
+tail:
+  len = size_t(end - input);
+  const uint8_t one = input[-1];
+  const uint8_t two = input[-2];
+  const uint8_t three = input[-3];
+  if (len && one >= 0xc0 &&
+      uint8_t(input[0] - second_bounds[one & 63]) >= 0x80) {
+    return input - 1;
+  }
+  carry = uint64_t(one >= 0xc0) | (uint64_t(one >= 0xe0) << 1) |
+          (uint64_t(one >= 0xf0) << 2) | uint64_t(two >= 0xe0) |
+          (uint64_t(two >= 0xf0) << 1) | uint64_t(three >= 0xf0);
+  if (len) {
+    const __m512i last = _mm512_maskz_loadu_epi8(UINT64_MAX >> (64 - len),
+                                                 (const __m512i *)input);
+    carry = check_block(last, carry, input, len);
+  }
+  return carry == 0 ? nullptr : input - 1;
+}
+
+} // namespace utf8_fast_validation
