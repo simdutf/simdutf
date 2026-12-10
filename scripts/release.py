@@ -5,195 +5,183 @@
 import sys
 import re
 import subprocess
-import io
 import os
 import fileinput
-if sys.version_info < (3, 0):
-    sys.stdout.write("Sorry, requires Python 3.x or better\n")
+if sys.version_info < (3, 6):
+    sys.stdout.write("Sorry, requires Python 3.6 or better\n")
     sys.exit(1)
 
+
 def colored(r, g, b, text):
-    return "\033[38;2;{};{};{}m{} \033[38;2;255;255;255m".format(r, g, b, text)
+    return f"\033[38;2;{r};{g};{b}m{text} \033[38;2;255;255;255m"
 
-def extractnumbers(s):
-    return tuple(map(int,re.findall(r"(\d+)\.(\d+)\.(\d+)",str(s))[0]))
 
-def toversionstring(major, minor, rev):
-    return str(major)+"."+str(minor)+"."+str(rev)
+def extract_numbers(s):
+    return tuple(map(int, re.findall(r"(\d+)\.(\d+)\.(\d+)", str(s))[0]))
 
-def topaddedversionstring(major, minor, rev):
-    return str(major)+str(minor).zfill(3)+str(rev).zfill(3)
+
+def to_version_string(major, minor, rev):
+    return f"{major}.{minor}.{rev}"
+
+
+def git_output(*args):
+    pipe = subprocess.Popen(["git", *args], stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+    return pipe.communicate()[0].decode().strip()
+
+
+def fail(message):
+    print(colored(255, 0, 0, message))
+    sys.exit(1)
+
+
+def rewrite_lines(path, substitutions):
+    for line in fileinput.input(path, inplace=True, backup='.bak'):
+        line = line.rstrip()
+        for pattern, replacement in substitutions:
+            line = re.sub(pattern, replacement, line)
+        print(line)
+    print(f"modified {path}, a backup was made")
+
+
 print("Calling git rev-parse --abbrev-ref HEAD")
-pipe = subprocess.Popen(["git", "rev-parse", "--abbrev-ref", "HEAD"], stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
-branchresult = pipe.communicate()[0].decode().strip()
-
-if(branchresult != "master"):
-    print(colored(255, 0, 0, "We recommend that you release on master, you are on '"+branchresult+"'"))
+branch = git_output("rev-parse", "--abbrev-ref", "HEAD")
+if branch != "master":
+    print(colored(255, 0, 0, f"We recommend that you release on master, you are on '{branch}'"))
 
 ret = subprocess.call(["git", "remote", "update"])
-
-if(ret != 0):
+if ret != 0:
     sys.exit(ret)
+
 print("Calling git log HEAD.. --oneline")
-pipe = subprocess.Popen(["git", "log", "HEAD..", "--oneline"], stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
-uptodateresult = pipe.communicate()[0].decode().strip()
-
-if(len(uptodateresult) != 0):
-    print(uptodateresult)
+missing_commits = git_output("log", "HEAD..", "--oneline")
+if missing_commits:
+    print(missing_commits)
     sys.exit(-1)
 
-pipe = subprocess.Popen(["git", "rev-parse", "--show-toplevel"], stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
-maindir = pipe.communicate()[0].decode().strip()
-scriptlocation = os.path.dirname(os.path.abspath(__file__))
+maindir = git_output("rev-parse", "--show-toplevel")
+print(f"repository: {maindir}")
 
-print("repository: "+maindir)
-
-pipe = subprocess.Popen(["git", "describe", "--abbrev=0", "--tags"], stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
-versionresult = pipe.communicate()[0].decode().strip()
-
-print("last version: "+versionresult )
+last_tag = git_output("describe", "--abbrev=0", "--tags")
+print(f"last version: {last_tag}")
 try:
-  currentv = extractnumbers(versionresult)
-except:
-  currentv = [0,0,0]
-if(len(sys.argv) != 2):
-    nextv = (currentv[0],currentv[1], currentv[2]+1)
-    print ("please specify version number, e.g. "+toversionstring(*nextv))
+    currentv = extract_numbers(last_tag)
+except IndexError:
+    currentv = (0, 0, 0)
+
+if len(sys.argv) != 2:
+    nextv = (currentv[0], currentv[1], currentv[2] + 1)
+    print(f"please specify version number, e.g. {to_version_string(*nextv)}")
     sys.exit(-1)
 try:
-    newversion = extractnumbers(sys.argv[1])
+    newversion = extract_numbers(sys.argv[1])
     print(newversion)
-except:
-    print("can't parse version number "+sys.argv[1])
+except IndexError:
+    print(f"can't parse version number {sys.argv[1]}")
     sys.exit(-1)
 
 print("checking that new version is valid")
-if(newversion[0] !=  currentv[0]):
-    assert newversion[0] >=  currentv[0]
-    assert newversion[1] == 0
-    assert newversion[2] == 0
-elif (newversion[1] !=  currentv[1]):
-    assert newversion[1] >=  currentv[1]
-    assert newversion[2] == 0
-else :
-    assert newversion[2] >=  currentv[2]
+if newversion[0] != currentv[0]:
+    valid = newversion[0] > currentv[0] and newversion[1] == 0 and newversion[2] == 0
+elif newversion[1] != currentv[1]:
+    valid = newversion[1] > currentv[1] and newversion[2] == 0
+else:
+    valid = newversion[2] >= currentv[2]
+if not valid:
+    fail(f"{to_version_string(*newversion)} does not follow {to_version_string(*currentv)}")
 
-atleastminor= (currentv[0] != newversion[0]) or (currentv[1] != newversion[1])
+is_minor_or_major = (currentv[0] != newversion[0]) or (currentv[1] != newversion[1])
+version_string = to_version_string(*newversion)
 
+versionfile = os.path.join(maindir, "include", "simdutf", "simdutf_version.h")
+header_text = f"""\
+// /include/simdutf/simdutf_version.h automatically generated by release.py,
+// do not change by hand
+#ifndef SIMDUTF_SIMDUTF_VERSION_H
+#define SIMDUTF_SIMDUTF_VERSION_H
 
-versionfilerel = os.sep + "include" + os.sep + "simdutf" + os.sep + "simdutf_version.h"
-versionfile = maindir + versionfilerel
+/** The version of simdutf being used (major.minor.revision) */
+#define SIMDUTF_VERSION "{version_string}"
 
+namespace simdutf {{
+enum {{
+  /**
+   * The major version (MAJOR.minor.revision) of simdutf being used.
+   */
+  SIMDUTF_VERSION_MAJOR = {newversion[0]},
+  /**
+   * The minor version (major.MINOR.revision) of simdutf being used.
+   */
+  SIMDUTF_VERSION_MINOR = {newversion[1]},
+  /**
+   * The revision (major.minor.REVISION) of simdutf being used.
+   */
+  SIMDUTF_VERSION_REVISION = {newversion[2]}
+}};
+}} // namespace simdutf
+
+#endif // SIMDUTF_SIMDUTF_VERSION_H
+"""
 with open(versionfile, 'w') as file:
-    file.write("// /include/simdutf/simdutf_version.h automatically generated by release.py,\n")
-    file.write("// do not change by hand\n")
-    file.write("#ifndef SIMDUTF_SIMDUTF_VERSION_H\n")
-    file.write("#define SIMDUTF_SIMDUTF_VERSION_H\n")
-    file.write("\n")
-    file.write("/** The version of simdutf being used (major.minor.revision) */\n")
-    file.write("#define SIMDUTF_VERSION \""+toversionstring(*newversion)+"\"\n")
-    file.write("\n")
-    file.write("namespace simdutf {\n")
-    file.write("enum {\n")
-    file.write("  /**\n")
-    file.write("   * The major version (MAJOR.minor.revision) of simdutf being used.\n")
-    file.write("   */\n")
-    file.write("  SIMDUTF_VERSION_MAJOR = "+str(newversion[0])+",\n")
-    file.write("  /**\n")
-    file.write("   * The minor version (major.MINOR.revision) of simdutf being used.\n")
-    file.write("   */\n")
-    file.write("  SIMDUTF_VERSION_MINOR = "+str(newversion[1])+",\n")
-    file.write("  /**\n")
-    file.write("   * The revision (major.minor.REVISION) of simdutf being used.\n")
-    file.write("   */\n")
-    file.write("  SIMDUTF_VERSION_REVISION = "+str(newversion[2])+"\n")
-    file.write("};\n")
-    file.write("} // namespace simdutf\n")
-    file.write("\n")
-    file.write("#endif // SIMDUTF_SIMDUTF_VERSION_H\n")
+    file.write(header_text)
+print(f"{versionfile} modified")
 
-print(versionfile + " modified")
-
-newmajorversionstring = str(newversion[0])
-mewminorversionstring = str(newversion[1])
-newrevversionstring = str(newversion[2])
-newversionstring = str(newversion[0]) + "." + str(newversion[1]) + "." + str(newversion[2])
-cmakefile = maindir + os.sep + "CMakeLists.txt"
-sonumber = None
-pattern = re.compile(r"""set\(SIMDUTF_LIB_SOVERSION "(\d+)" CACHE STRING "simdutf library soversion"\)""")
-with open (cmakefile, 'rt') as myfile:
+cmakefile = os.path.join(maindir, "CMakeLists.txt")
+so_number = None
+so_pattern = re.compile(r"""set\(SIMDUTF_LIB_SOVERSION "(\d+)" CACHE STRING "simdutf library soversion"\)""")
+with open(cmakefile, 'rt') as myfile:
     for line in myfile:
-        m = pattern.search(line)
+        m = so_pattern.search(line)
         if m is not None:
-            sonumber = int(m.group(1))
+            so_number = int(m.group(1))
             break
-print("so library number "+str(sonumber))
+if so_number is None:
+    fail(f"I cannot find SIMDUTF_LIB_SOVERSION in {cmakefile}")
+print(f"so library number {so_number}")
 
-if(atleastminor):
+if is_minor_or_major:
     print("Given that we have a minor revision, it seems necessary to bump the so library number")
-    if sonumber is None:
-        print("I cannot find the so library number in the CMakeLists.txt file")
-        sys.exit(-1)
-    sonumber += 1
+    so_number += 1
 
-for line in fileinput.input(cmakefile, inplace=True, backup='.bak'):
-    line = re.sub(r'  VERSION \d+\.\d+\.\d+','  VERSION '+newmajorversionstring+'.'+mewminorversionstring+'.'+newrevversionstring, line.rstrip())
-    line = re.sub(r'SIMDUTF_LIB_VERSION "\d+\.\d+\.\d+','SIMDUTF_LIB_VERSION "'+str(sonumber)+".0.0", line)
-    line = re.sub(r'set\(SIMDUTF_LIB_SOVERSION "\d+"','set(SIMDUTF_LIB_SOVERSION \"'+str(sonumber)+'\"', line)
-    print(line)
+rewrite_lines(cmakefile, [
+    (r'  VERSION \d+\.\d+\.\d+', f'  VERSION {version_string}'),
+    (r'SIMDUTF_LIB_VERSION "\d+\.\d+\.\d+', f'SIMDUTF_LIB_VERSION "{so_number}.0.0'),
+    (r'set\(SIMDUTF_LIB_SOVERSION "\d+"', f'set(SIMDUTF_LIB_SOVERSION "{so_number}"'),
+])
 
-print("modified "+cmakefile+", a backup was made")
-
-
-doxyfile = maindir + os.sep + "Doxyfile"
-for line in fileinput.input(doxyfile, inplace=True, backup='.bak'):
-    line = re.sub(r'PROJECT_NUMBER         = "\d+\.\d+\.\d+','PROJECT_NUMBER         = "'+newversionstring, line.rstrip())
-    print(line)
-print("modified "+doxyfile+", a backup was made")
-
+rewrite_lines(os.path.join(maindir, "Doxyfile"), [
+    (r'PROJECT_NUMBER         = "\d+\.\d+\.\d+', f'PROJECT_NUMBER         = "{version_string}'),
+])
 
 print("running amalgamate.py")
-cp = subprocess.run(["python3", maindir+ os.sep + "singleheader/amalgamate.py"], stdout=subprocess.DEVNULL)  # doesn't capture output
-
-if(cp.returncode != 0):
-    print("Failed to run amalgamate")
+cp = subprocess.run([sys.executable, os.path.join(maindir, "singleheader", "amalgamate.py")],
+                    stdout=subprocess.DEVNULL)
+if cp.returncode != 0:
+    fail("Failed to run amalgamate")
 
 print("running doxygen")
 try:
-    cp = subprocess.run(["doxygen"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, cwd=maindir)  # doesn't capture output
-    if(cp.returncode != 0):
+    cp = subprocess.run(["doxygen"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, cwd=maindir)
+    if cp.returncode != 0:
         print("Failed to run doxygen")
 except FileNotFoundError:
     print("doxygen is not installed, skipping (the documentation workflow regenerates it)")
 
+readmefile = os.path.join(maindir, "README.md")
+rewrite_lines(readmefile, [
+    (r'https://github.com/simdutf/simdutf/releases/download/v\d+\.\d+\.\d+/singleheader.zip',
+     f'https://github.com/simdutf/simdutf/releases/download/v{version_string}/singleheader.zip'),
+])
 
-readmefile = maindir + os.sep + "README.md"
-
-
-for line in fileinput.input(readmefile, inplace=True, backup='.bak'):
-    line = re.sub(r'   wget https://github.com/simdutf/simdutf/releases/download/v\d+\.\d+\.\d+/singleheader.zip','   wget https://github.com/simdutf/simdutf/releases/download/v'+newmajorversionstring+'.'+mewminorversionstring+'.'+newrevversionstring+'/singleheader.zip', line.rstrip())
-    line = re.sub(r'https://github.com/simdutf/simdutf/releases/download/v\d+\.\d+\.\d+/singleheader.zip','https://github.com/simdutf/simdutf/releases/download/v'+newmajorversionstring+'.'+mewminorversionstring+'.'+newrevversionstring+'/singleheader.zip', line.rstrip())
-    print(line)
-
-print("modified "+readmefile+", a backup was made")
-
-pattern = re.compile(r"https://simdutf.org/api/(\d+\.\d+\.\d+)/index.html")
-readmedata = open(readmefile).read()
-m = pattern.search(readmedata)
-if m == None:
+with open(readmefile) as f:
+    readmedata = f.read()
+m = re.search(r"https://simdutf.org/api/(\d+\.\d+\.\d+)/index.html", readmedata)
+if m is None:
     print('I cannot find a link to the API documentation in your README')
 else:
-    if m is not None:
-        detectedreadme = m.group(1)
-        print("found a link to your API documentation in the README file: "+detectedreadme+" ("+toversionstring(*newversion)+")")
-        if(atleastminor):
-            if(detectedreadme != toversionstring(*newversion)):
-                print(colored(255, 0, 0, "Consider updating the readme link to "+toversionstring(*newversion)))
-
-
+    detectedreadme = m.group(1)
+    print(f"found a link to your API documentation in the README file: {detectedreadme} ({version_string})")
+    if is_minor_or_major and detectedreadme != version_string:
+        print(colored(255, 0, 0, f"Consider updating the readme link to {version_string}"))
 
 print("Please run the tests before issuing a release. \n")
-print("to issue release, enter \n git commit -a && git push  &&  git tag -a v"+toversionstring(*newversion)+" -m \"version "+toversionstring(*newversion)+"\" &&  git push --tags \n")
-
-
-
+print(f"to issue release, enter \n git commit -a && git push  &&  git tag -a v{version_string} -m \"version {version_string}\" &&  git push --tags \n")
