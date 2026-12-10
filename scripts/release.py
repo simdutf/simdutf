@@ -6,7 +6,7 @@ import sys
 import re
 import subprocess
 import os
-import fileinput
+import shutil
 if sys.version_info < (3, 6):
     sys.stdout.write("Sorry, requires Python 3.6 or better\n")
     sys.exit(1)
@@ -24,22 +24,35 @@ def to_version_string(major, minor, rev):
     return f"{major}.{minor}.{rev}"
 
 
-def git_output(*args):
-    pipe = subprocess.Popen(["git", *args], stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
-    return pipe.communicate()[0].decode().strip()
-
-
 def fail(message):
     print(colored(255, 0, 0, message))
     sys.exit(1)
 
 
-def rewrite_lines(path, substitutions):
-    for line in fileinput.input(path, inplace=True, backup='.bak'):
-        line = line.rstrip()
-        for pattern, replacement in substitutions:
-            line = re.sub(pattern, replacement, line)
-        print(line)
+def git_output(*args):
+    cp = subprocess.run(["git", *args], stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+    if cp.returncode != 0:
+        fail(f"git {' '.join(args)} failed: {cp.stderr.decode().strip()}")
+    return cp.stdout.decode().strip()
+
+
+def rewritten_lines(path, substitutions):
+    with open(path, encoding='utf-8') as f:
+        lines = [line.rstrip() for line in f]
+    for pattern, replacement in substitutions:
+        count = 0
+        for i, line in enumerate(lines):
+            lines[i], n = re.subn(pattern, replacement, line)
+            count += n
+        if count == 0:
+            fail(f"no line of {path} matches {pattern}, nothing was modified")
+    return "".join(line + "\n" for line in lines)
+
+
+def write_with_backup(path, text):
+    shutil.copy2(path, path + ".bak")
+    with open(path, 'w', encoding='utf-8') as f:
+        f.write(text)
     print(f"modified {path}, a backup was made")
 
 
@@ -52,8 +65,8 @@ ret = subprocess.call(["git", "remote", "update"])
 if ret != 0:
     sys.exit(ret)
 
-print("Calling git log HEAD.. --oneline")
-missing_commits = git_output("log", "HEAD..", "--oneline")
+print("Calling git log HEAD..@{u} --oneline")
+missing_commits = git_output("log", "HEAD..@{u}", "--oneline")
 if missing_commits:
     print(missing_commits)
     sys.exit(-1)
@@ -66,7 +79,7 @@ print(f"last version: {last_tag}")
 try:
     currentv = extract_numbers(last_tag)
 except IndexError:
-    currentv = (0, 0, 0)
+    fail(f"cannot parse the last version from the tag {last_tag}")
 
 if len(sys.argv) != 2:
     nextv = (currentv[0], currentv[1], currentv[2] + 1)
@@ -85,7 +98,7 @@ if newversion[0] != currentv[0]:
 elif newversion[1] != currentv[1]:
     valid = newversion[1] > currentv[1] and newversion[2] == 0
 else:
-    valid = newversion[2] >= currentv[2]
+    valid = newversion[2] > currentv[2]
 if not valid:
     fail(f"{to_version_string(*newversion)} does not follow {to_version_string(*currentv)}")
 
@@ -121,10 +134,6 @@ enum {{
 
 #endif // SIMDUTF_SIMDUTF_VERSION_H
 """
-with open(versionfile, 'w') as file:
-    file.write(header_text)
-print(f"{versionfile} modified")
-
 cmakefile = os.path.join(maindir, "CMakeLists.txt")
 so_number = None
 so_pattern = re.compile(r"""set\(SIMDUTF_LIB_SOVERSION "(\d+)" CACHE STRING "simdutf library soversion"\)""")
@@ -142,21 +151,36 @@ if is_minor_or_major:
     print("Given that we have a minor revision, it seems necessary to bump the so library number")
     so_number += 1
 
-rewrite_lines(cmakefile, [
+cmake_text = rewritten_lines(cmakefile, [
     (r'  VERSION \d+\.\d+\.\d+', f'  VERSION {version_string}'),
     (r'SIMDUTF_LIB_VERSION "\d+\.\d+\.\d+', f'SIMDUTF_LIB_VERSION "{so_number}.0.0'),
     (r'set\(SIMDUTF_LIB_SOVERSION "\d+"', f'set(SIMDUTF_LIB_SOVERSION "{so_number}"'),
 ])
 
-rewrite_lines(os.path.join(maindir, "Doxyfile"), [
+doxyfile = os.path.join(maindir, "Doxyfile")
+doxyfile_text = rewritten_lines(doxyfile, [
     (r'PROJECT_NUMBER         = "\d+\.\d+\.\d+', f'PROJECT_NUMBER         = "{version_string}'),
 ])
+
+readmefile = os.path.join(maindir, "README.md")
+readme_text = rewritten_lines(readmefile, [
+    (r'https://github.com/simdutf/simdutf/releases/download/v\d+\.\d+\.\d+/singleheader.zip',
+     f'https://github.com/simdutf/simdutf/releases/download/v{version_string}/singleheader.zip'),
+])
+
+with open(versionfile, 'w') as file:
+    file.write(header_text)
+print(f"{versionfile} modified")
+write_with_backup(cmakefile, cmake_text)
+write_with_backup(doxyfile, doxyfile_text)
 
 print("running amalgamate.py")
 cp = subprocess.run([sys.executable, os.path.join(maindir, "singleheader", "amalgamate.py")],
                     stdout=subprocess.DEVNULL)
 if cp.returncode != 0:
-    fail("Failed to run amalgamate")
+    modified = [os.path.relpath(f, maindir) for f in (versionfile, cmakefile, doxyfile)]
+    fail(f"Failed to run amalgamate. To undo the version change: "
+         f"git checkout -- {' '.join(modified)} && rm {' '.join(f'{f}.bak' for f in modified[1:])}")
 
 print("running doxygen")
 try:
@@ -166,15 +190,9 @@ try:
 except FileNotFoundError:
     print("doxygen is not installed, skipping (the documentation workflow regenerates it)")
 
-readmefile = os.path.join(maindir, "README.md")
-rewrite_lines(readmefile, [
-    (r'https://github.com/simdutf/simdutf/releases/download/v\d+\.\d+\.\d+/singleheader.zip',
-     f'https://github.com/simdutf/simdutf/releases/download/v{version_string}/singleheader.zip'),
-])
+write_with_backup(readmefile, readme_text)
 
-with open(readmefile) as f:
-    readmedata = f.read()
-m = re.search(r"https://simdutf.org/api/(\d+\.\d+\.\d+)/index.html", readmedata)
+m = re.search(r"https://simdutf.org/api/(\d+\.\d+\.\d+)/index.html", readme_text)
 if m is None:
     print('I cannot find a link to the API documentation in your README')
 else:
