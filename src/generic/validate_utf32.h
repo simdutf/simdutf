@@ -22,6 +22,29 @@ simdutf_really_inline bool validate(const char32_t *input, size_t size) {
 
   constexpr size_t N = vector_u32::ELEMENTS;
 
+  auto has_error = [&]() {
+    const auto too_large = currentmax > standardmax;
+    const auto surrogate = currentoffsetmax > standardoffsetmax;
+    return (too_large | surrogate).any();
+  };
+
+  while (end - input >= 256) {
+    for (size_t i = 0; i < 256; i += N) {
+      auto in = vector_u32(input + i);
+      if constexpr (!match_system(endianness::BIG)) {
+        in.swap_bytes();
+      }
+      currentmax = max(currentmax, in);
+      currentoffsetmax = max(currentoffsetmax, in + offset);
+    }
+    input += 256;
+    if (has_error()) {
+      return false;
+    }
+    currentmax = vector_u32::zero();
+    currentoffsetmax = vector_u32::zero();
+  }
+
   while (input + N < end) {
     auto in = vector_u32(input);
     if constexpr (!match_system(endianness::BIG)) {
@@ -33,13 +56,7 @@ simdutf_really_inline bool validate(const char32_t *input, size_t size) {
     input += N;
   }
 
-  const auto too_large = currentmax > standardmax;
-  if (too_large.any()) {
-    return false;
-  }
-
-  const auto surrogate = currentoffsetmax > standardoffsetmax;
-  if (surrogate.any()) {
+  if (has_error()) {
     return false;
   }
 
