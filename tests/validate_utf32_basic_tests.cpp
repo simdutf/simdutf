@@ -4,6 +4,8 @@
 #include <tests/helpers/random_utf32.h>
 #include <tests/helpers/test.h>
 
+#include <string>
+
 TEST_LOOP(validate_utf32_returns_true_for_valid_input) {
   simdutf::tests::helpers::random_utf32 generator{seed};
   const auto utf32{generator.generate(256, seed)};
@@ -61,6 +63,32 @@ TEST_LOOP(validate_utf32_returns_false_when_input_too_large) {
       ASSERT_FALSE(implementation.validate_utf32(buf, i + 1));
 
       utf32[i] = old;
+    }
+  }
+}
+
+TEST(errors_in_long_inputs) {
+  constexpr size_t len = 5000;
+  const std::u32string base_inputs[] = {
+      std::u32string(len, U'a'), std::u32string(len, char32_t(0x4e2d)),
+      std::u32string(len, char32_t(0x1f600)),
+      std::u32string(1500, U'a') + std::u32string(1500, char32_t(0x4e2d)) +
+          std::u32string(len - 3000, U'a')};
+  const char32_t bad_values[] = {char32_t(0xd800), char32_t(0xdfff),
+                                 char32_t(0x110000)};
+  for (const std::u32string &base : base_inputs) {
+    ASSERT_TRUE(implementation.validate_utf32(base.data(), base.size()));
+    for (const char32_t bad_value : bad_values) {
+      for (size_t pos = 0; pos < len; pos++) {
+        const size_t near_checkpoint = pos % 256;
+        if (near_checkpoint > 2 && near_checkpoint < 253 && pos % 61 != 0) {
+          continue;
+        }
+        std::u32string s = base;
+        s[pos] = bad_value;
+        ASSERT_FALSE(implementation.validate_utf32(s.data(), s.size()));
+        ASSERT_FALSE(implementation.validate_utf32(s.data(), pos + 1));
+      }
     }
   }
 }
