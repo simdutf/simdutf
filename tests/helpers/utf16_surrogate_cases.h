@@ -40,12 +40,8 @@ template <typename F> void for_each_utf16_surrogate_case(F f) {
       }
     }
   }
-  for (size_t length : {66, 70, 130, 200, 300, 400, 700}) {
-    for (size_t block = 0; block <= 10; block++) {
-      const size_t position = block == 0 ? 0 : 64 * block - 1;
-      if (position + 1 >= length) {
-        continue;
-      }
+  for (size_t length : {66, 130, 300, 700}) {
+    for (size_t position = 0; position + 1 < length; position++) {
       for (size_t pair : {size_t(0), size_t(10), size_t(70)}) {
         for (char16_t background : {char16_t(u'a'), char16_t(0x4e00)}) {
           for (char16_t next : {char16_t(u'b'), char16_t(0xdc00)}) {
