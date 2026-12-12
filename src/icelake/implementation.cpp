@@ -361,8 +361,14 @@ implementation::validate_utf8(const char *buf, size_t len) const noexcept {
   ptrdiff_t left_at_next_check = (end - ptr) - 1024;
   for (; end - ptr >= 64; ptr += 64) {
     const __m512i utf8 = _mm512_loadu_si512((const __m512i *)ptr);
-    if (!checker.check_next_input(utf8) &&
-        simdutf_unlikely(end - ptr <= left_at_next_check)) {
+    if (checker.check_next_input(utf8)) {
+      while (end - ptr >= 192 &&
+             _mm512_movepi8_mask(_mm512_or_si512(
+                 _mm512_loadu_si512((const __m512i *)(ptr + 64)),
+                 _mm512_loadu_si512((const __m512i *)(ptr + 128)))) == 0) {
+        ptr += 128;
+      }
+    } else if (simdutf_unlikely(end - ptr <= left_at_next_check)) {
       if (checker.errors()) {
         return false;
       }
