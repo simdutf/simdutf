@@ -2,7 +2,7 @@
 // end of the code points. Only the least significant 12 bits of the mask
 // are accessed.
 // It returns how many bytes were consumed (up to 12).
-size_t convert_masked_utf8_to_utf32(const char *input,
+simdutf_really_inline size_t convert_masked_utf8_to_utf32(const char *input,
                                     uint64_t utf8_end_of_code_point_mask,
                                     char32_t *&utf32_out) {
   // we use an approach where we try to process up to 12 input bytes.
