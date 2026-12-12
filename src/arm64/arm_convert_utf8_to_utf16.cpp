@@ -35,7 +35,7 @@ simdutf_really_inline size_t convert_1_2_byte_utf8_to_utf16_16(
 // are accessed.
 // It returns how many bytes were consumed (up to 16, usually 12).
 template <endianness big_endian>
-size_t convert_masked_utf8_to_utf16(const char *input,
+simdutf_really_inline size_t convert_masked_utf8_to_utf16(const char *input,
                                     uint64_t utf8_end_of_code_point_mask,
                                     char16_t *&utf16_output) {
   // we use an approach where we try to process up to 12 input bytes.
