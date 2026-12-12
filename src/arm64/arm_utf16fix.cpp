@@ -6,6 +6,24 @@ simdutf_really_inline bool veq_non_zero(uint8x16_t v) {
   return any_lane_set(vreinterpretq_u16_u8(v));
 }
 
+// Plain loads and stores in place of vld2q_u8/vst2q_u8 follow rogue-unit by
+// Yagiz Nizipli (@anonrig): https://github.com/anonrig/rogue-unit
+template <endianness big_endian>
+simdutf_really_inline uint8x16_t utf16fix_high_bytes(uint8x16_t a,
+                                                     uint8x16_t b) {
+  if constexpr (!match_system(big_endian)) {
+    return vuzp1q_u8(a, b);
+  } else {
+    return vuzp2q_u8(a, b);
+  }
+}
+
+template <endianness big_endian>
+simdutf_really_inline uint8x16_t utf16fix_high_bytes(const char16_t *in) {
+  const uint8_t *p = reinterpret_cast<const uint8_t *>(in);
+  return utf16fix_high_bytes<big_endian>(vld1q_u8(p), vld1q_u8(p + 16));
+}
+
 /*
  * Process one block of 16 characters.  If in_place is false,
  * copy the block from in to out.  If there is a sequencing
@@ -17,21 +35,18 @@ simdutf_really_inline bool veq_non_zero(uint8x16_t v) {
 template <endianness big_endian, bool inplace>
 void utf16fix_block(char16_t *out, const char16_t *in) {
   const char16_t replacement = scalar::utf16::replacement<big_endian>();
-  uint8x16x2_t lb, block;
-  uint8x16_t lb_masked, block_masked, lb_is_high, block_is_low;
-  uint8x16_t illseq;
+  const uint8_t *src = reinterpret_cast<const uint8_t *>(in);
+  uint8_t *dst = reinterpret_cast<uint8_t *>(out);
+  uint8x16_t block0 = vld1q_u8(src);
+  uint8x16_t block1 = vld1q_u8(src + 16);
+  uint8x16_t lb_hi = utf16fix_high_bytes<big_endian>(in - 1);
+  uint8x16_t block_hi = utf16fix_high_bytes<big_endian>(block0, block1);
+  uint8x16_t lb_masked = vandq_u8(lb_hi, vdupq_n_u8(0xfc));
+  uint8x16_t block_masked = vandq_u8(block_hi, vdupq_n_u8(0xfc));
+  uint8x16_t lb_is_high = vceqq_u8(lb_masked, vdupq_n_u8(0xd8));
+  uint8x16_t block_is_low = vceqq_u8(block_masked, vdupq_n_u8(0xdc));
 
-  constexpr int idx = !match_system(big_endian) ? 0 : 1;
-
-  /* TODO: compute lookback using shifts */
-  lb = vld2q_u8((const uint8_t *)(in - 1));
-  block = vld2q_u8((const uint8_t *)in);
-  lb_masked = vandq_u8(lb.val[idx], vdupq_n_u8(0xfc));
-  block_masked = vandq_u8(block.val[idx], vdupq_n_u8(0xfc));
-  lb_is_high = vceqq_u8(lb_masked, vdupq_n_u8(0xd8));
-  block_is_low = vceqq_u8(block_masked, vdupq_n_u8(0xdc));
-
-  illseq = veorq_u8(lb_is_high, block_is_low);
+  uint8x16_t illseq = veorq_u8(lb_is_high, block_is_low);
   if (veq_non_zero(illseq)) {
     uint8x16_t lb_illseq, block_illseq;
     char16_t lbc;
@@ -48,32 +63,35 @@ void utf16fix_block(char16_t *out, const char16_t *in) {
     out[-1] = ill ? replacement : lbc;
 
     /* fix illegal sequencing in the main block */
-    if constexpr (!match_system(big_endian)) {
-      block.val[1] = vbslq_u8(block_illseq, vdupq_n_u8(0xfd), block.val[1]);
-      block.val[0] = vorrq_u8(block_illseq, block.val[0]);
-    } else {
-      block.val[0] = vbslq_u8(block_illseq, vdupq_n_u8(0xfd), block.val[0]);
-      block.val[1] = vorrq_u8(block_illseq, block.val[1]);
-    }
+    const uint8x16_t rep =
+        vreinterpretq_u8_u16(vdupq_n_u16(uint16_t(replacement)));
+    block0 = vbslq_u8(vzip1q_u8(block_illseq, block_illseq), rep, block0);
+    block1 = vbslq_u8(vzip2q_u8(block_illseq, block_illseq), rep, block1);
 
-    vst2q_u8((uint8_t *)out, block);
+    vst1q_u8(dst, block0);
+    vst1q_u8(dst + 16, block1);
   } else if (!inplace) {
-    vst2q_u8((uint8_t *)out, block);
+    vst1q_u8(dst, block0);
+    vst1q_u8(dst + 16, block1);
   }
 }
 
 template <endianness big_endian, bool inplace>
 uint8x16_t get_mismatch_copy(const char16_t *in, char16_t *out) {
-  constexpr int idx = !match_system(big_endian) ? 0 : 1;
-  uint8x16x2_t lb = vld2q_u8((const uint8_t *)(in - 1));
-  uint8x16x2_t block = vld2q_u8((const uint8_t *)in);
-  uint8x16_t lb_masked = vandq_u8(lb.val[idx], vdupq_n_u8(0xfc));
-  uint8x16_t block_masked = vandq_u8(block.val[idx], vdupq_n_u8(0xfc));
+  const uint8_t *src = reinterpret_cast<const uint8_t *>(in);
+  uint8x16_t block0 = vld1q_u8(src);
+  uint8x16_t block1 = vld1q_u8(src + 16);
+  uint8x16_t lb_hi = utf16fix_high_bytes<big_endian>(in - 1);
+  uint8x16_t block_hi = utf16fix_high_bytes<big_endian>(block0, block1);
+  uint8x16_t lb_masked = vandq_u8(lb_hi, vdupq_n_u8(0xfc));
+  uint8x16_t block_masked = vandq_u8(block_hi, vdupq_n_u8(0xfc));
   uint8x16_t lb_is_high = vceqq_u8(lb_masked, vdupq_n_u8(0xd8));
   uint8x16_t block_is_low = vceqq_u8(block_masked, vdupq_n_u8(0xdc));
   uint8x16_t illseq = veorq_u8(lb_is_high, block_is_low);
   if (!inplace) {
-    vst2q_u8((uint8_t *)out, block);
+    uint8_t *dst = reinterpret_cast<uint8_t *>(out);
+    vst1q_u8(dst, block0);
+    vst1q_u8(dst + 16, block1);
   }
   return illseq;
 }
