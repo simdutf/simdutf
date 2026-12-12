@@ -1119,8 +1119,9 @@ simdutf_warn_unused utf8_result implementation::validate_utf8_with_counts(
 #endif // SIMDUTF_FEATURE_UTF8
 
 #if SIMDUTF_FEATURE_UTF8 && SIMDUTF_FEATURE_LATIN1
-simdutf_warn_unused size_t implementation::latin1_length_from_utf8(
-    const char *buf, size_t len) const noexcept {
+simdutf_warn_unused
+    size_t implementation::latin1_length_from_utf8(const char *buf,
+                                                   size_t len) const noexcept {
   return count_utf8(buf, len);
 }
 #endif // SIMDUTF_FEATURE_UTF8 && SIMDUTF_FEATURE_LATIN1
@@ -1264,19 +1265,47 @@ simdutf_warn_unused size_t implementation::utf8_length_from_utf32(
 simdutf_warn_unused size_t implementation::utf16_length_from_utf32(
     const char32_t *input, size_t length) const noexcept {
   const uint32x4_t v_ffff = vmovq_n_u32((uint32_t)0xffff);
-  const uint32x4_t v_1 = vmovq_n_u32((uint32_t)0x1);
   size_t pos = 0;
   size_t count = 0;
-  for (; pos + 4 <= length; pos += 4) {
-    uint32x4_t in = vld1q_u32(reinterpret_cast<const uint32_t *>(input + pos));
-    const uint32x4_t surrogate_bytemask = vcgtq_u32(in, v_ffff);
-    const uint16x8_t reduced_bytemask =
-        vreinterpretq_u16_u32(vandq_u32(surrogate_bytemask, v_1));
-    const uint16x8_t compressed_bytemask =
-        vpaddq_u16(reduced_bytemask, reduced_bytemask);
-    size_t surrogate_count = count_ones(
-        vgetq_lane_u64(vreinterpretq_u64_u16(compressed_bytemask), 0));
-    count += 4 + surrogate_count;
+  while (pos + 4 <= length) {
+    // a lane of one accumulator grows by at most 1 per 4 blocks, plus
+    // fewer than 4 tail blocks into acc, capping the chunk so no lane can
+    // wrap uint32_t.
+    const size_t max_blocks = std::numeric_limits<uint32_t>::max() / 4;
+    size_t blocks = (length - pos) / 4;
+    if (blocks > max_blocks) {
+      blocks = max_blocks;
+    }
+    const size_t chunk_end = pos + blocks * 4;
+    uint32x4_t acc1 = vmovq_n_u32(0);
+    uint32x4_t acc2 = vmovq_n_u32(0);
+    uint32x4_t acc3 = vmovq_n_u32(0);
+    uint32x4_t acc4 = vmovq_n_u32(0);
+    while (pos + 16 <= chunk_end) {
+      const uint32x4_t in0 =
+          vld1q_u32(reinterpret_cast<const uint32_t *>(input + pos));
+      const uint32x4_t in1 =
+          vld1q_u32(reinterpret_cast<const uint32_t *>(input + pos + 4));
+      const uint32x4_t in2 =
+          vld1q_u32(reinterpret_cast<const uint32_t *>(input + pos + 8));
+      const uint32x4_t in3 =
+          vld1q_u32(reinterpret_cast<const uint32_t *>(input + pos + 12));
+      // subtracting the compare mask adds 1 to each lane whose
+      // corresponding code point exceeds U+FFFF
+      acc1 = vsubq_u32(acc1, vcgtq_u32(in0, v_ffff));
+      acc2 = vsubq_u32(acc2, vcgtq_u32(in1, v_ffff));
+      acc3 = vsubq_u32(acc3, vcgtq_u32(in2, v_ffff));
+      acc4 = vsubq_u32(acc4, vcgtq_u32(in3, v_ffff));
+      pos += 16;
+    }
+    while (pos < chunk_end) {
+      uint32x4_t in =
+          vld1q_u32(reinterpret_cast<const uint32_t *>(input + pos));
+      acc1 = vsubq_u32(acc1, vcgtq_u32(in, v_ffff));
+      pos += 4;
+    }
+    count += (chunk_end - (pos - blocks * 4)) + vaddlvq_u32(acc1) +
+             vaddlvq_u32(acc2) + vaddlvq_u32(acc3) + vaddlvq_u32(acc4);
   }
   return count +
          scalar::utf32::utf16_length_from_utf32(input + pos, length - pos);
