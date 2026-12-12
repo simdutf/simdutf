@@ -48,9 +48,29 @@ bool generic_validate_utf8(const uint8_t *input, size_t length) {
   buf_block_reader<64> reader(input, length);
   size_t next_check = 1024;
   while (reader.has_full_block()) {
-    simd::simd8x64<uint8_t> in(reader.full_block());
-    if (!c.check_next_input(in) &&
-        simdutf_unlikely(reader.block_index() >= next_check)) {
+    if (is_ascii(simd::simd8x64<uint8_t>(reader.full_block()))) {
+      c.check_ascii_input();
+      reader.advance();
+      while (reader.has_full_block()) {
+        if (!is_ascii(simd::simd8x64<uint8_t>(reader.full_block()))) {
+          goto non_ascii;
+        }
+        reader.advance();
+        while (reader.block_index() + 128 < length) {
+          simd::simd8x64<uint8_t> pair(reader.full_block());
+          pair |= simd::simd8x64<uint8_t>(reader.full_block() + 64);
+          if (!is_ascii(pair)) {
+            break;
+          }
+          reader.advance();
+          reader.advance();
+        }
+      }
+      break;
+    }
+  non_ascii:
+    c.check_non_ascii_input(simd::simd8x64<uint8_t>(reader.full_block()));
+    if (simdutf_unlikely(reader.block_index() >= next_check)) {
       if (c.errors()) {
         return false;
       }
