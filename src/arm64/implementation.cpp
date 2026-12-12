@@ -1119,9 +1119,8 @@ simdutf_warn_unused utf8_result implementation::validate_utf8_with_counts(
 #endif // SIMDUTF_FEATURE_UTF8
 
 #if SIMDUTF_FEATURE_UTF8 && SIMDUTF_FEATURE_LATIN1
-simdutf_warn_unused
-    size_t implementation::latin1_length_from_utf8(const char *buf,
-                                                   size_t len) const noexcept {
+simdutf_warn_unused size_t implementation::latin1_length_from_utf8(
+    const char *buf, size_t len) const noexcept {
   return count_utf8(buf, len);
 }
 #endif // SIMDUTF_FEATURE_UTF8 && SIMDUTF_FEATURE_LATIN1
@@ -1271,7 +1270,7 @@ simdutf_warn_unused size_t implementation::utf16_length_from_utf32(
     // a lane of one accumulator grows by at most 1 per 4 blocks, plus
     // fewer than 4 tail blocks into acc, capping the chunk so no lane can
     // wrap uint32_t.
-    const size_t max_blocks = std::numeric_limits<uint32_t>::max() / 4;
+    const size_t max_blocks = static_cast<size_t>(uint32_t(-1)) / 4;
     size_t blocks = (length - pos) / 4;
     if (blocks > max_blocks) {
       blocks = max_blocks;
