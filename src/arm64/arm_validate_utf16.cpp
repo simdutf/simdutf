@@ -19,6 +19,70 @@ simdutf_really_inline bool arm_validate_utf16_last_block(const char16_t *start,
 }
 
 template <endianness big_endian>
+simdutf_really_inline uint8x16_t arm_utf16_high_bytes(const char16_t *input) {
+  const uint8x16_t b0 = vld1q_u8(reinterpret_cast<const uint8_t *>(input));
+  const uint8x16_t b1 = vld1q_u8(reinterpret_cast<const uint8_t *>(input + 8));
+  return big_endian == endianness::LITTLE ? vuzp2q_u8(b0, b1)
+                                          : vuzp1q_u8(b0, b1);
+}
+
+// 64-unit blocks screened for surrogates first, after
+// https://github.com/anonrig/rogue-unit
+template <endianness big_endian>
+simdutf_really_inline const char16_t *
+arm_validate_utf16_blocks(const char16_t *input, const char16_t *limit,
+                          uint8x16_t &prev_lead) {
+  const auto v_d8 = vdupq_n_u8(0xd8);
+  const auto v_f8 = vdupq_n_u8(0xf8);
+  const auto v_fc = vdupq_n_u8(0xfc);
+  const auto v_dc = vdupq_n_u8(0xdc);
+  const auto zero = vdupq_n_u8(0);
+  constexpr int stay_blocks = 4;
+  int stay = 0;
+  while (limit - input >= 64) {
+    const uint8x16_t in0 = arm_utf16_high_bytes<big_endian>(input);
+    const uint8x16_t in1 = arm_utf16_high_bytes<big_endian>(input + 16);
+    const uint8x16_t in2 = arm_utf16_high_bytes<big_endian>(input + 32);
+    const uint8x16_t in3 = arm_utf16_high_bytes<big_endian>(input + 48);
+    if (stay == 0) {
+      const uint8x16_t surrogates =
+          vorrq_u8(vorrq_u8(vorrq_u8(vceqq_u8(vandq_u8(in0, v_f8), v_d8),
+                                     vceqq_u8(vandq_u8(in1, v_f8), v_d8)),
+                            vorrq_u8(vceqq_u8(vandq_u8(in2, v_f8), v_d8),
+                                     vceqq_u8(vandq_u8(in3, v_f8), v_d8))),
+                   vextq_u8(prev_lead, zero, 15));
+      if (vmaxvq_u32(vreinterpretq_u32_u8(surrogates)) == 0) {
+        prev_lead = zero;
+        input += 64;
+        continue;
+      }
+      stay = stay_blocks;
+    } else {
+      stay--;
+    }
+    const uint8x16_t top0 = vandq_u8(in0, v_fc);
+    const uint8x16_t top1 = vandq_u8(in1, v_fc);
+    const uint8x16_t top2 = vandq_u8(in2, v_fc);
+    const uint8x16_t top3 = vandq_u8(in3, v_fc);
+    const uint8x16_t lead0 = vceqq_u8(top0, v_d8);
+    const uint8x16_t lead1 = vceqq_u8(top1, v_d8);
+    const uint8x16_t lead2 = vceqq_u8(top2, v_d8);
+    const uint8x16_t lead3 = vceqq_u8(top3, v_d8);
+    const uint8x16_t err = vorrq_u8(
+        vorrq_u8(veorq_u8(vextq_u8(prev_lead, lead0, 15), vceqq_u8(top0, v_dc)),
+                 veorq_u8(vextq_u8(lead0, lead1, 15), vceqq_u8(top1, v_dc))),
+        vorrq_u8(veorq_u8(vextq_u8(lead1, lead2, 15), vceqq_u8(top2, v_dc)),
+                 veorq_u8(vextq_u8(lead2, lead3, 15), vceqq_u8(top3, v_dc))));
+    if (vmaxvq_u32(vreinterpretq_u32_u8(err)) != 0) {
+      break;
+    }
+    prev_lead = lead3;
+    input += 64;
+  }
+  return input;
+}
+
+template <endianness big_endian>
 const char16_t *arm_validate_utf16(const char16_t *input, size_t size) {
   const char16_t *start = input;
   const char16_t *end = input + size;
@@ -26,6 +90,9 @@ const char16_t *arm_validate_utf16(const char16_t *input, size_t size) {
   const auto v_fc = simd8<uint8_t>::splat(0xfc);
   const auto v_dc = simd8<uint8_t>::splat(0xdc);
   uint8x16_t prev_lead = vdupq_n_u8(0);
+  if (size >= 64) {
+    input = arm_validate_utf16_blocks<big_endian>(input, end, prev_lead);
+  }
   while (end - input >= 16) {
     // 0. Load data: since the validation takes into account only higher
     //    byte of each word, we compress the two vectors into one which
@@ -86,6 +153,9 @@ const result arm_validate_utf16_with_errors(const char16_t *input,
   const auto v_fc = simd8<uint8_t>::splat(0xfc);
   const auto v_dc = simd8<uint8_t>::splat(0xdc);
   uint8x16_t prev_lead = vdupq_n_u8(0);
+  if (size > 64) {
+    input = arm_validate_utf16_blocks<big_endian>(input, end - 1, prev_lead);
+  }
   while (input + 16 < end) {
     // 0. Load data: since the validation takes into account only higher
     //    byte of each word, we compress the two vectors into one which
