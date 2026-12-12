@@ -7,6 +7,7 @@
 #include <tests/helpers/random_utf16.h>
 #include <tests/helpers/test.h>
 #include <tests/helpers/utf16.h>
+#include <tests/helpers/utf16_surrogate_cases.h>
 
 TEST_LOOP(validate_utf16be_returns_true_for_valid_input_single_words) {
   simdutf::tests::helpers::random_utf16 generator{seed, 1, 0};
@@ -168,6 +169,26 @@ TEST(validate_utf16be_returns_false_when_input_is_truncated) {
     ASSERT_EQUAL(res.error, simdutf::error_code::SURROGATE);
     ASSERT_EQUAL(res.count, size - 1);
   }
+}
+
+TEST(validate_utf16be_surrogates_at_block_boundaries) {
+  simdutf::tests::helpers::for_each_utf16_surrogate_case(
+      [&](const std::vector<char16_t> &input) {
+        const size_t expected =
+            simdutf::tests::helpers::first_lone_surrogate(input);
+        std::vector<char16_t> data(input);
+        for (char16_t &word : data) {
+          word = to_utf16be(word);
+        }
+        ASSERT_EQUAL(implementation.validate_utf16be(data.data(), data.size()),
+                     expected == data.size());
+        const simdutf::result res = implementation.validate_utf16be_with_errors(
+            data.data(), data.size());
+        ASSERT_EQUAL(res.error, expected == data.size()
+                                    ? simdutf::error_code::SUCCESS
+                                    : simdutf::error_code::SURROGATE);
+        ASSERT_EQUAL(res.count, expected);
+      });
 }
 
 #if SIMDUTF_CPLUSPLUS23
