@@ -220,4 +220,21 @@ TEST(tail_non_ascii_at_every_position) {
   }
 }
 
+TEST(errors_in_long_inputs) {
+  constexpr size_t len = 20000;
+  constexpr std::string_view patterns[] = {"\x80", "\xff", "\xc3\xa9"};
+  for (std::string_view pattern : patterns) {
+    for (size_t pos = 0; pos < len; pos++) {
+      const size_t near_checkpoint = (pos + 128) % 4096;
+      if (near_checkpoint >= 256 && pos % 251 != 0) {
+        continue;
+      }
+      std::string s(len, 'a');
+      s.replace(pos, std::min(pattern.size(), len - pos), pattern.data(),
+                std::min(pattern.size(), len - pos));
+      check_tail(implementation, s);
+    }
+  }
+}
+
 TEST_MAIN
