@@ -1128,25 +1128,91 @@ simdutf_warn_unused size_t implementation::latin1_length_from_utf8(
 #if SIMDUTF_FEATURE_UTF8 && SIMDUTF_FEATURE_LATIN1
 simdutf_warn_unused size_t implementation::utf8_length_from_latin1(
     const char *input, size_t length) const noexcept {
-  // See
+  // based on the shift-accumulate variants in Lemire's blog post:
   // https://lemire.me/blog/2023/05/15/computing-the-utf-8-size-of-a-latin-1-string-quickly-arm-neon-edition/
-  // credit to Pete Cawley
+  // each lane counts at most 1 per iteration, so batches cap at 255.
   const uint8_t *data = reinterpret_cast<const uint8_t *>(input);
-  uint64_t result = 0;
-  const int lanes = sizeof(uint8x16_t);
-  uint8_t rem = length % lanes;
-  const uint8_t *simd_end = data + (length / lanes) * lanes;
-  const uint8x16_t threshold = vdupq_n_u8(0x80);
-  for (; data < simd_end; data += lanes) {
-    // load 16 bytes
-    uint8x16_t input_vec = vld1q_u8(data);
-    // compare to threshold (0x80)
-    uint8x16_t withhighbit = vcgeq_u8(input_vec, threshold);
-    // vertical addition
-    result -= vaddvq_s8(vreinterpretq_s8_u8(withhighbit));
+  const uint8_t *end = data + length;
+  size_t result = length;
+  while (size_t(end - data) >= 192) {
+    // eight shift-accumulate accumulators plus four
+    // compare/subtract accumulators as USRA is single-pipe on
+    // Neoverse (from the comments on blog)
+    uint8x16_t acc1 = vdupq_n_u8(0), acc2 = vdupq_n_u8(0), acc3 = vdupq_n_u8(0),
+               acc4 = vdupq_n_u8(0), acc5 = vdupq_n_u8(0), acc6 = vdupq_n_u8(0),
+               acc7 = vdupq_n_u8(0), acc8 = vdupq_n_u8(0), acc9 = vdupq_n_u8(0),
+               acc10 = vdupq_n_u8(0), acc11 = vdupq_n_u8(0),
+               acc12 = vdupq_n_u8(0);
+    size_t iterations = size_t(end - data) / 192;
+    if (iterations > 255) {
+      iterations = 255;
+    }
+    for (size_t i = 0; i < iterations; i++) {
+      acc1 = vsraq_n_u8(acc1, vld1q_u8(data), 7);
+      acc2 = vsraq_n_u8(acc2, vld1q_u8(data + 16), 7);
+      acc3 = vsraq_n_u8(acc3, vld1q_u8(data + 32), 7);
+      acc4 = vsraq_n_u8(acc4, vld1q_u8(data + 48), 7);
+      acc5 = vsraq_n_u8(acc5, vld1q_u8(data + 64), 7);
+      acc6 = vsraq_n_u8(acc6, vld1q_u8(data + 80), 7);
+      acc7 = vsraq_n_u8(acc7, vld1q_u8(data + 96), 7);
+      acc8 = vsraq_n_u8(acc8, vld1q_u8(data + 112), 7);
+      acc9 = vsubq_u8(acc9, vcltzq_s8(vld1q_s8(
+                                reinterpret_cast<const int8_t *>(data + 128))));
+      acc10 = vsubq_u8(
+          acc10,
+          vcltzq_s8(vld1q_s8(reinterpret_cast<const int8_t *>(data + 144))));
+      acc11 = vsubq_u8(
+          acc11,
+          vcltzq_s8(vld1q_s8(reinterpret_cast<const int8_t *>(data + 160))));
+      acc12 = vsubq_u8(
+          acc12,
+          vcltzq_s8(vld1q_s8(reinterpret_cast<const int8_t *>(data + 176))));
+      data += 192;
+    }
+    uint16x8_t sum1 = vpaddlq_u8(acc1), sum2 = vpaddlq_u8(acc2),
+               sum3 = vpaddlq_u8(acc3), sum4 = vpaddlq_u8(acc4),
+               sum5 = vpaddlq_u8(acc5), sum6 = vpaddlq_u8(acc6),
+               sum7 = vpaddlq_u8(acc7), sum8 = vpaddlq_u8(acc8),
+               sum9 = vpaddlq_u8(acc9), sum10 = vpaddlq_u8(acc10),
+               sum11 = vpaddlq_u8(acc11), sum12 = vpaddlq_u8(acc12);
+    sum1 = vaddq_u16(sum1, sum2);
+    sum3 = vaddq_u16(sum3, sum4);
+    sum5 = vaddq_u16(sum5, sum6);
+    sum7 = vaddq_u16(sum7, sum8);
+    sum9 = vaddq_u16(sum9, sum10);
+    sum11 = vaddq_u16(sum11, sum12);
+    sum1 = vaddq_u16(vaddq_u16(sum1, sum3), vaddq_u16(sum5, sum7));
+    sum1 = vaddq_u16(sum1, vaddq_u16(sum9, sum11));
+    result += vaddvq_u16(sum1);
   }
-  return result + (length / lanes) * lanes +
-         scalar::latin1::utf8_length_from_latin1((const char *)simd_end, rem);
+  while (size_t(end - data) >= 64) {
+    uint8x16_t acc1 = vdupq_n_u8(0), acc2 = vdupq_n_u8(0), acc3 = vdupq_n_u8(0),
+               acc4 = vdupq_n_u8(0);
+    size_t iterations = size_t(end - data) / 64;
+    if (iterations > 255) {
+      iterations = 255;
+    }
+    for (size_t i = 0; i < iterations; i++) {
+      acc1 = vsraq_n_u8(acc1, vld1q_u8(data), 7);
+      acc2 = vsraq_n_u8(acc2, vld1q_u8(data + 16), 7);
+      acc3 = vsraq_n_u8(acc3, vld1q_u8(data + 32), 7);
+      acc4 = vsraq_n_u8(acc4, vld1q_u8(data + 48), 7);
+      data += 64;
+    }
+    uint16x8_t sum1 = vpaddlq_u8(acc1), sum2 = vpaddlq_u8(acc2);
+    sum1 = vpadalq_u8(sum1, acc3);
+    sum2 = vpadalq_u8(sum2, acc4);
+    result += vaddvq_u16(vaddq_u16(sum1, sum2));
+  }
+  const uint8_t *simd_end = data + (size_t(end - data) / 16) * 16;
+  for (; data < simd_end; data += 16) {
+    const uint8x16_t withhighbit = vcgeq_u8(vld1q_u8(data), vdupq_n_u8(0x80));
+    result += size_t(-int(vaddvq_s8(vreinterpretq_s8_u8(withhighbit))));
+  }
+  for (; data < end; data++) {
+    result += (*data >> 7);
+  }
+  return result;
 }
 #endif // SIMDUTF_FEATURE_UTF8 && SIMDUTF_FEATURE_LATIN1
 
