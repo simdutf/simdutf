@@ -1302,6 +1302,42 @@ utf16_length_from_utf32_unsplit(const char32_t *input, size_t length) noexcept {
   const __m256i v_ffff0000 = _mm256_set1_epi32((uint32_t)0xffff0000);
   size_t pos = 0;
   size_t count = 0;
+  while (pos + 32 <= length) {
+    const size_t max_chunk = size_t(1) << 28;
+    size_t chunk = (length - pos) & ~size_t(31);
+    if (chunk > max_chunk) {
+      chunk = max_chunk;
+    }
+    const size_t chunk_end = pos + chunk;
+    __m256i acc1 = v_00000000;
+    __m256i acc2 = v_00000000;
+    __m256i acc3 = v_00000000;
+    __m256i acc4 = v_00000000;
+    for (; pos < chunk_end; pos += 32) {
+      const __m256i in0 = _mm256_loadu_si256((const __m256i *)(input + pos));
+      const __m256i in1 =
+          _mm256_loadu_si256((const __m256i *)(input + pos + 8));
+      const __m256i in2 =
+          _mm256_loadu_si256((const __m256i *)(input + pos + 16));
+      const __m256i in3 =
+          _mm256_loadu_si256((const __m256i *)(input + pos + 24));
+      acc1 = _mm256_sub_epi32(
+          acc1, _mm256_cmpgt_epi32(_mm256_srli_epi32(in0, 16), v_00000000));
+      acc2 = _mm256_sub_epi32(
+          acc2, _mm256_cmpgt_epi32(_mm256_srli_epi32(in1, 16), v_00000000));
+      acc3 = _mm256_sub_epi32(
+          acc3, _mm256_cmpgt_epi32(_mm256_srli_epi32(in2, 16), v_00000000));
+      acc4 = _mm256_sub_epi32(
+          acc4, _mm256_cmpgt_epi32(_mm256_srli_epi32(in3, 16), v_00000000));
+    }
+    const __m256i acc256 = _mm256_add_epi32(_mm256_add_epi32(acc1, acc2),
+                                            _mm256_add_epi32(acc3, acc4));
+    __m128i acc = _mm_add_epi32(_mm256_castsi256_si128(acc256),
+                                _mm256_extracti128_si256(acc256, 1));
+    acc = _mm_add_epi32(acc, _mm_shuffle_epi32(acc, 0x4e));
+    acc = _mm_add_epi32(acc, _mm_shuffle_epi32(acc, 0xb1));
+    count += chunk + uint32_t(_mm_cvtsi128_si32(acc));
+  }
   for (; pos + 8 <= length; pos += 8) {
     __m256i in = _mm256_loadu_si256((__m256i *)(input + pos));
     const __m256i surrogate_bytemask =
