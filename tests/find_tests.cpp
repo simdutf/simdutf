@@ -210,6 +210,24 @@ TEST(find_char_needle_at_end) {
   }
 }
 
+TEST(find_char_invalid_range) {
+  const std::vector<char> input(64, 'A');
+  for (size_t i = 1; i < input.size(); ++i) {
+    const char *start = input.data() + i;
+    const char *end = input.data() + i - 1;
+    ASSERT_TRUE(implementation.find(start, end, 'A') == end);
+  }
+}
+
+TEST(find_char16_invalid_range) {
+  const std::vector<char16_t> input(64, u'A');
+  for (size_t i = 1; i < input.size(); ++i) {
+    const char16_t *start = input.data() + i;
+    const char16_t *end = input.data() + i - 1;
+    ASSERT_TRUE(implementation.find(start, end, u'A') == end);
+  }
+}
+
 TEST(find_char_needle_absent) {
   for (size_t len = 0; len <= 128; ++len) {
     const std::vector<char> input(len, 'X');
