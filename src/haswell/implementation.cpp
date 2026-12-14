@@ -1325,7 +1325,7 @@ simdutf_warn_unused size_t implementation::utf16_length_from_utf32(
 #if SIMDUTF_FEATURE_UTF8 && SIMDUTF_FEATURE_UTF32
 simdutf_really_inline size_t
 utf32_length_from_utf8_unsplit(const char *input, size_t length) noexcept {
-  return utf8::count_code_points(input, length);
+  return utf8::count_code_points_bytemask(input, length);
 }
 
 simdutf_warn_unused size_t implementation::utf32_length_from_utf8(

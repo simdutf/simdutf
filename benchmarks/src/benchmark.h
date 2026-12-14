@@ -116,6 +116,8 @@ private:
   void
   run_validate_utf32_with_errors(const simdutf::implementation &implementation,
                                  size_t iterations);
+  void run_utf32_length_from_utf8(const simdutf::implementation &implementation,
+                                  size_t iterations);
   void run_count_utf8(const simdutf::implementation &implementation,
                       size_t iterations);
   void run_count_utf16le(const simdutf::implementation &implementation,

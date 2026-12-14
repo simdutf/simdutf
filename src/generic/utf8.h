@@ -60,6 +60,13 @@ count_code_points_bytemask(const char *in, size_t size) {
     }
   }
 
+  for (; pos + N <= size; pos += N) {
+    const auto input =
+        simd8<int8_t>::load(reinterpret_cast<const int8_t *>(in + pos));
+    local -= vector_u8(input > int8_t(-65));
+    iterations += 1;
+  }
+
   if (iterations > 0) {
     count += local.sum_bytes();
   }
