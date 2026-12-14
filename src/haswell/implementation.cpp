@@ -1224,7 +1224,7 @@ utf8_length_from_latin1_unsplit(const char *input, size_t len) noexcept {
   const uint8_t *data = reinterpret_cast<const uint8_t *>(input);
   size_t answer = len / sizeof(__m256i) * sizeof(__m256i);
   size_t i = 0;
-  if (answer >= 2048) { // long strings optimization
+  if (answer >= 256) { // long strings optimization
     __m256i four_64bits = _mm256_setzero_si256();
     while (i + sizeof(__m256i) <= len) {
       __m256i runner = _mm256_setzero_si256();
