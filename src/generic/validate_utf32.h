@@ -66,6 +66,29 @@ simdutf_really_inline result validate_with_errors(const char32_t *input,
 
   constexpr size_t N = vector_u32::ELEMENTS;
 
+  const auto offset = vector_u32::splat(0xffff2000);
+  const auto standardoffsetmax = vector_u32::splat(0xfffff7ff);
+  const auto standardmax_inclusive = vector_u32::splat(0x10ffff);
+
+  while (input + 4 * N < end) {
+    const auto in0 = vector_u32(input);
+    const auto in1 = vector_u32(input + N);
+    const auto in2 = vector_u32(input + 2 * N);
+    const auto in3 = vector_u32(input + 3 * N);
+
+    const auto currentmax = max(max(in0, in1), max(in2, in3));
+    const auto currentoffsetmax =
+        max(max(in0 + offset, in1 + offset), max(in2 + offset, in3 + offset));
+
+    const auto bad = (currentmax > standardmax_inclusive) |
+                     (currentoffsetmax > standardoffsetmax);
+    if (simdutf_unlikely(bad.any())) {
+      break;
+    }
+
+    input += 4 * N;
+  }
+
   while (input + N < end) {
     auto in = vector_u32(input);
     if constexpr (!match_system(endianness::BIG)) {
