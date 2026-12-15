@@ -29,7 +29,8 @@
 /**
  * Insert a line feed character in the 16-byte input at index K in [0,16).
  */
-inline uint8x16_t insert_line_feed16(uint8x16_t input, size_t K) {
+simdutf_really_inline uint8x16_t insert_line_feed16(uint8x16_t input,
+                                                    size_t K) {
   static const uint8_t shuffle_masks[16][16] = {
       {15, 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14},
       {0, 15, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14},
@@ -63,8 +64,10 @@ inline uint8x16_t insert_line_feed16(uint8x16_t input, size_t K) {
 // It can range from 0 to line_length (inclusive).
 // If offset == line_length, we need to insert a line feed before writing
 // anything.
-size_t write_output_with_line_feeds(uint8_t *dst, uint8x16_t src,
-                                    size_t line_length, size_t &offset) {
+simdutf_really_inline size_t write_output_with_line_feeds(uint8_t *dst,
+                                                          uint8x16_t src,
+                                                          size_t line_length,
+                                                          size_t &offset) {
   // Fast path: no need to insert line feeds
   // If we are at offset, we would write from [offset, offset + 16).
   // We need that line_length >= offset + 16.
@@ -150,20 +153,12 @@ size_t encode_base64_impl(char *dst, const char *src, size_t srclen,
     result.val[2] = vqtbl4q_u8(table, result.val[2]);
     result.val[3] = vqtbl4q_u8(table, result.val[3]);
     if (insert_line_feeds) {
-      if (line_length >= 64) { // fast path
+      if (line_length >= 64 &&
+          offset + 64 <= line_length) { // no line feed in this block
         vst4q_u8(out, result);
-        if (offset + 64 > line_length) {
-          size_t location_end = line_length - offset;
-          size_t to_move = 64 - location_end;
-          std::memmove(out + location_end + 1, out + location_end, to_move);
-          out[location_end] = '\n';
-          offset = to_move;
-          out += 64 + 1;
-        } else {
-          offset += 64;
-          out += 64;
-        }
-      } else { // slow path
+        offset += 64;
+        out += 64;
+      } else { // zip path with line feeds
         uint8x16x2_t Z0 = vzipq_u8(result.val[0], result.val[1]);
         uint8x16x2_t Z1 = vzipq_u8(result.val[2], result.val[3]);
         uint16x8x2_t Z2 = vzipq_u16(vreinterpretq_u16_u8(Z0.val[0]),
@@ -200,20 +195,11 @@ size_t encode_base64_impl(char *dst, const char *src, size_t srclen,
     result.val[2] = vqtbl4_u8(table, result.val[2]);
     result.val[3] = vqtbl4_u8(table, result.val[3]);
     if (insert_line_feeds) {
-      if (line_length >= 32) { // fast path
+      if (offset + 32 <= line_length) { // no line feed in this block
         vst4_u8(out, result);
-        if (offset + 32 > line_length) {
-          size_t location_end = line_length - offset;
-          size_t to_move = 32 - location_end;
-          std::memmove(out + location_end + 1, out + location_end, to_move);
-          out[location_end] = '\n';
-          offset = to_move;
-          out += 32 + 1;
-        } else {
-          offset += 32;
-          out += 32;
-        }
-      } else { // slow path
+        offset += 32;
+        out += 32;
+      } else { // zip path with line feeds
         uint8x8x2_t Z0 = vzip_u8(result.val[0], result.val[1]);
         uint8x8x2_t Z1 = vzip_u8(result.val[2], result.val[3]);
         uint16x4x2_t Z2 = vzip_u16(vreinterpret_u16_u8(Z0.val[0]),
