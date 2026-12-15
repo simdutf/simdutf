@@ -129,7 +129,13 @@ The adoption of the simdutf library by the popular Node.js JavaScript runtime le
 > Decoding and Encoding becomes considerably faster than in Node.js 18. With the addition of simdutf for UTF-8 parsing the observed benchmark, results improved by 364% (an extremely impressive leap) when decoding in comparison to Node.js 16. ([State of Node.js Performance 2023](https://blog.rafaelgss.dev/state-of-nodejs-performance-2023))
 
 
-<img src="doc/node2023.png" width="70%" />
+<!-- if(github) { (this is used by the github pages export, don't modify!) -->
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="doc/node2023_dark.png">
+  <img src="doc/node2023.png" width="70%" />
+</picture>
+<!-- } (this is used by the github pages export, don't modify!) -->
+<!-- base64 PGltZyBzcmM9ImRvYy9ub2RlMjAyMy5wbmciIHdpZHRoPSI3MCUiIC8+ (this is used by the github pages export, don't modify!) -->
 
 
 Over a wide range of realistic data sources, the simdutf library transcodes a billion characters per second or more. Our approach can be 3 to 10 times faster than the popular ICU library on difficult (non-ASCII) strings. We can be 20x faster than ICU when processing easy strings (ASCII). Our good results apply to both recent x64 and ARM processors.
@@ -139,13 +145,31 @@ To illustrate, we present a benchmark result with values are in billions of char
 
 
 
-<img src="doc/utf8utf16.png" width="70%" />
+<!-- if(github) { (this is used by the github pages export, don't modify!) -->
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="doc/utf8utf16_dark.png">
+  <img src="doc/utf8utf16.png" width="70%" />
+</picture>
+<!-- } (this is used by the github pages export, don't modify!) -->
+<!-- base64 PGltZyBzcmM9ImRvYy91dGY4dXRmMTYucG5nIiB3aWR0aD0iNzAlIiAvPg== (this is used by the github pages export, don't modify!) -->
 
-<img src="doc/utf16utf8.png" width="70%" />
+<!-- if(github) { (this is used by the github pages export, don't modify!) -->
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="doc/utf16utf8_dark.png">
+  <img src="doc/utf16utf8.png" width="70%" />
+</picture>
+<!-- } (this is used by the github pages export, don't modify!) -->
+<!-- base64 PGltZyBzcmM9ImRvYy91dGYxNnV0ZjgucG5nIiB3aWR0aD0iNzAlIiAvPg== (this is used by the github pages export, don't modify!) -->
 
 If your system supports AVX-512, the simdutf library can provide very high performance. We get the following speed results on an Ice Lake Intel processor (both AVX2 and AVX-512) are simdutf kernels:
 
-<img src="doc/avx512.png" width="70%" />
+<!-- if(github) { (this is used by the github pages export, don't modify!) -->
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="doc/avx512_dark.png">
+  <img src="doc/avx512.png" width="70%" />
+</picture>
+<!-- } (this is used by the github pages export, don't modify!) -->
+<!-- base64 PGltZyBzcmM9ImRvYy9hdng1MTIucG5nIiB3aWR0aD0iNzAlIiAvPg== (this is used by the github pages export, don't modify!) -->
 
 
 Datasets: https://github.com/lemire/unicode_lipsum
