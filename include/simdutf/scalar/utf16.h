@@ -7,13 +7,10 @@ namespace simdutf {
 namespace scalar {
 namespace utf16 {
 
-// Returns non-zero iff any of the four 16-bit code units in `w` is a surrogate
-// (0xD800..0xDFFF). Uses `((H | (d >> 1)) - d) & H`, which has zero cross-lane
-// borrow for every 16-bit lane (`32768 + floor(d / 2) >= d`) and needs only
-// one constant (`H16`). Byte-swapped endianness is handled via swapped masks
-// without byte-swapping `w`.
+// Top bit of each 16-bit lane is set iff that code unit is a surrogate.
+// `((H | (d >> 1)) - d) & H` never borrows across lanes.
 template <endianness big_endian>
-simdutf_really_inline uint64_t has_surrogate_4(uint64_t w) noexcept {
+simdutf_really_inline uint64_t surrogate_mask_4(uint64_t w) noexcept {
   constexpr uint64_t H16 = 0x8000800080008000ULL;
   constexpr uint64_t M_SURR =
       match_system(big_endian) ? 0xF800F800F800F800ULL : 0x00F800F800F800F8ULL;
@@ -23,39 +20,99 @@ simdutf_really_inline uint64_t has_surrogate_4(uint64_t w) noexcept {
   return ((H16 | (d >> 1)) - d) & H16;
 }
 
+// Returns `len` if all code units are ASCII, otherwise a position at or
+// before the first one that is not.
+template <endianness big_endian>
+simdutf_really_inline size_t ascii_prefix(const char16_t *data,
+                                          size_t len) noexcept {
+  constexpr uint64_t M_ASCII =
+      match_system(big_endian) ? 0xFF80FF80FF80FF80ULL : 0x80FF80FF80FF80FFULL;
+  size_t pos = 0;
+  for (; pos + 8 <= len; pos += 8) {
+    uint64_t v1, v2;
+    std::memcpy(&v1, data + pos, sizeof(uint64_t));
+    std::memcpy(&v2, data + pos + 4, sizeof(uint64_t));
+    if (((v1 | v2) & M_ASCII) != 0) {
+      return pos;
+    }
+  }
+  if (pos + 4 <= len) {
+    uint64_t v;
+    std::memcpy(&v, data + pos, sizeof(uint64_t));
+    if ((v & M_ASCII) != 0) {
+      return pos;
+    }
+    pos += 4;
+  }
+  if (pos < len && len >= 4) {
+    uint64_t v;
+    std::memcpy(&v, data + len - 4, sizeof(uint64_t));
+    if ((v & M_ASCII) == 0) {
+      return len;
+    }
+  }
+  return pos;
+}
+
+// Returns `p <= len` such that `data[0..p)` is valid UTF-16 ending on a
+// character boundary; the caller continues with the scalar loop from `p`.
+// A word with surrogates is valid iff `high` moved by one lane equals `low`.
+template <endianness big_endian>
+simdutf_really_inline size_t valid_prefix(const char16_t *data,
+                                          size_t len) noexcept {
+  // bit 10 of a surrogate: 0 = high, 1 = low
+  constexpr int low_shift = match_system(big_endian) ? 5 : 13;
+  constexpr size_t checked_words = 8;
+  size_t pos = 0;
+  uint64_t carry = 0; // previous word ended with a high surrogate
+  size_t checked = 0; // stay on the checked path while surrogates are near
+  while (pos + 4 <= len) {
+    if (checked == 0) {
+      for (; pos + 8 <= len; pos += 8) {
+        uint64_t v1, v2;
+        std::memcpy(&v1, data + pos, sizeof(uint64_t));
+        std::memcpy(&v2, data + pos + 4, sizeof(uint64_t));
+        if ((surrogate_mask_4<big_endian>(v1) |
+             surrogate_mask_4<big_endian>(v2)) != 0) {
+          break;
+        }
+      }
+      if (pos + 4 > len) {
+        break;
+      }
+      checked = checked_words;
+    }
+    uint64_t w;
+    std::memcpy(&w, data + pos, sizeof(uint64_t));
+    const uint64_t surrogate = surrogate_mask_4<big_endian>(w);
+    const uint64_t low = surrogate & (w << low_shift);
+    const uint64_t high = surrogate ^ low;
+#if SIMDUTF_IS_BIG_ENDIAN
+    if (((high >> 16) | carry) != low) {
+      break;
+    }
+    carry = high << 48;
+#else
+    if (((high << 16) | carry) != low) {
+      break;
+    }
+    carry = high >> 48;
+#endif
+    pos += 4;
+    checked = surrogate != 0 ? checked_words : checked - 1;
+  }
+  return pos - (carry != 0);
+}
+
 template <endianness big_endian>
 simdutf_warn_unused simdutf_constexpr23 bool
 validate_as_ascii(const char16_t *data, size_t len) noexcept {
   size_t pos = 0;
 #if SIMDUTF_CPLUSPLUS23
-  // avoid memcpy during constant evaluation
   if !consteval
 #endif
   {
-    constexpr uint64_t M_ASCII = match_system(big_endian)
-                                     ? 0xFF80FF80FF80FF80ULL
-                                     : 0x80FF80FF80FF80FFULL;
-    for (; pos + 8 <= len; pos += 8) {
-      uint64_t v1, v2;
-      std::memcpy(&v1, data + pos, sizeof(uint64_t));
-      std::memcpy(&v2, data + pos + 4, sizeof(uint64_t));
-      if (((v1 | v2) & M_ASCII) != 0) {
-        return false;
-      }
-    }
-    if (pos + 4 <= len) {
-      uint64_t v;
-      std::memcpy(&v, data + pos, sizeof(uint64_t));
-      if ((v & M_ASCII) != 0) {
-        return false;
-      }
-      pos += 4;
-    }
-    if (pos < len && len >= 4) {
-      uint64_t v;
-      std::memcpy(&v, data + len - 4, sizeof(uint64_t));
-      return (v & M_ASCII) == 0;
-    }
+    pos = ascii_prefix<big_endian>(data, len);
   }
   for (; pos < len; pos++) {
     char16_t word = scalar::utf16::swap_if_needed<big_endian>(data[pos]);
@@ -74,35 +131,7 @@ validate_as_ascii_with_errors(const char16_t *data, size_t len) noexcept {
   if !consteval
 #endif
   {
-    constexpr uint64_t M_ASCII = match_system(big_endian)
-                                     ? 0xFF80FF80FF80FF80ULL
-                                     : 0x80FF80FF80FF80FFULL;
-    bool ok = true;
-    for (; pos + 8 <= len; pos += 8) {
-      uint64_t v1, v2;
-      std::memcpy(&v1, data + pos, sizeof(uint64_t));
-      std::memcpy(&v2, data + pos + 4, sizeof(uint64_t));
-      if (((v1 | v2) & M_ASCII) != 0) {
-        ok = false;
-        break;
-      }
-    }
-    if (ok && pos + 4 <= len) {
-      uint64_t v;
-      std::memcpy(&v, data + pos, sizeof(uint64_t));
-      if ((v & M_ASCII) != 0) {
-        ok = false;
-      } else {
-        pos += 4;
-      }
-    }
-    if (ok && pos < len && len >= 4) {
-      uint64_t v;
-      std::memcpy(&v, data + len - 4, sizeof(uint64_t));
-      if ((v & M_ASCII) == 0) {
-        return result(error_code::SUCCESS, len);
-      }
-    }
+    pos = ascii_prefix<big_endian>(data, len);
   }
   for (; pos < len; pos++) {
     char16_t word = scalar::utf16::swap_if_needed<big_endian>(data[pos]);
@@ -117,39 +146,13 @@ template <endianness big_endian>
 inline simdutf_warn_unused simdutf_constexpr23 bool
 validate(const char16_t *data, size_t len) noexcept {
   uint64_t pos = 0;
-  while (pos < len) {
 #if SIMDUTF_CPLUSPLUS23
-    if !consteval
+  if !consteval
 #endif
-    {
-      while (pos + 8 <= len) {
-        uint64_t v1, v2;
-        std::memcpy(&v1, data + pos, sizeof(uint64_t));
-        std::memcpy(&v2, data + pos + 4, sizeof(uint64_t));
-        if ((has_surrogate_4<big_endian>(v1) |
-             has_surrogate_4<big_endian>(v2)) != 0) {
-          break;
-        }
-        pos += 8;
-      }
-      if (pos + 4 <= len) {
-        uint64_t v;
-        std::memcpy(&v, data + pos, sizeof(uint64_t));
-        if (has_surrogate_4<big_endian>(v) == 0) {
-          pos += 4;
-          continue;
-        }
-      } else if (pos < len && len >= 4) {
-        uint64_t v;
-        std::memcpy(&v, data + len - 4, sizeof(uint64_t));
-        if (has_surrogate_4<big_endian>(v) == 0) {
-          return true;
-        }
-      }
-      if (pos >= len) {
-        break;
-      }
-    }
+  {
+    pos = valid_prefix<big_endian>(data, len);
+  }
+  while (pos < len) {
     char16_t word = scalar::utf16::swap_if_needed<big_endian>(data[pos]);
     if ((word & 0xF800) == 0xD800) {
       if (pos + 1 >= len) {
@@ -178,39 +181,13 @@ template <endianness big_endian>
 inline simdutf_warn_unused simdutf_constexpr23 result
 validate_with_errors(const char16_t *data, size_t len) noexcept {
   size_t pos = 0;
-  while (pos < len) {
 #if SIMDUTF_CPLUSPLUS23
-    if !consteval
+  if !consteval
 #endif
-    {
-      while (pos + 8 <= len) {
-        uint64_t v1, v2;
-        std::memcpy(&v1, data + pos, sizeof(uint64_t));
-        std::memcpy(&v2, data + pos + 4, sizeof(uint64_t));
-        if ((has_surrogate_4<big_endian>(v1) |
-             has_surrogate_4<big_endian>(v2)) != 0) {
-          break;
-        }
-        pos += 8;
-      }
-      if (pos + 4 <= len) {
-        uint64_t v;
-        std::memcpy(&v, data + pos, sizeof(uint64_t));
-        if (has_surrogate_4<big_endian>(v) == 0) {
-          pos += 4;
-          continue;
-        }
-      } else if (pos < len && len >= 4) {
-        uint64_t v;
-        std::memcpy(&v, data + len - 4, sizeof(uint64_t));
-        if (has_surrogate_4<big_endian>(v) == 0) {
-          return result(error_code::SUCCESS, len);
-        }
-      }
-      if (pos >= len) {
-        break;
-      }
-    }
+  {
+    pos = valid_prefix<big_endian>(data, len);
+  }
+  while (pos < len) {
     char16_t word = scalar::utf16::swap_if_needed<big_endian>(data[pos]);
     if ((word & 0xF800) == 0xD800) {
       if (pos + 1 >= len) {
