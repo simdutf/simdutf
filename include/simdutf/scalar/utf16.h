@@ -1,14 +1,63 @@
 #ifndef SIMDUTF_UTF16_H
 #define SIMDUTF_UTF16_H
 
+#include <cstring>
+
 namespace simdutf {
 namespace scalar {
 namespace utf16 {
 
+// Returns non-zero iff any of the four 16-bit code units in `w` is a surrogate
+// (0xD800..0xDFFF). Uses `((H | (d >> 1)) - d) & H`, which has zero cross-lane
+// borrow for every 16-bit lane (`32768 + floor(d / 2) >= d`) and needs only
+// one constant (`H16`). Byte-swapped endianness is handled via swapped masks
+// without byte-swapping `w`.
+template <endianness big_endian>
+simdutf_really_inline uint64_t has_surrogate_4(uint64_t w) noexcept {
+  constexpr uint64_t H16 = 0x8000800080008000ULL;
+  constexpr uint64_t M_SURR =
+      match_system(big_endian) ? 0xF800F800F800F800ULL : 0x00F800F800F800F8ULL;
+  constexpr uint64_t D800 =
+      match_system(big_endian) ? 0xD800D800D800D800ULL : 0x00D800D800D800D8ULL;
+  uint64_t d = (w & M_SURR) ^ D800;
+  return ((H16 | (d >> 1)) - d) & H16;
+}
+
 template <endianness big_endian>
 simdutf_warn_unused simdutf_constexpr23 bool
 validate_as_ascii(const char16_t *data, size_t len) noexcept {
-  for (size_t pos = 0; pos < len; pos++) {
+  size_t pos = 0;
+#if SIMDUTF_CPLUSPLUS23
+  // avoid memcpy during constant evaluation
+  if !consteval
+#endif
+  {
+    constexpr uint64_t M_ASCII = match_system(big_endian)
+                                     ? 0xFF80FF80FF80FF80ULL
+                                     : 0x80FF80FF80FF80FFULL;
+    for (; pos + 8 <= len; pos += 8) {
+      uint64_t v1, v2;
+      std::memcpy(&v1, data + pos, sizeof(uint64_t));
+      std::memcpy(&v2, data + pos + 4, sizeof(uint64_t));
+      if (((v1 | v2) & M_ASCII) != 0) {
+        return false;
+      }
+    }
+    if (pos + 4 <= len) {
+      uint64_t v;
+      std::memcpy(&v, data + pos, sizeof(uint64_t));
+      if ((v & M_ASCII) != 0) {
+        return false;
+      }
+      pos += 4;
+    }
+    if (pos < len && len >= 4) {
+      uint64_t v;
+      std::memcpy(&v, data + len - 4, sizeof(uint64_t));
+      return (v & M_ASCII) == 0;
+    }
+  }
+  for (; pos < len; pos++) {
     char16_t word = scalar::utf16::swap_if_needed<big_endian>(data[pos]);
     if (word >= 0x80) {
       return false;
@@ -18,10 +67,89 @@ validate_as_ascii(const char16_t *data, size_t len) noexcept {
 }
 
 template <endianness big_endian>
+simdutf_warn_unused simdutf_constexpr23 result
+validate_as_ascii_with_errors(const char16_t *data, size_t len) noexcept {
+  size_t pos = 0;
+#if SIMDUTF_CPLUSPLUS23
+  if !consteval
+#endif
+  {
+    constexpr uint64_t M_ASCII = match_system(big_endian)
+                                     ? 0xFF80FF80FF80FF80ULL
+                                     : 0x80FF80FF80FF80FFULL;
+    bool ok = true;
+    for (; pos + 8 <= len; pos += 8) {
+      uint64_t v1, v2;
+      std::memcpy(&v1, data + pos, sizeof(uint64_t));
+      std::memcpy(&v2, data + pos + 4, sizeof(uint64_t));
+      if (((v1 | v2) & M_ASCII) != 0) {
+        ok = false;
+        break;
+      }
+    }
+    if (ok && pos + 4 <= len) {
+      uint64_t v;
+      std::memcpy(&v, data + pos, sizeof(uint64_t));
+      if ((v & M_ASCII) != 0) {
+        ok = false;
+      } else {
+        pos += 4;
+      }
+    }
+    if (ok && pos < len && len >= 4) {
+      uint64_t v;
+      std::memcpy(&v, data + len - 4, sizeof(uint64_t));
+      if ((v & M_ASCII) == 0) {
+        return result(error_code::SUCCESS, len);
+      }
+    }
+  }
+  for (; pos < len; pos++) {
+    char16_t word = scalar::utf16::swap_if_needed<big_endian>(data[pos]);
+    if (word >= 0x80) {
+      return result(error_code::TOO_LARGE, pos);
+    }
+  }
+  return result(error_code::SUCCESS, len);
+}
+
+template <endianness big_endian>
 inline simdutf_warn_unused simdutf_constexpr23 bool
 validate(const char16_t *data, size_t len) noexcept {
   uint64_t pos = 0;
   while (pos < len) {
+#if SIMDUTF_CPLUSPLUS23
+    if !consteval
+#endif
+    {
+      while (pos + 8 <= len) {
+        uint64_t v1, v2;
+        std::memcpy(&v1, data + pos, sizeof(uint64_t));
+        std::memcpy(&v2, data + pos + 4, sizeof(uint64_t));
+        if ((has_surrogate_4<big_endian>(v1) |
+             has_surrogate_4<big_endian>(v2)) != 0) {
+          break;
+        }
+        pos += 8;
+      }
+      if (pos + 4 <= len) {
+        uint64_t v;
+        std::memcpy(&v, data + pos, sizeof(uint64_t));
+        if (has_surrogate_4<big_endian>(v) == 0) {
+          pos += 4;
+          continue;
+        }
+      } else if (pos < len && len >= 4) {
+        uint64_t v;
+        std::memcpy(&v, data + len - 4, sizeof(uint64_t));
+        if (has_surrogate_4<big_endian>(v) == 0) {
+          return true;
+        }
+      }
+      if (pos >= len) {
+        break;
+      }
+    }
     char16_t word = scalar::utf16::swap_if_needed<big_endian>(data[pos]);
     if ((word & 0xF800) == 0xD800) {
       if (pos + 1 >= len) {
@@ -51,6 +179,38 @@ inline simdutf_warn_unused simdutf_constexpr23 result
 validate_with_errors(const char16_t *data, size_t len) noexcept {
   size_t pos = 0;
   while (pos < len) {
+#if SIMDUTF_CPLUSPLUS23
+    if !consteval
+#endif
+    {
+      while (pos + 8 <= len) {
+        uint64_t v1, v2;
+        std::memcpy(&v1, data + pos, sizeof(uint64_t));
+        std::memcpy(&v2, data + pos + 4, sizeof(uint64_t));
+        if ((has_surrogate_4<big_endian>(v1) |
+             has_surrogate_4<big_endian>(v2)) != 0) {
+          break;
+        }
+        pos += 8;
+      }
+      if (pos + 4 <= len) {
+        uint64_t v;
+        std::memcpy(&v, data + pos, sizeof(uint64_t));
+        if (has_surrogate_4<big_endian>(v) == 0) {
+          pos += 4;
+          continue;
+        }
+      } else if (pos < len && len >= 4) {
+        uint64_t v;
+        std::memcpy(&v, data + len - 4, sizeof(uint64_t));
+        if (has_surrogate_4<big_endian>(v) == 0) {
+          return result(error_code::SUCCESS, len);
+        }
+      }
+      if (pos >= len) {
+        break;
+      }
+    }
     char16_t word = scalar::utf16::swap_if_needed<big_endian>(data[pos]);
     if ((word & 0xF800) == 0xD800) {
       if (pos + 1 >= len) {

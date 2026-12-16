@@ -153,15 +153,9 @@ const result validate_utf16_as_ascii_with_errors(const char16_t *input,
   }
 
   // Scalar tail
-  while (pos < size) {
-
-    char16_t v = scalar::utf16::swap_if_needed<big_endian>(input[pos]);
-    if (v > 0x7F) {
-      return result(error_code::TOO_LARGE, pos);
-    }
-    pos++;
-  }
-  return result(error_code::SUCCESS, size);
+  result tail = scalar::utf16::validate_as_ascii_with_errors<big_endian>(
+      input + pos, size - pos);
+  return result(tail.error, pos + tail.count);
 }
 
 } // namespace utf16
