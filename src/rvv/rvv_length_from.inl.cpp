@@ -98,8 +98,8 @@ rvv_utf8_length_from_utf16(const char16_t *src, size_t len) {
     vbool2_t m234, m3;
     if constexpr (bflip == simdutf_ByteFlip::V) {
       // The original high byte is in bits 0..7 of each loaded code unit.
-      m234 = __riscv_vmsne_vx_u16m8_b2(
-          __riscv_vand_vx_u16m8(v, 0x80FF, vl), 0, vl);
+      m234 = __riscv_vmsne_vx_u16m8_b2(__riscv_vand_vx_u16m8(v, 0x80FF, vl), 0,
+                                       vl);
       vuint16m8_t high_group = __riscv_vand_vx_u16m8(v, 0x00F8, vl);
       vbool2_t m34 = __riscv_vmsne_vx_u16m8_b2(high_group, 0, vl);
       vbool2_t notSur = __riscv_vmsne_vx_u16m8_b2(high_group, 0x00D8, vl);
