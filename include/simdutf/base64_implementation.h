@@ -56,6 +56,37 @@ simdutf_warn_unused simdutf_constexpr23 result slow_base64_to_binary_safe_impl(
 }
 
 template <typename chartype>
+simdutf_never_inline result recover_base64_prefix(
+    const chartype *input, size_t length, char *output, size_t &outlen,
+    base64_options options, last_chunk_handling_options last_chunk_options,
+    full_result failure) noexcept {
+  // For a non-padding error with space for the whole decode, only complete
+  // quanta before the first bad character can contribute to the output.
+  if (!failure.padding_error &&
+      (options & base64_default_accept_garbage) == 0 &&
+      input[failure.input_count] != '=') {
+    const size_t max_prefix_output = failure.input_count / 4 * 3;
+    if (failure.output_count == max_prefix_output) {
+      outlen = failure.output_count;
+      return {INVALID_BASE64_CHARACTER, failure.input_count};
+    }
+
+    // The decoder may have buffered quanta when it hit the error. Replay
+    // just the valid prefix, dropping any incomplete quantum at its end.
+    const full_result prefix =
+        get_active_implementation()->base64_to_binary_details(
+            input, failure.input_count, output, options,
+            last_chunk_handling_options::only_full_chunks);
+    if (prefix.error == SUCCESS) {
+      outlen = prefix.output_count;
+      return {INVALID_BASE64_CHARACTER, failure.input_count};
+    }
+  }
+  return slow_base64_to_binary_safe_impl(input, length, output, outlen, options,
+                                         last_chunk_options);
+}
+
+template <typename chartype>
 simdutf_warn_unused simdutf_constexpr23 result base64_to_binary_safe_impl(
     const chartype *input, size_t length, char *output, size_t &outlen,
     base64_options options,
@@ -105,6 +136,17 @@ simdutf_warn_unused simdutf_constexpr23 result base64_to_binary_safe_impl(
     // There is an error. We return.
     if (decode_up_to_bad_char &&
         r.error == error_code::INVALID_BASE64_CHARACTER) {
+#if SIMDUTF_CPLUSPLUS23
+      if consteval {
+        return slow_base64_to_binary_safe_impl(input, length, output, outlen,
+                                               options,
+                                               last_chunk_handling_options);
+      }
+#endif
+      if (r.input_count >= 256 && r.input_count < length && done_with_partial) {
+        return recover_base64_prefix(input, length, output, outlen, options,
+                                     last_chunk_handling_options, r);
+      }
       return slow_base64_to_binary_safe_impl(
           input, length, output, outlen, options, last_chunk_handling_options);
     }

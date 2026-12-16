@@ -1654,6 +1654,33 @@ TEST(issue_webkit_utf16_290829_example) {
   }
 }
 
+TEST(base64_safe_bad_character_after_whitespace) {
+  std::string input;
+  std::string expected;
+  for (size_t i = 0; i < 512; i++) {
+    input += "YW \tJj\n";
+    expected += "abc";
+  }
+  input += "YWJ";
+  const size_t bad_character = input.size();
+  input += "?AAAA==";
+  std::vector<char> output((input.size() + 3) / 4 * 3);
+
+  for (auto mode : {simdutf::loose, simdutf::strict,
+                    simdutf::stop_before_partial, simdutf::only_full_chunks}) {
+    std::fill(output.begin(), output.end(), char(0x7f));
+    size_t written = output.size();
+    const auto result = simdutf::base64_to_binary_safe(
+        input.data(), input.size(), output.data(), written,
+        simdutf::base64_default, mode, true);
+    ASSERT_EQUAL(result.error, simdutf::INVALID_BASE64_CHARACTER);
+    ASSERT_EQUAL(result.count, bad_character);
+    ASSERT_EQUAL(written, expected.size());
+    ASSERT_BYTES_EQUAL(output, expected, expected.size());
+    ASSERT_EQUAL(output[written], char(0x7f));
+  }
+}
+
 TEST(issue_single_bad16) {
   std::vector<char16_t> data = {0x3f};
   ASSERT_EQUAL(data.size(), 1);
