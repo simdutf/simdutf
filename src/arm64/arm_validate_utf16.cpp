@@ -26,58 +26,92 @@ simdutf_really_inline uint8x16_t arm_utf16_high_bytes(const char16_t *input) {
                                           : vuzp1q_u8(b0, b1);
 }
 
-// 64-unit blocks screened for surrogates first, after
-// https://github.com/anonrig/rogue-unit
+template <endianness big_endian>
+simdutf_really_inline bool
+arm_utf16_no_surrogate_128(const char16_t *input, const uint8x16_t prev_lead) {
+  const uint8x16_t v_d8 = vdupq_n_u8(0xd8);
+  const uint8x16_t s0 = vsubq_u8(arm_utf16_high_bytes<big_endian>(input), v_d8);
+  const uint8x16_t s1 =
+      vsubq_u8(arm_utf16_high_bytes<big_endian>(input + 16), v_d8);
+  const uint8x16_t s2 =
+      vsubq_u8(arm_utf16_high_bytes<big_endian>(input + 32), v_d8);
+  const uint8x16_t s3 =
+      vsubq_u8(arm_utf16_high_bytes<big_endian>(input + 48), v_d8);
+  const uint8x16_t s4 =
+      vsubq_u8(arm_utf16_high_bytes<big_endian>(input + 64), v_d8);
+  const uint8x16_t s5 =
+      vsubq_u8(arm_utf16_high_bytes<big_endian>(input + 80), v_d8);
+  const uint8x16_t s6 =
+      vsubq_u8(arm_utf16_high_bytes<big_endian>(input + 96), v_d8);
+  const uint8x16_t s7 =
+      vsubq_u8(arm_utf16_high_bytes<big_endian>(input + 112), v_d8);
+  const uint8x16_t m0 = vminq_u8(vminq_u8(s0, s1), vminq_u8(s2, s3));
+  const uint8x16_t m1 = vminq_u8(vminq_u8(s4, s5), vminq_u8(s6, s7));
+  const uint8x16_t carry = vmvnq_u8(vextq_u8(prev_lead, vdupq_n_u8(0), 15));
+  return vminvq_u8(vminq_u8(vminq_u8(m0, m1), carry)) >= 8;
+}
+
+template <endianness big_endian>
+simdutf_really_inline uint8x16_t
+arm_utf16_pair_errors_64(const char16_t *input, uint8x16_t &prev_lead) {
+  const uint8x16_t v_d8 = vdupq_n_u8(0xd8);
+  const uint8x16_t v_fc = vdupq_n_u8(0xfc);
+  const uint8x16_t v_dc = vdupq_n_u8(0xdc);
+  const uint8x16_t top0 =
+      vandq_u8(arm_utf16_high_bytes<big_endian>(input), v_fc);
+  const uint8x16_t top1 =
+      vandq_u8(arm_utf16_high_bytes<big_endian>(input + 16), v_fc);
+  const uint8x16_t top2 =
+      vandq_u8(arm_utf16_high_bytes<big_endian>(input + 32), v_fc);
+  const uint8x16_t top3 =
+      vandq_u8(arm_utf16_high_bytes<big_endian>(input + 48), v_fc);
+  const uint8x16_t lead0 = vceqq_u8(top0, v_d8);
+  const uint8x16_t lead1 = vceqq_u8(top1, v_d8);
+  const uint8x16_t lead2 = vceqq_u8(top2, v_d8);
+  const uint8x16_t lead3 = vceqq_u8(top3, v_d8);
+  const uint8x16_t err = vorrq_u8(
+      vorrq_u8(veorq_u8(vextq_u8(prev_lead, lead0, 15), vceqq_u8(top0, v_dc)),
+               veorq_u8(vextq_u8(lead0, lead1, 15), vceqq_u8(top1, v_dc))),
+      vorrq_u8(veorq_u8(vextq_u8(lead1, lead2, 15), vceqq_u8(top2, v_dc)),
+               veorq_u8(vextq_u8(lead2, lead3, 15), vceqq_u8(top3, v_dc))));
+  prev_lead = lead3;
+  return err;
+}
+
+// Surrogate screening after https://github.com/anonrig/rogue-unit
 template <endianness big_endian>
 simdutf_really_inline const char16_t *
 arm_validate_utf16_blocks(const char16_t *input, const char16_t *limit,
                           uint8x16_t &prev_lead) {
-  const auto v_d8 = vdupq_n_u8(0xd8);
-  const auto v_f8 = vdupq_n_u8(0xf8);
-  const auto v_fc = vdupq_n_u8(0xfc);
-  const auto v_dc = vdupq_n_u8(0xdc);
-  const auto zero = vdupq_n_u8(0);
-  constexpr int stay_blocks = 4;
-  int stay = 0;
-  while (limit - input >= 64) {
-    const uint8x16_t in0 = arm_utf16_high_bytes<big_endian>(input);
-    const uint8x16_t in1 = arm_utf16_high_bytes<big_endian>(input + 16);
-    const uint8x16_t in2 = arm_utf16_high_bytes<big_endian>(input + 32);
-    const uint8x16_t in3 = arm_utf16_high_bytes<big_endian>(input + 48);
-    if (stay == 0) {
-      const uint8x16_t surrogates =
-          vorrq_u8(vorrq_u8(vorrq_u8(vceqq_u8(vandq_u8(in0, v_f8), v_d8),
-                                     vceqq_u8(vandq_u8(in1, v_f8), v_d8)),
-                            vorrq_u8(vceqq_u8(vandq_u8(in2, v_f8), v_d8),
-                                     vceqq_u8(vandq_u8(in3, v_f8), v_d8))),
-                   vextq_u8(prev_lead, zero, 15));
-      if (vmaxvq_u32(vreinterpretq_u32_u8(surrogates)) == 0) {
-        prev_lead = zero;
-        input += 64;
-        continue;
+  constexpr int pair_steps = 4;
+  while (limit - input >= 128) {
+    while (arm_utf16_no_surrogate_128<big_endian>(input, prev_lead)) {
+      prev_lead = vdupq_n_u8(0);
+      input += 128;
+      if (limit - input < 128) {
+        goto last_blocks;
       }
-      stay = stay_blocks;
-    } else {
-      stay--;
     }
-    const uint8x16_t top0 = vandq_u8(in0, v_fc);
-    const uint8x16_t top1 = vandq_u8(in1, v_fc);
-    const uint8x16_t top2 = vandq_u8(in2, v_fc);
-    const uint8x16_t top3 = vandq_u8(in3, v_fc);
-    const uint8x16_t lead0 = vceqq_u8(top0, v_d8);
-    const uint8x16_t lead1 = vceqq_u8(top1, v_d8);
-    const uint8x16_t lead2 = vceqq_u8(top2, v_d8);
-    const uint8x16_t lead3 = vceqq_u8(top3, v_d8);
-    const uint8x16_t err = vorrq_u8(
-        vorrq_u8(veorq_u8(vextq_u8(prev_lead, lead0, 15), vceqq_u8(top0, v_dc)),
-                 veorq_u8(vextq_u8(lead0, lead1, 15), vceqq_u8(top1, v_dc))),
-        vorrq_u8(veorq_u8(vextq_u8(lead1, lead2, 15), vceqq_u8(top2, v_dc)),
-                 veorq_u8(vextq_u8(lead2, lead3, 15), vceqq_u8(top3, v_dc))));
-    if (vmaxvq_u32(vreinterpretq_u32_u8(err)) != 0) {
-      break;
+    for (int i = 0; i < pair_steps && limit - input >= 128; i++) {
+      uint8x16_t lead = prev_lead;
+      const uint8x16_t e0 = arm_utf16_pair_errors_64<big_endian>(input, lead);
+      const uint8x16_t e1 =
+          arm_utf16_pair_errors_64<big_endian>(input + 64, lead);
+      if (any_lane_set(vreinterpretq_u16_u8(vorrq_u8(e0, e1)))) {
+        return input;
+      }
+      prev_lead = lead;
+      input += 128;
     }
-    prev_lead = lead3;
-    input += 64;
+  }
+last_blocks:
+  if (limit - input >= 64) {
+    uint8x16_t lead = prev_lead;
+    const uint8x16_t err = arm_utf16_pair_errors_64<big_endian>(input, lead);
+    if (!any_lane_set(vreinterpretq_u16_u8(err))) {
+      prev_lead = lead;
+      input += 64;
+    }
   }
   return input;
 }
