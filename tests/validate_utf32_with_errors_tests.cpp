@@ -10,7 +10,7 @@ TEST(issue_531) {
                            0x0000,     0x0000,     0x0000,     0x0000,
                            0x0000,     0x0000,     0x0000,     0x0000,
                            0x0000,     0x0000,     0x0000,     0x0000};
-  constexpr std::size_t data_len = sizeof(data);
+  constexpr std::size_t data_len = sizeof(data) / sizeof(data[0]);
   const auto validation1 = implementation.validate_utf32_with_errors(
       (const char32_t *)data, data_len);
   // got return [count=1, error=TOO_LARGE] from implementation rvv
