@@ -41,8 +41,8 @@ rvv_utf32_length_from_utf16(const char16_t *src, size_t len) {
     vuint16m8_t v = __riscv_vle16_v_u16m8((uint16_t *)src, vl);
     vbool2_t notHigh;
     if constexpr (bflip == simdutf_ByteFlip::V) {
-      notHigh = __riscv_vmsne_vx_u16m8_b2(
-          __riscv_vand_vx_u16m8(v, 0x00FC, vl), 0x00DC, vl);
+      notHigh = __riscv_vmsne_vx_u16m8_b2(__riscv_vand_vx_u16m8(v, 0x00FC, vl),
+                                          0x00DC, vl);
     } else {
       v = simdutf_byteflip<bflip>(v, vl);
       notHigh =
