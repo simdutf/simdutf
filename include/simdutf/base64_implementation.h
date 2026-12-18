@@ -136,6 +136,9 @@ simdutf_never_inline simdutf_constexpr23 bool base64_safe_repeat_fast_path(
     simdutf_log_assert(
         r.output_count <= remaining_output_length,
         "You should not write more than remaining_output_length");
+    if (!done_with_partial && r.error == error_code::BASE64_INPUT_REMAINDER) {
+      return false;
+    }
     input_position += r.input_count;
     output_position += r.output_count;
     remaining_input_length -= r.input_count;
@@ -201,6 +204,10 @@ simdutf_warn_unused simdutf_constexpr23 result base64_to_binary_safe_impl(
                      "You should not read more than safe_input");
   simdutf_log_assert(r.output_count <= remaining_output_length,
                      "You should not write more than remaining_output_length");
+  if (!done_with_partial &&
+      r.error == simdutf::error_code::BASE64_INPUT_REMAINDER) {
+    r = full_result(error_code::SUCCESS, 0, 0);
+  }
   input_position += r.input_count;
   output_position += r.output_count;
   remaining_input_length -= r.input_count;

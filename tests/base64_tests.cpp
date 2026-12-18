@@ -277,6 +277,39 @@ TEST(base64_safe_exact_buffer_dense_whitespace) {
   }
 }
 
+TEST(base64_safe_misplaced_padding_before_end) {
+  const std::string window = std::string(397, 'A') + "=  ";
+  const std::string rest(400, 'A');
+  const std::string spaced = std::string(400, 'A') + std::string(400, ' ');
+  struct {
+    std::string text;
+    size_t outlen;
+    size_t position;
+  } const cases[] = {{window + rest, 300, 397},
+                     {spaced + window + rest, 600, 1197}};
+  for (const auto &c : cases) {
+    const std::u16string text16(c.text.begin(), c.text.end());
+    for (auto lco : {simdutf::loose, simdutf::strict,
+                     simdutf::stop_before_partial, simdutf::only_full_chunks}) {
+      for (bool up_to_bad_char : {false, true}) {
+        std::vector<char> out(c.outlen);
+        size_t written = out.size();
+        auto r = simdutf::base64_to_binary_safe(
+            c.text.data(), c.text.size(), out.data(), written,
+            simdutf::base64_default, lco, up_to_bad_char);
+        ASSERT_EQUAL(r.error, simdutf::error_code::INVALID_BASE64_CHARACTER);
+        ASSERT_EQUAL(r.count, c.position);
+        written = out.size();
+        r = simdutf::base64_to_binary_safe(
+            text16.data(), text16.size(), out.data(), written,
+            simdutf::base64_default, lco, up_to_bad_char);
+        ASSERT_EQUAL(r.error, simdutf::error_code::INVALID_BASE64_CHARACTER);
+        ASSERT_EQUAL(r.count, c.position);
+      }
+    }
+  }
+}
+
 // A long run of spaces must decode like one pass over the whole input. The
 // output cap is too small for that pass to see the payload, so the run is
 // skipped and decoding resumes.
