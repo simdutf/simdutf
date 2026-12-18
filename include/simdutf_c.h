@@ -17,18 +17,18 @@
    later use of the keywords and breaks the build on systems without
    <uchar.h> (for example some macOS SDKs). */
 #ifndef __cplusplus
-#ifdef __has_include
-  #if __has_include(<uchar.h>)
-    #include <uchar.h>
-  #else // __has_include(<uchar.h>)
+  #ifdef __has_include
+    #if __has_include(<uchar.h>)
+      #include <uchar.h>
+    #else // __has_include(<uchar.h>)
+      #define char16_t uint16_t
+      #define char32_t uint32_t
+    #endif // __has_include(<uchar.h>)
+  #else    // __has_include(<uchar.h>)
     #define char16_t uint16_t
     #define char32_t uint32_t
-  #endif // __has_include(<uchar.h>)
-#else    // __has_include(<uchar.h>)
-  #define char16_t uint16_t
-  #define char32_t uint32_t
-#endif // __has_include
-#endif // __cplusplus
+  #endif // __has_include
+#endif   // __cplusplus
 
 #ifdef __cplusplus
 extern "C" {
