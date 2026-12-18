@@ -386,6 +386,33 @@ TEST(error_cap_scalar_tail) {
   ASSERT_FALSE(one_length.more_errors);
 }
 
+// Each stray continuation byte is its own maximal subpart. Long runs of them
+// used to take time quadratic in the run length (seconds for 256 KiB).
+TEST(continuation_runs) {
+  check(std::string(256 * 1024, char(0x80)));
+  const std::string ascii(1000, 'a');
+  for (size_t run : {1, 2, 3, 4, 5, 63, 64, 65, 97, 1000, 4096, 70000}) {
+    const std::string bytes(run, char(0xBF));
+    check(ascii + bytes + ascii);
+    check(bytes + ascii);
+    check(ascii + bytes);
+    // A valid character, a truncated one and a stray lead before the run.
+    check(ascii + "\xE2\x82\xAC" + bytes + ascii);
+    check(ascii + "\xF0\x9F\x98" + bytes + ascii);
+    check(ascii + "\xC3" + bytes);
+    check(ascii + "\xFF" + bytes + "\xC3\xA9" + ascii);
+  }
+  // Runs separated by short valid stretches.
+  std::string mixed;
+  for (int i = 0; i < 300; i++) {
+    mixed.append(size_t(37 + i % 200), char(0x80));
+    mixed += (i % 3 == 0)   ? "\xC3\xA9"
+             : (i % 3 == 1) ? "xyz"
+                            : "\xF0\x9F\x98\x80";
+  }
+  check(mixed);
+}
+
 TEST(random_bytes) {
   std::mt19937 rng(1234);
   std::uniform_int_distribution<int> length_dist(0, 280);
