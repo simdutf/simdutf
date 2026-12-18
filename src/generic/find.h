@@ -100,9 +100,9 @@ simdutf_really_inline const char_type *find_impl(const char_type *start,
                              (uint64_t(m1.to_bitmask()) << sizeof(vector));
         const uint64_t high = uint64_t(m2.to_bitmask()) |
                               (uint64_t(m3.to_bitmask()) << sizeof(vector));
-        const uint64_t pick_high = uint64_t(low == 0);
-        mask = low | (high & -pick_high);
-        start += (2 * step) & size_t(-pick_high);
+        const uint64_t pick_high = uint64_t(0) - uint64_t(low == 0);
+        mask = low | (high & pick_high);
+        start += (2 * step) & size_t(pick_high);
       }
       return start + trailing_zeroes(mask) / bits;
     }
