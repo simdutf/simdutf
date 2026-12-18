@@ -955,17 +955,54 @@ base64_to_binary_details_impl(
   return r;
 }
 
+// With garbage accepted, decoding stops at the first '=', which find_end
+// locates. A decoder writing at most outlen bytes fails with
+// OUTPUT_BUFFER_TOO_SMALL on quantum outlen / 3 + 1, so it never reads past
+// the first (outlen / 3 + 2) * 4 base64 characters. Returns a prefix length
+// that ends after those characters or after the first '=', whichever comes
+// first, or length. Searching the whole input instead costs O(length) per
+// call, quadratic when a caller decodes a long input in small chunks.
+// When the bound is at least half the input, the decoder consumes about as
+// much as find_end scans, so the (vectorized) full search is kept.
+template <typename char_type>
+simdutf_constexpr23 size_t garbage_scan_limit(const char_type *input,
+                                              size_t length, size_t outlen,
+                                              base64_options options) noexcept {
+  if (outlen / 3 + 2 > length / 8) {
+    return length;
+  }
+  const uint8_t *to_base64 =
+      (options & base64_default_or_url)
+          ? tables::base64::to_base64_default_or_url_value
+          : ((options & base64_url) ? tables::base64::to_base64_url_value
+                                    : tables::base64::to_base64_value);
+  const size_t needed = (outlen / 3 + 2) * 4;
+  size_t seen = 0;
+  for (size_t i = 0; i < length; i++) {
+    const char_type c = input[i];
+    if (c == '=') {
+      return i + 1;
+    }
+    if (is_eight_byte(c) && to_base64[uint8_t(c)] <= 63) {
+      seen++;
+      if (seen == needed) {
+        return i + 1;
+      }
+    }
+  }
+  return length;
+}
+
 template <typename char_type>
 simdutf_constexpr23 simdutf_warn_unused full_result
-base64_to_binary_details_safe_impl(
+base64_to_binary_details_safe_reduced(
     const char_type *input, size_t length, char *output, size_t outlen,
-    base64_options options,
-    last_chunk_handling_options last_chunk_options) noexcept {
+    base64_options options, last_chunk_handling_options last_chunk_options,
+    reduced_input ri) noexcept {
   const bool ignore_garbage =
       (options == base64_options::base64_url_accept_garbage) ||
       (options == base64_options::base64_default_accept_garbage) ||
       (options == base64_options::base64_default_or_url_accept_garbage);
-  auto ri = simdutf::scalar::base64::find_end(input, length, options);
   size_t equallocation = ri.equallocation;
   size_t equalsigns = ri.equalsigns;
   length = ri.srclen;
@@ -1010,6 +1047,39 @@ base64_to_binary_details_safe_impl(
     }
   }
   return r;
+}
+
+template <typename char_type>
+simdutf_constexpr23 simdutf_warn_unused full_result
+base64_to_binary_details_safe_impl(
+    const char_type *input, size_t length, char *output, size_t outlen,
+    base64_options options,
+    last_chunk_handling_options last_chunk_options) noexcept {
+  const bool ignore_garbage =
+      (options == base64_options::base64_url_accept_garbage) ||
+      (options == base64_options::base64_default_accept_garbage) ||
+      (options == base64_options::base64_default_or_url_accept_garbage);
+  if (ignore_garbage) {
+    const size_t limit = garbage_scan_limit(input, length, outlen, options);
+    if (limit < length) {
+      const reduced_input ri = find_end(input, limit, options);
+      if (ri.equalsigns > 0) {
+        // The first '=' is in the prefix: same as searching everything.
+        return base64_to_binary_details_safe_reduced(
+            input, length, output, outlen, options, last_chunk_options, ri);
+      }
+      const full_result r = base64_to_binary_details_safe_reduced(
+          input, length, output, outlen, options, last_chunk_options, ri);
+      simdutf_log_assert(r.error == error_code::OUTPUT_BUFFER_TOO_SMALL,
+                         "the output buffer should fill within the prefix");
+      if (r.error == error_code::OUTPUT_BUFFER_TOO_SMALL) {
+        return r;
+      }
+    }
+  }
+  return base64_to_binary_details_safe_reduced(
+      input, length, output, outlen, options, last_chunk_options,
+      find_end(input, length, options));
 }
 
 simdutf_warn_unused simdutf_constexpr23 size_t

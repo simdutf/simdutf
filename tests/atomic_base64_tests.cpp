@@ -98,6 +98,59 @@ TEST(issue_824) {
   }
 }
 
+// With garbage accepted, each 4 KiB chunk used to search the rest of the
+// input for '=', making large inputs quadratic.
+TEST(atomic_base64_garbage_large) {
+  std::mt19937 gen(7);
+  std::vector<char> binary(size_t(8) << 20);
+  for (char &c : binary) {
+    c = char(gen());
+  }
+  std::string encoded(simdutf::base64_length_from_binary(binary.size()), '\0');
+  encoded.resize(
+      simdutf::binary_to_base64(binary.data(), binary.size(), encoded.data()));
+  // Garbage sprinkled in, then data after the padding that must be ignored.
+  std::string input;
+  for (size_t i = 0; i < encoded.size(); i++) {
+    input += encoded[i];
+    if (i % 997 == 0) {
+      input += "!*\n";
+    }
+  }
+  if (input.back() != '=') {
+    input += '=';
+  }
+  input += "QUJD";
+  for (auto options : {simdutf::base64_default_accept_garbage,
+                       simdutf::base64_default_or_url_accept_garbage}) {
+    std::vector<char> out(binary.size());
+    size_t written = out.size();
+    const auto r = simdutf::atomic_base64_to_binary_safe(
+        input.data(), input.size(), out.data(), written, options);
+    ASSERT_EQUAL(r.error, simdutf::error_code::SUCCESS);
+    ASSERT_EQUAL(written, binary.size());
+    ASSERT_TRUE(out == binary);
+    // The same input, streamed into a small buffer.
+    std::vector<char> streamed;
+    const char *p = input.data();
+    size_t left = input.size();
+    while (true) {
+      char buffer[1000];
+      size_t chunk = sizeof(buffer);
+      const auto rc =
+          simdutf::base64_to_binary_safe(p, left, buffer, chunk, options);
+      streamed.insert(streamed.end(), buffer, buffer + chunk);
+      p += rc.count;
+      left -= rc.count;
+      if (rc.error != simdutf::error_code::OUTPUT_BUFFER_TOO_SMALL) {
+        ASSERT_EQUAL(rc.error, simdutf::error_code::SUCCESS);
+        break;
+      }
+    }
+    ASSERT_TRUE(streamed == binary);
+  }
+}
+
 TEST(atomic_roundtrip_base64) {
   for (size_t len = 0; len < 2048; len++) {
     std::vector<char> source(len, 0);
