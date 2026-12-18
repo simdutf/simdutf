@@ -512,6 +512,23 @@ static simdutf_really_inline bool early_line_break(const char16_t *) {
   return false;
 }
 
+// Decodes the count characters at src: count must be a multiple of 4. Writes
+// exactly count / 4 * 3 bytes. Reads up to 63 bytes past src + count.
+static inline char *base64_decode_quanta(char *out, const char *src,
+                                         size_t count) {
+  for (; count > 64; count -= 64) {
+    // At least one more quantum follows, but maybe fewer than 16 bytes.
+    base64_decode_block_safe(out, src);
+    src += 64;
+    out += 48;
+  }
+  const size_t output_len = count / 4 * 3;
+  _mm512_mask_storeu_epi8(
+      reinterpret_cast<__m512i *>(out), (__mmask64(1) << output_len) - 1,
+      base64_pack(_mm512_loadu_si512(reinterpret_cast<const __m512i *>(src))));
+  return out + output_len;
+}
+
 template <bool base64_url, bool ignore_garbage, bool default_or_url,
           typename chartype>
 full_result
@@ -555,6 +572,14 @@ compress_decode_base64(char *dst, const chartype *src, size_t srclen,
   constexpr size_t block_size = 6;
   simdutf_indeterminate char buffer[block_size * 64];
   char *bufferptr = buffer;
+  // A line break often precedes the payload: skip it, so that what follows
+  // still takes the fast paths below.
+  for (size_t i = 0;
+       i < 4 && src < srcend && (*src == '\n' || *src == '\r' || *src == ' ');
+       i++) {
+    src++;
+  }
+  const chartype *const first_line = src;
   // Fixed-length lines (see base64_lines.h): short lines are found here,
   // longer ones when the first line break stops the clean loop below. Clean
   // inputs never search for a line break past their first 128 characters.
@@ -568,175 +593,205 @@ compress_decode_base64(char *dst, const chartype *src, size_t srclen,
   }
   if (size_t(srcend - src) >= 64) {
     const chartype *const srcend64 = srcend - 64;
-    // 512 input bytes / iteration, matching Turbo's DS256×2 inner loop.
-    // DNS messages are ~350 bytes so they never enter; a whitespace hit in
-    // the first group would throw the work away.
-    constexpr size_t unroll = 8;
-    while (bufferptr == buffer && size_t(srcend - src) >= unroll * 64) {
-      block64 b0, b1, b2, b3, b4, b5, b6, b7;
-      load_block(&b0, src);
-      load_block(&b1, src + 64);
-      const __m512i t0 =
-          _mm512_permutex2var_epi8(lookup0, b0.chunks[0], lookup1);
-      const __m512i t1 =
-          _mm512_permutex2var_epi8(lookup0, b1.chunks[0], lookup1);
-      load_block(&b2, src + 128);
-      load_block(&b3, src + 192);
-      const __m512i t2 =
-          _mm512_permutex2var_epi8(lookup0, b2.chunks[0], lookup1);
-      const __m512i t3 =
-          _mm512_permutex2var_epi8(lookup0, b3.chunks[0], lookup1);
-      const __m512i c0 = _mm512_or_si512(t0, b0.chunks[0]);
-      const __m512i c1 = _mm512_or_si512(t1, b1.chunks[0]);
-      const __m512i c2 = _mm512_or_si512(t2, b2.chunks[0]);
-      const __m512i c3 = _mm512_or_si512(t3, b3.chunks[0]);
-      __m512i any =
-          _mm512_or_si512(_mm512_ternarylogic_epi32(c0, c1, c2, 0xfe), c3);
-      const __m512i p0 = base64_pack(t0);
-      const __m512i p1 = base64_pack(t1);
-      const __m512i p2 = base64_pack(t2);
-      const __m512i p3 = base64_pack(t3);
-      load_block(&b4, src + 256);
-      load_block(&b5, src + 320);
-      const __m512i t4 =
-          _mm512_permutex2var_epi8(lookup0, b4.chunks[0], lookup1);
-      const __m512i t5 =
-          _mm512_permutex2var_epi8(lookup0, b5.chunks[0], lookup1);
-      load_block(&b6, src + 384);
-      load_block(&b7, src + 448);
-      const __m512i t6 =
-          _mm512_permutex2var_epi8(lookup0, b6.chunks[0], lookup1);
-      const __m512i t7 =
-          _mm512_permutex2var_epi8(lookup0, b7.chunks[0], lookup1);
-      const __m512i c4 = _mm512_or_si512(t4, b4.chunks[0]);
-      const __m512i c5 = _mm512_or_si512(t5, b5.chunks[0]);
-      const __m512i c6 = _mm512_or_si512(t6, b6.chunks[0]);
-      const __m512i c7 = _mm512_or_si512(t7, b7.chunks[0]);
-      any = _mm512_or_si512(
-          any,
-          _mm512_or_si512(_mm512_ternarylogic_epi32(c4, c5, c6, 0xfe), c7));
-      const __m512i p4 = base64_pack(t4);
-      const __m512i p5 = base64_pack(t5);
-      const __m512i p6 = base64_pack(t6);
-      const __m512i p7 = base64_pack(t7);
-      if (simdutf_unlikely(_mm512_movepi8_mask(any) != 0)) {
-        // With long fixed-length lines, the first line break stops this loop.
-        if (try_lines) {
-          const base64_lines::progress p = decode_fixed_lines(
-              dst, src, srcend, lookup0, lookup1, size_t(src - srcinit));
-          src += p.read;
-          dst += p.written;
+    // Ignorable characters leave the buffer partly filled, and then even clean
+    // blocks must be copied through it. After this many consecutive clean
+    // blocks, we empty the buffer and go back to the direct loops. It doubles
+    // each time, up to a limit: a stray line break costs little, and inputs
+    // with regular line breaks do not pay for realigning on every line.
+    size_t realign_after = 2;
+    constexpr size_t max_realign_after = 8;
+    bool realigned;
+    do {
+      realigned = false;
+      // 512 input bytes / iteration, matching Turbo's DS256×2 inner loop.
+      // DNS messages are ~350 bytes so they never enter; a whitespace hit in
+      // the first group would throw the work away.
+      constexpr size_t unroll = 8;
+      while (bufferptr == buffer && size_t(srcend - src) >= unroll * 64) {
+        block64 b0, b1, b2, b3, b4, b5, b6, b7;
+        load_block(&b0, src);
+        load_block(&b1, src + 64);
+        const __m512i t0 =
+            _mm512_permutex2var_epi8(lookup0, b0.chunks[0], lookup1);
+        const __m512i t1 =
+            _mm512_permutex2var_epi8(lookup0, b1.chunks[0], lookup1);
+        load_block(&b2, src + 128);
+        load_block(&b3, src + 192);
+        const __m512i t2 =
+            _mm512_permutex2var_epi8(lookup0, b2.chunks[0], lookup1);
+        const __m512i t3 =
+            _mm512_permutex2var_epi8(lookup0, b3.chunks[0], lookup1);
+        const __m512i c0 = _mm512_or_si512(t0, b0.chunks[0]);
+        const __m512i c1 = _mm512_or_si512(t1, b1.chunks[0]);
+        const __m512i c2 = _mm512_or_si512(t2, b2.chunks[0]);
+        const __m512i c3 = _mm512_or_si512(t3, b3.chunks[0]);
+        __m512i any =
+            _mm512_or_si512(_mm512_ternarylogic_epi32(c0, c1, c2, 0xfe), c3);
+        const __m512i p0 = base64_pack(t0);
+        const __m512i p1 = base64_pack(t1);
+        const __m512i p2 = base64_pack(t2);
+        const __m512i p3 = base64_pack(t3);
+        load_block(&b4, src + 256);
+        load_block(&b5, src + 320);
+        const __m512i t4 =
+            _mm512_permutex2var_epi8(lookup0, b4.chunks[0], lookup1);
+        const __m512i t5 =
+            _mm512_permutex2var_epi8(lookup0, b5.chunks[0], lookup1);
+        load_block(&b6, src + 384);
+        load_block(&b7, src + 448);
+        const __m512i t6 =
+            _mm512_permutex2var_epi8(lookup0, b6.chunks[0], lookup1);
+        const __m512i t7 =
+            _mm512_permutex2var_epi8(lookup0, b7.chunks[0], lookup1);
+        const __m512i c4 = _mm512_or_si512(t4, b4.chunks[0]);
+        const __m512i c5 = _mm512_or_si512(t5, b5.chunks[0]);
+        const __m512i c6 = _mm512_or_si512(t6, b6.chunks[0]);
+        const __m512i c7 = _mm512_or_si512(t7, b7.chunks[0]);
+        any = _mm512_or_si512(
+            any,
+            _mm512_or_si512(_mm512_ternarylogic_epi32(c4, c5, c6, 0xfe), c7));
+        const __m512i p4 = base64_pack(t4);
+        const __m512i p5 = base64_pack(t5);
+        const __m512i p6 = base64_pack(t6);
+        const __m512i p7 = base64_pack(t7);
+        if (simdutf_unlikely(_mm512_movepi8_mask(any) != 0)) {
+          // With long fixed-length lines, the first line break stops this loop.
+          if (try_lines) {
+            try_lines = false;
+            const base64_lines::progress p = decode_fixed_lines(
+                dst, src, srcend, lookup0, lookup1, size_t(src - first_line));
+            src += p.read;
+            dst += p.written;
+          }
+          break;
         }
-        break;
-      }
-      // Overlapping 64-byte stores for all but the last of the group: a later
-      // store overwrites the extra 16. The last is masked so we do not write
-      // past the 384 valid bytes (error paths and base64_to_binary_safe
-      // require no garbage past the logical output).
-      _mm512_storeu_si512(reinterpret_cast<__m512i *>(dst), p0);
-      _mm512_storeu_si512(reinterpret_cast<__m512i *>(dst + 48), p1);
-      _mm512_storeu_si512(reinterpret_cast<__m512i *>(dst + 96), p2);
-      _mm512_storeu_si512(reinterpret_cast<__m512i *>(dst + 144), p3);
-      _mm512_storeu_si512(reinterpret_cast<__m512i *>(dst + 192), p4);
-      _mm512_storeu_si512(reinterpret_cast<__m512i *>(dst + 240), p5);
-      _mm512_storeu_si512(reinterpret_cast<__m512i *>(dst + 288), p6);
-      _mm512_mask_storeu_epi8(dst + 336, 0xffffffffffff, p7);
-      src += unroll * 64;
-      dst += unroll * 48;
-    }
-    // One leftover 256-byte group on large clean inputs (bing is 1808 B).
-    // DNS messages are ~350 B so they skip this probe.
-    if (srclen >= 1024 && bufferptr == buffer && size_t(srcend - src) >= 256) {
-      block64 b0, b1, b2, b3;
-      load_block(&b0, src);
-      load_block(&b1, src + 64);
-      const __m512i t0 =
-          _mm512_permutex2var_epi8(lookup0, b0.chunks[0], lookup1);
-      const __m512i t1 =
-          _mm512_permutex2var_epi8(lookup0, b1.chunks[0], lookup1);
-      load_block(&b2, src + 128);
-      load_block(&b3, src + 192);
-      const __m512i t2 =
-          _mm512_permutex2var_epi8(lookup0, b2.chunks[0], lookup1);
-      const __m512i t3 =
-          _mm512_permutex2var_epi8(lookup0, b3.chunks[0], lookup1);
-      const __m512i any = _mm512_or_si512(
-          _mm512_ternarylogic_epi32(_mm512_or_si512(t0, b0.chunks[0]),
-                                    _mm512_or_si512(t1, b1.chunks[0]),
-                                    _mm512_or_si512(t2, b2.chunks[0]), 0xfe),
-          _mm512_or_si512(t3, b3.chunks[0]));
-      const __m512i p0 = base64_pack(t0);
-      const __m512i p1 = base64_pack(t1);
-      const __m512i p2 = base64_pack(t2);
-      const __m512i p3 = base64_pack(t3);
-      if (simdutf_likely(_mm512_movepi8_mask(any) == 0)) {
+        // Overlapping 64-byte stores for all but the last of the group: a later
+        // store overwrites the extra 16. The last is masked so we do not write
+        // past the 384 valid bytes (error paths and base64_to_binary_safe
+        // require no garbage past the logical output).
         _mm512_storeu_si512(reinterpret_cast<__m512i *>(dst), p0);
         _mm512_storeu_si512(reinterpret_cast<__m512i *>(dst + 48), p1);
         _mm512_storeu_si512(reinterpret_cast<__m512i *>(dst + 96), p2);
-        _mm512_mask_storeu_epi8(dst + 144, 0xffffffffffff, p3);
-        src += 256;
-        dst += 192;
+        _mm512_storeu_si512(reinterpret_cast<__m512i *>(dst + 144), p3);
+        _mm512_storeu_si512(reinterpret_cast<__m512i *>(dst + 192), p4);
+        _mm512_storeu_si512(reinterpret_cast<__m512i *>(dst + 240), p5);
+        _mm512_storeu_si512(reinterpret_cast<__m512i *>(dst + 288), p6);
+        _mm512_mask_storeu_epi8(dst + 336, 0xffffffffffff, p7);
+        src += unroll * 64;
+        dst += unroll * 48;
       }
-    }
-    while (src <= srcend64) {
-      block64 b;
-      load_block(&b, src);
-      const __m512i raw = b.chunks[0];
-      src += 64;
-      uint64_t error = 0;
-      uint64_t badcharmask =
-          to_base64_mask<ignore_garbage>(&b, &error, lookup0, lookup1);
-      if (!ignore_garbage && error) {
-        src -= 64;
-        size_t error_offset = _tzcnt_u64(error);
-        return {error_code::INVALID_BASE64_CHARACTER,
-                size_t(src - srcinit + error_offset), size_t(dst - dstinit)};
-      }
-      if (ignore_garbage && badcharmask != 0) {
-        const uint64_t equals =
-            _mm512_cmpeq_epi8_mask(raw, _mm512_set1_epi8('='));
-        if (equals != 0) {
-          const size_t offset = _tzcnt_u64(equals);
-          equallocation = size_t(src - 64 - srcinit) + offset;
-          padding_characters = 1;
-          srclen = equallocation;
-          full_input_length = equallocation + 1;
-          if (srclen == 0) {
-            return {SUCCESS, full_input_length, 0};
-          }
-          srcend = srcinit + srclen;
-          src = srcend;
-          bufferptr += compress_block(
-              &b, badcharmask | (~uint64_t(0) << offset), bufferptr);
-          break;
+      // One leftover 256-byte group on large clean inputs (bing is 1808 B).
+      // DNS messages are ~350 B so they skip this probe.
+      if (srclen >= 1024 && bufferptr == buffer &&
+          size_t(srcend - src) >= 256) {
+        block64 b0, b1, b2, b3;
+        load_block(&b0, src);
+        load_block(&b1, src + 64);
+        const __m512i t0 =
+            _mm512_permutex2var_epi8(lookup0, b0.chunks[0], lookup1);
+        const __m512i t1 =
+            _mm512_permutex2var_epi8(lookup0, b1.chunks[0], lookup1);
+        load_block(&b2, src + 128);
+        load_block(&b3, src + 192);
+        const __m512i t2 =
+            _mm512_permutex2var_epi8(lookup0, b2.chunks[0], lookup1);
+        const __m512i t3 =
+            _mm512_permutex2var_epi8(lookup0, b3.chunks[0], lookup1);
+        const __m512i any = _mm512_or_si512(
+            _mm512_ternarylogic_epi32(_mm512_or_si512(t0, b0.chunks[0]),
+                                      _mm512_or_si512(t1, b1.chunks[0]),
+                                      _mm512_or_si512(t2, b2.chunks[0]), 0xfe),
+            _mm512_or_si512(t3, b3.chunks[0]));
+        const __m512i p0 = base64_pack(t0);
+        const __m512i p1 = base64_pack(t1);
+        const __m512i p2 = base64_pack(t2);
+        const __m512i p3 = base64_pack(t3);
+        if (simdutf_likely(_mm512_movepi8_mask(any) == 0)) {
+          _mm512_storeu_si512(reinterpret_cast<__m512i *>(dst), p0);
+          _mm512_storeu_si512(reinterpret_cast<__m512i *>(dst + 48), p1);
+          _mm512_storeu_si512(reinterpret_cast<__m512i *>(dst + 96), p2);
+          _mm512_mask_storeu_epi8(dst + 144, 0xffffffffffff, p3);
+          src += 256;
+          dst += 192;
         }
       }
-      if (badcharmask != 0) {
-        // optimization opportunity: check for simple masks like those made of
-        // continuous 1s followed by continuous 0s. And masks containing a
-        // single bad character.
-        bufferptr += compress_block(&b, badcharmask, bufferptr);
-      } else if (bufferptr != buffer) {
-        copy_block(&b, bufferptr);
-        bufferptr += 64;
-      } else {
-        // Always a masked 48-byte store on the 1-block path: a later invalid
-        // character must not leave the 16-byte overlap past outlen.
-        base64_decode_block_safe(dst, &b);
-        dst += 48;
-      }
-      if (bufferptr >= (block_size - 1) * 64 + buffer) {
-        for (size_t i = 0; i < (block_size - 2); i++) {
-          base64_decode_block(dst, buffer + i * 64);
+      size_t clean_blocks = 0;
+      while (src <= srcend64) {
+        block64 b;
+        load_block(&b, src);
+        const __m512i raw = b.chunks[0];
+        src += 64;
+        uint64_t error = 0;
+        uint64_t badcharmask =
+            to_base64_mask<ignore_garbage>(&b, &error, lookup0, lookup1);
+        if (!ignore_garbage && error) {
+          src -= 64;
+          size_t error_offset = _tzcnt_u64(error);
+          return {error_code::INVALID_BASE64_CHARACTER,
+                  size_t(src - srcinit + error_offset), size_t(dst - dstinit)};
+        }
+        if (ignore_garbage && badcharmask != 0) {
+          const uint64_t equals =
+              _mm512_cmpeq_epi8_mask(raw, _mm512_set1_epi8('='));
+          if (equals != 0) {
+            const size_t offset = _tzcnt_u64(equals);
+            equallocation = size_t(src - 64 - srcinit) + offset;
+            padding_characters = 1;
+            srclen = equallocation;
+            full_input_length = equallocation + 1;
+            if (srclen == 0) {
+              return {SUCCESS, full_input_length, 0};
+            }
+            srcend = srcinit + srclen;
+            src = srcend;
+            bufferptr += compress_block(
+                &b, badcharmask | (~uint64_t(0) << offset), bufferptr);
+            break;
+          }
+        }
+        if (badcharmask != 0) {
+          // optimization opportunity: check for simple masks like those made of
+          // continuous 1s followed by continuous 0s. And masks containing a
+          // single bad character.
+          bufferptr += compress_block(&b, badcharmask, bufferptr);
+          clean_blocks = 0;
+        } else if (bufferptr != buffer) {
+          copy_block(&b, bufferptr);
+          bufferptr += 64;
+          clean_blocks++;
+          if (clean_blocks == realign_after) {
+            // The whitespace is behind us. Decode the complete quanta and hand
+            // the 0 to 3 characters left, which end this clean block, back to
+            // the input: the buffer is empty and the direct loops can resume.
+            const size_t count = size_t(bufferptr - buffer);
+            dst = base64_decode_quanta(dst, buffer, count & ~size_t(3));
+            src -= count & 3;
+            bufferptr = buffer;
+            if (realign_after < max_realign_after) {
+              realign_after *= 2;
+            }
+            realigned = true;
+            break;
+          }
+        } else {
+          // Always a masked 48-byte store on the 1-block path: a later invalid
+          // character must not leave the 16-byte overlap past outlen.
+          base64_decode_block_safe(dst, &b);
           dst += 48;
         }
-        base64_decode_block_safe(dst, buffer + (block_size - 2) * 64);
-        dst += 48;
-        std::memcpy(buffer, buffer + (block_size - 1) * 64,
-                    64); // 64 might be too much
-        bufferptr -= (block_size - 1) * 64;
+        if (bufferptr >= (block_size - 1) * 64 + buffer) {
+          for (size_t i = 0; i < (block_size - 2); i++) {
+            base64_decode_block(dst, buffer + i * 64);
+            dst += 48;
+          }
+          base64_decode_block_safe(dst, buffer + (block_size - 2) * 64);
+          dst += 48;
+          std::memcpy(buffer, buffer + (block_size - 1) * 64,
+                      64); // 64 might be too much
+          bufferptr -= (block_size - 1) * 64;
+        }
       }
-    }
+    } while (realigned);
   }
 
   int last_block_len = (int)(srcend - src);

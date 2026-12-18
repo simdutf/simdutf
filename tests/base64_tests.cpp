@@ -220,6 +220,58 @@ size_t add_garbage(std::vector<char_type> &v, std::mt19937 &gen,
 }
 
 // https://github.com/tc39/test262/blob/f0dc15c6c7ec095ba3caf3acc0f8665394665841/test/built-ins/Uint8Array/fromBase64/last-chunk-invalid.js
+// A few line breaks in an otherwise clean input: decoders may switch between
+// direct decoding and decoding through a buffer, at any alignment.
+TEST(base64_sparse_whitespace) {
+  std::vector<char> binary(6000);
+  for (size_t i = 0; i < binary.size(); i++) {
+    binary[i] = char(i * 2654435761u >> 13);
+  }
+  for (size_t size : {200, 1000, 1001, 3001, 6000}) {
+    std::string encoded(simdutf::base64_length_from_binary(size), '\0');
+    encoded.resize(
+        simdutf::binary_to_base64(binary.data(), size, encoded.data()));
+    for (size_t first = 0; first < 70; first++) {
+      for (size_t every : {130, 333, 1001, 100000}) {
+        std::string input;
+        for (size_t i = 0; i < encoded.size(); i++) {
+          if (i >= first && (i - first) % every == 0) {
+            input.append(1 + i % 3, i % 2 ? '\n' : ' ');
+          }
+          input += encoded[i];
+        }
+        const std::u16string input16(input.begin(), input.end());
+        // Nothing may be written past the decoded bytes.
+        std::vector<char> out(size + 64, 'x');
+        auto r = implementation.base64_to_binary(input.data(), input.size(),
+                                                 out.data());
+        ASSERT_EQUAL(r.error, simdutf::error_code::SUCCESS);
+        ASSERT_EQUAL(r.count, size);
+        ASSERT_TRUE(
+            std::equal(out.begin(), out.begin() + size, binary.begin()));
+        ASSERT_TRUE(std::all_of(out.begin() + size, out.end(),
+                                [](char c) { return c == 'x'; }));
+        std::fill(out.begin(), out.end(), 'x');
+        r = implementation.base64_to_binary(input16.data(), input16.size(),
+                                            out.data());
+        ASSERT_EQUAL(r.error, simdutf::error_code::SUCCESS);
+        ASSERT_EQUAL(r.count, size);
+        ASSERT_TRUE(
+            std::equal(out.begin(), out.begin() + size, binary.begin()));
+        ASSERT_TRUE(std::all_of(out.begin() + size, out.end(),
+                                [](char c) { return c == 'x'; }));
+        // An invalid character is reported where it is.
+        const size_t bad = (first * 89 + every) % input.size();
+        input[bad] = '?';
+        r = implementation.base64_to_binary(input.data(), input.size(),
+                                            out.data());
+        ASSERT_EQUAL(r.error, simdutf::error_code::INVALID_BASE64_CHARACTER);
+        ASSERT_EQUAL(r.count, bad);
+      }
+    }
+  }
+}
+
 TEST(tc39_illegal_padded_chunks) {
   std::string test_cases[] = {
       "=",         "==",        "===",       "====",     "=====",   "A=",
