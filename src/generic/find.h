@@ -3,11 +3,15 @@ namespace SIMDUTF_IMPLEMENTATION {
 namespace {
 namespace util {
 
-// Fewer characters than a vector holds: 8 bytes at a time, then one by one.
+// Fewer characters than a vector holds, but at least one: 8 bytes at a time,
+// then one by one.
 template <typename char_type>
 simdutf_really_inline const char_type *
 find_short(const char_type *start, const char_type *end,
            char_type character) noexcept {
+  if (*start == character) {
+    return start;
+  }
   constexpr size_t step = sizeof(uint64_t) / sizeof(char_type);
   constexpr uint64_t ones =
       sizeof(char_type) == 1 ? 0x0101010101010101 : 0x0001000100010001;
@@ -18,9 +22,15 @@ find_short(const char_type *start, const char_type *end,
     uint64_t word;
     std::memcpy(&word, start, sizeof(word));
     word ^= needle;
-    // Non-zero if and only if a character of word is zero.
-    if (((word - ones) & ~word & highs) != 0) {
+    // Non-zero if and only if a character of word is zero. The lowest bit set
+    // is then in the first such character, in little-endian order.
+    const uint64_t zeros = (word - ones) & ~word & highs;
+    if (zeros != 0) {
+#if SIMDUTF_IS_BIG_ENDIAN
       break; // the loop below locates it
+#else
+      return start + size_t(trailing_zeroes(zeros)) / (8 * sizeof(char_type));
+#endif
     }
   }
   for (; start < end; ++start) {
@@ -51,21 +61,35 @@ simdutf_really_inline const char_type *find_impl(const char_type *start,
     return vector::load(reinterpret_cast<const unsigned_type *>(ptr)) == needle;
   };
 
-  // One unaligned vector, then continue from the next vector boundary. The
-  // two may overlap. (A char16_t pointer at an odd address stays unaligned.)
-  uint64_t mask = matches(start).to_bitmask();
-  if (mask != 0) {
-    return start + trailing_zeroes(mask) / bits;
+  // Unless start is aligned: one unaligned vector, then continue from the next
+  // vector boundary. The two may overlap. (A char16_t pointer at an odd address
+  // stays unaligned.)
+  uint64_t mask;
+  const size_t misalignment =
+      reinterpret_cast<uintptr_t>(start) % sizeof(vector);
+  if (misalignment != 0) {
+    mask = matches(start).to_bitmask();
+    if (mask != 0) {
+      return start + trailing_zeroes(mask) / bits;
+    }
+    start += step - misalignment / sizeof(char_type);
   }
-  start += step - reinterpret_cast<uintptr_t>(start) % sizeof(vector) /
-                      sizeof(char_type);
 
   // Main loop: a single test for four vectors
   for (; size_t(end - start) >= 4 * step; start += 4 * step) {
-    const auto any = (matches(start) | matches(start + step)) |
-                     (matches(start + 2 * step) | matches(start + 3 * step));
-    if (any.to_bitmask() != 0) {
-      break; // the loop below locates it
+    const auto m0 = matches(start);
+    const auto m1 = matches(start + step);
+    const auto m2 = matches(start + 2 * step);
+    const auto m3 = matches(start + 3 * step);
+    if (((m0 | m1) | (m2 | m3)).to_bitmask() != 0) {
+      mask = uint64_t(m0.to_bitmask()) |
+             (uint64_t(m1.to_bitmask()) << sizeof(vector));
+      if (mask == 0) {
+        start += 2 * step;
+        mask = uint64_t(m2.to_bitmask()) |
+               (uint64_t(m3.to_bitmask()) << sizeof(vector));
+      }
+      return start + trailing_zeroes(mask) / bits;
     }
   }
   for (; size_t(end - start) >= step; start += step) {
