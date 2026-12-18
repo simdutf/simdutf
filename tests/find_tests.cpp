@@ -221,4 +221,53 @@ TEST(find_char_needle_absent) {
   }
 }
 
+// Every length around the vector sizes, at every alignment, with the needle
+// at each position, and decoys right outside the range.
+template <typename char_type>
+void check_find_exhaustive(const simdutf::implementation &implementation) {
+  constexpr size_t max_length = 150;
+  constexpr size_t max_offset = 64 / sizeof(char_type);
+  const char_type needle = char_type('x');
+  std::vector<char_type> buffer(max_length + max_offset + 66, char_type('a'));
+  for (size_t offset = 1; offset <= max_offset; offset++) {
+    for (size_t length = 0; length <= max_length; length++) {
+      char_type *const start = buffer.data() + offset;
+      char_type *const end = start + length;
+      start[-1] = needle;
+      *end = needle;
+      ASSERT_TRUE(implementation.find(start, end, needle) == end);
+      for (size_t position = 0; position < length; position++) {
+        // A second match, later, must not be returned.
+        start[length - 1] = needle;
+        start[position] = needle;
+        ASSERT_TRUE(implementation.find(start, end, needle) ==
+                    start + position);
+        start[position] = char_type('a');
+        start[length - 1] = char_type('a');
+      }
+      start[-1] = char_type('a');
+      *end = char_type('a');
+    }
+  }
+}
+
+TEST(find_exhaustive_char) { check_find_exhaustive<char>(implementation); }
+
+TEST(find_exhaustive_char16) {
+  check_find_exhaustive<char16_t>(implementation);
+}
+
+// Only the low or the high byte matches.
+TEST(find_char16_half_matches) {
+  std::vector<char16_t> input(200, u'\u0178');
+  for (size_t i = 0; i < input.size(); i += 2) {
+    input[i] = u'\u7801';
+  }
+  for (size_t length = 0; length <= input.size(); length++) {
+    const char16_t *end = input.data() + length;
+    ASSERT_TRUE(implementation.find(input.data(), end, u'\u0078') == end);
+    ASSERT_TRUE(implementation.find(input.data(), end, u'\u0101') == end);
+  }
+}
+
 TEST_MAIN

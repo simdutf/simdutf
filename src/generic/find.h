@@ -3,37 +3,26 @@ namespace SIMDUTF_IMPLEMENTATION {
 namespace {
 namespace util {
 
-simdutf_really_inline const char *find(const char *start, const char *end,
-                                       char character) noexcept {
-  // Handle empty or invalid range
-  if (start >= end)
-    return end;
-  // Align the start pointer to 64 bytes
-  uintptr_t misalignment = reinterpret_cast<uintptr_t>(start) % 64;
-  if (misalignment != 0) {
-    size_t adjustment = 64 - misalignment;
-    if (size_t(end - start) < adjustment) {
-      adjustment = end - start;
-    }
-    for (size_t i = 0; i < adjustment; i++) {
-      if (start[i] == character) {
-        return start + i;
-      }
-    }
-    start += adjustment;
-  }
-
-  // Main loop for 64-byte aligned data
-  for (; size_t(end - start) >= 64; start += 64) {
-    simd8x64<uint8_t> input(reinterpret_cast<const uint8_t *>(start));
-    uint64_t matches = input.eq(uint8_t(character));
-    if (matches != 0) {
-      // Found a match, return the first one
-      int index = trailing_zeroes(matches);
-      return start + index;
+// Fewer characters than a vector holds: 8 bytes at a time, then one by one.
+template <typename char_type>
+simdutf_really_inline const char_type *
+find_short(const char_type *start, const char_type *end,
+           char_type character) noexcept {
+  constexpr size_t step = sizeof(uint64_t) / sizeof(char_type);
+  constexpr uint64_t ones =
+      sizeof(char_type) == 1 ? 0x0101010101010101 : 0x0001000100010001;
+  constexpr uint64_t highs = ones << (8 * sizeof(char_type) - 1);
+  const uint64_t needle = ones * (sizeof(char_type) == 1 ? uint8_t(character)
+                                                         : uint16_t(character));
+  for (; size_t(end - start) >= step; start += step) {
+    uint64_t word;
+    std::memcpy(&word, start, sizeof(word));
+    word ^= needle;
+    // Non-zero if and only if a character of word is zero.
+    if (((word - ones) & ~word & highs) != 0) {
+      break; // the loop below locates it
     }
   }
-  // Handle remaining bytes with scalar loop
   for (; start < end; ++start) {
     if (*start == character) {
       return start;
@@ -42,43 +31,68 @@ simdutf_really_inline const char *find(const char *start, const char *end,
   return end;
 }
 
-simdutf_really_inline const char16_t *
-find(const char16_t *start, const char16_t *end, char16_t character) noexcept {
+// vector is simd8<uint8_t> for char and simd16<uint16_t> for char16_t.
+template <typename vector, typename unsigned_type, typename char_type>
+simdutf_really_inline const char_type *find_impl(const char_type *start,
+                                                 const char_type *end,
+                                                 char_type character) noexcept {
   // Handle empty or invalid range
-  if (start >= end)
+  if (start >= end) {
     return end;
-  // Align the start pointer to 64 bytes if misalignment is even
-  uintptr_t misalignment = reinterpret_cast<uintptr_t>(start) % 64;
-  if (misalignment != 0 && misalignment % 2 == 0) {
-    size_t adjustment = (64 - misalignment) / sizeof(char16_t);
-    if (size_t(end - start) < adjustment) {
-      adjustment = end - start;
-    }
-    for (size_t i = 0; i < adjustment; i++) {
-      if (start[i] == character) {
-        return start + i;
-      }
-    }
-    start += adjustment;
   }
+  constexpr size_t step = sizeof(vector) / sizeof(char_type);
+  // to_bitmask() has one bit per byte
+  constexpr int bits = int(sizeof(char_type));
+  if (size_t(end - start) < step) {
+    return find_short(start, end, character);
+  }
+  const vector needle = vector::splat(unsigned_type(character));
+  const auto matches = [needle](const char_type *ptr) {
+    return vector::load(reinterpret_cast<const unsigned_type *>(ptr)) == needle;
+  };
 
-  // Main loop for 64-byte aligned data
-  for (; size_t(end - start) >= 32; start += 32) {
-    simd16x32<uint16_t> input(reinterpret_cast<const uint16_t *>(start));
-    uint64_t matches = input.eq(uint16_t(character));
-    if (matches != 0) {
-      // Found a match, return the first one
-      int index = trailing_zeroes(matches) / 2;
-      return start + index;
+  // One unaligned vector, then continue from the next vector boundary. The
+  // two may overlap. (A char16_t pointer at an odd address stays unaligned.)
+  uint64_t mask = matches(start).to_bitmask();
+  if (mask != 0) {
+    return start + trailing_zeroes(mask) / bits;
+  }
+  start += step - reinterpret_cast<uintptr_t>(start) % sizeof(vector) /
+                      sizeof(char_type);
+
+  // Main loop: a single test for four vectors
+  for (; size_t(end - start) >= 4 * step; start += 4 * step) {
+    const auto any = (matches(start) | matches(start + step)) |
+                     (matches(start + 2 * step) | matches(start + 3 * step));
+    if (any.to_bitmask() != 0) {
+      break; // the loop below locates it
     }
   }
-  // Handle remaining elements with scalar loop
-  for (; start < end; ++start) {
-    if (*start == character) {
-      return start;
+  for (; size_t(end - start) >= step; start += step) {
+    mask = matches(start).to_bitmask();
+    if (mask != 0) {
+      return start + trailing_zeroes(mask) / bits;
+    }
+  }
+  // The last vector ends at end, and overlaps what we have already searched.
+  if (start < end) {
+    start = end - step;
+    mask = matches(start).to_bitmask();
+    if (mask != 0) {
+      return start + trailing_zeroes(mask) / bits;
     }
   }
   return end;
+}
+
+simdutf_really_inline const char *find(const char *start, const char *end,
+                                       char character) noexcept {
+  return find_impl<simd8<uint8_t>, uint8_t>(start, end, character);
+}
+
+simdutf_really_inline const char16_t *
+find(const char16_t *start, const char16_t *end, char16_t character) noexcept {
+  return find_impl<simd16<uint16_t>, uint16_t>(start, end, character);
 }
 
 } // namespace util
