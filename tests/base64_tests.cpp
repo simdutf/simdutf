@@ -277,6 +277,83 @@ TEST(base64_safe_exact_buffer_dense_whitespace) {
   }
 }
 
+// A long run of spaces must decode like one pass over the whole input. The
+// output cap is too small for that pass to see the payload, so the run is
+// skipped and decoding resumes.
+template <typename char_type>
+void check_space_prefix_against_one_pass(
+    const char_type *data, size_t length, simdutf::base64_options options,
+    simdutf::last_chunk_handling_options lco) {
+  std::vector<char> full(length);
+  size_t full_written = full.size();
+  const auto expected = simdutf::base64_to_binary_safe(
+      data, length, full.data(), full_written, options, lco);
+  const size_t caps[] = {191, 192, 256, 400, full_written, length};
+  for (size_t cap : caps) {
+    if (cap == 0) {
+      continue;
+    }
+    std::vector<char> out(cap);
+    size_t written = cap;
+    const auto got = simdutf::base64_to_binary_safe(data, length, out.data(),
+                                                    written, options, lco);
+    const bool cap_holds_result =
+        expected.error == simdutf::SUCCESS && cap >= full_written;
+    if (cap_holds_result || cap >= length) {
+      ASSERT_EQUAL(got.error, expected.error);
+      ASSERT_EQUAL(got.count, expected.count);
+      ASSERT_EQUAL(written, full_written);
+      if (written > 0) {
+        ASSERT_TRUE(
+            std::equal(out.begin(), out.begin() + written, full.begin()));
+      }
+    } else if (got.error == simdutf::OUTPUT_BUFFER_TOO_SMALL) {
+      ASSERT_TRUE(written > 0);
+      ASSERT_TRUE(written <= full_written);
+      ASSERT_TRUE(std::equal(out.begin(), out.begin() + written, full.begin()));
+    } else {
+      ASSERT_EQUAL(got.error, expected.error);
+      ASSERT_EQUAL(got.count, expected.count);
+      ASSERT_EQUAL(written, full_written);
+    }
+  }
+}
+
+TEST(base64_safe_space_prefix_matches_one_pass) {
+  std::string binary(301, '\0');
+  for (size_t i = 0; i < binary.size(); i++) {
+    binary[i] = char(i * 17 + 3);
+  }
+  std::string encoded(simdutf::base64_length_from_binary(binary.size()), '\0');
+  encoded.resize(
+      simdutf::binary_to_base64(binary.data(), binary.size(), encoded.data()));
+  const std::string spaced = std::string(10000, ' ') + encoded;
+  const std::string after_padding = spaced + "AAAA";
+  const std::string only_spaces(8000, ' ');
+  const std::u16string spaced16(spaced.begin(), spaced.end());
+  const std::u16string after16(after_padding.begin(), after_padding.end());
+  const std::u16string spaces16(only_spaces.begin(), only_spaces.end());
+  const simdutf::last_chunk_handling_options policies[] = {
+      simdutf::loose, simdutf::strict, simdutf::stop_before_partial,
+      simdutf::only_full_chunks};
+  for (auto lco : policies) {
+    check_space_prefix_against_one_pass(spaced.data(), spaced.size(),
+                                        simdutf::base64_default, lco);
+    check_space_prefix_against_one_pass(spaced16.data(), spaced16.size(),
+                                        simdutf::base64_default, lco);
+    check_space_prefix_against_one_pass(
+        after_padding.data(), after_padding.size(),
+        simdutf::base64_default_accept_garbage, lco);
+    check_space_prefix_against_one_pass(after16.data(), after16.size(),
+                                        simdutf::base64_default_accept_garbage,
+                                        lco);
+    check_space_prefix_against_one_pass(only_spaces.data(), only_spaces.size(),
+                                        simdutf::base64_default, lco);
+    check_space_prefix_against_one_pass(spaces16.data(), spaces16.size(),
+                                        simdutf::base64_default, lco);
+  }
+}
+
 TEST(tc39_illegal_padded_chunks) {
   std::string test_cases[] = {
       "=",         "==",        "===",       "====",     "=====",   "A=",
