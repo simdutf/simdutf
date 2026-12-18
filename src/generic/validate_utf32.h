@@ -70,7 +70,9 @@ simdutf_really_inline result validate_with_errors(const char32_t *input,
   const auto standardoffsetmax = vector_u32::splat(0xfffff7ff);
   const auto standardmax_inclusive = vector_u32::splat(0x10ffff);
 
-  while (input + 4 * N < end) {
+  // Compare the count first. Forming input + 4 * N on a shorter buffer
+  // steps past the one-past-the-end pointer.
+  while (static_cast<size_t>(end - input) > 4 * N) {
     const auto in0 = vector_u32(input);
     const auto in1 = vector_u32(input + N);
     const auto in2 = vector_u32(input + 2 * N);
@@ -89,7 +91,7 @@ simdutf_really_inline result validate_with_errors(const char32_t *input,
     input += 4 * N;
   }
 
-  while (input + N < end) {
+  while (static_cast<size_t>(end - input) > N) {
     auto in = vector_u32(input);
     if constexpr (!match_system(endianness::BIG)) {
       in.swap_bytes();
