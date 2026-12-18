@@ -69,55 +69,79 @@ simdutf_warn_unused simdutf_constexpr23 result base64_to_binary_safe_impl(
   size_t input_position = 0;
   size_t output_position = 0;
 
-  // We also do a first pass using the fast path to decode as much as possible
-  size_t safe_input = detail::min(
-      remaining_input_length,
-      base64_length_from_binary(remaining_output_length / 3 * 3, options));
-  bool done_with_partial = (safe_input == remaining_input_length);
+  const bool ignore_garbage = (options & base64_default_accept_garbage) != 0;
+  // The fast path decodes as much as the output buffer surely holds: as many
+  // characters as an input without ignorable characters would need. Spaces
+  // and line breaks leave room in the output buffer, so we repeat the fast
+  // path on the rest while that room is large. Each pass fills most of the
+  // remaining room, so there are few passes. Only the final small tail goes
+  // to the scalar decoder.
+  constexpr size_t min_fast_path_output = 192;
   simdutf::full_result r;
+  bool first_pass = true;
+  while (true) {
+    const size_t safe_input = detail::min(
+        remaining_input_length,
+        base64_length_from_binary(remaining_output_length / 3 * 3, options));
+    const bool done_with_partial = (safe_input == remaining_input_length);
 
 #if SIMDUTF_CPLUSPLUS23
-  if consteval {
-    r = scalar::base64::base64_to_binary_details_impl(
-        input + input_position, safe_input, output + output_position, options,
-        done_with_partial
-            ? last_chunk_handling_options
-            : simdutf::last_chunk_handling_options::only_full_chunks);
-  } else
+    if consteval {
+      r = scalar::base64::base64_to_binary_details_impl(
+          input + input_position, safe_input, output + output_position, options,
+          done_with_partial
+              ? last_chunk_handling_options
+              : simdutf::last_chunk_handling_options::only_full_chunks);
+    } else
 #endif
-  {
-    r = get_active_implementation()->base64_to_binary_details(
-        input + input_position, safe_input, output + output_position, options,
-        done_with_partial
-            ? last_chunk_handling_options
-            : simdutf::last_chunk_handling_options::only_full_chunks);
-  }
-  simdutf_log_assert(r.input_count <= safe_input,
-                     "You should not read more than safe_input");
-  simdutf_log_assert(r.output_count <= remaining_output_length,
-                     "You should not write more than remaining_output_length");
-  // Technically redundant, but we want to be explicit about it.
-  input_position += r.input_count;
-  output_position += r.output_count;
-  remaining_input_length -= r.input_count;
-  remaining_output_length -= r.output_count;
-  if (r.error != simdutf::error_code::SUCCESS) {
-    // There is an error. We return.
-    if (decode_up_to_bad_char &&
-        r.error == error_code::INVALID_BASE64_CHARACTER) {
-      return slow_base64_to_binary_safe_impl(
-          input, length, output, outlen, options, last_chunk_handling_options);
+    {
+      r = get_active_implementation()->base64_to_binary_details(
+          input + input_position, safe_input, output + output_position, options,
+          done_with_partial
+              ? last_chunk_handling_options
+              : simdutf::last_chunk_handling_options::only_full_chunks);
     }
-    outlen = output_position;
-    return {r.error, input_position};
-  }
+    simdutf_log_assert(r.input_count <= safe_input,
+                       "You should not read more than safe_input");
+    simdutf_log_assert(
+        r.output_count <= remaining_output_length,
+        "You should not write more than remaining_output_length");
+    if (r.error != simdutf::error_code::SUCCESS) {
+      // There is an error. We return.
+      if (decode_up_to_bad_char &&
+          r.error == error_code::INVALID_BASE64_CHARACTER) {
+        return slow_base64_to_binary_safe_impl(input, length, output, outlen,
+                                               options,
+                                               last_chunk_handling_options);
+      }
+      outlen = output_position + r.output_count;
+      return {r.error, input_position + r.input_count};
+    }
+    input_position += r.input_count;
+    output_position += r.output_count;
+    remaining_input_length -= r.input_count;
+    remaining_output_length -= r.output_count;
 
-  const bool ignore_garbage = (options & base64_default_accept_garbage) != 0;
-  if (done_with_partial || (ignore_garbage && input_position > 0 &&
-                            input[input_position - 1] == '=')) {
-    // We are done. We have decoded everything.
-    outlen = output_position;
-    return {simdutf::error_code::SUCCESS, input_position};
+    const bool stopped_at_padding = ignore_garbage && input_position > 0 &&
+                                    input[input_position - 1] == '=';
+    if (done_with_partial || stopped_at_padding) {
+      // We are done. We have decoded everything.
+      if (!first_pass && input_position < length && !stopped_at_padding) {
+        // An earlier pass stopped after a full chunk, possibly followed by
+        // ignorable characters. This pass may have consumed nothing past
+        // them, so we step back over them as a single call would have.
+        while (input_position > 0 &&
+               base64_ignorable(input[input_position - 1], options)) {
+          input_position--;
+        }
+      }
+      outlen = output_position;
+      return {simdutf::error_code::SUCCESS, input_position};
+    }
+    first_pass = false;
+    if (r.input_count == 0 || remaining_output_length < min_fast_path_output) {
+      break;
+    }
   }
   // We have decoded some data, but we still have some data to decode.
   // We need to decode the rest of the input buffer.

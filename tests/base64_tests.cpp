@@ -220,6 +220,63 @@ size_t add_garbage(std::vector<char_type> &v, std::mt19937 &gen,
 }
 
 // https://github.com/tc39/test262/blob/f0dc15c6c7ec095ba3caf3acc0f8665394665841/test/built-ins/Uint8Array/fromBase64/last-chunk-invalid.js
+// Whitespace leaves room in an exact-sized output buffer after the first fast
+// pass, so base64_to_binary_safe runs several passes. The result must match a
+// single decode, including where a partial chunk stops.
+TEST(base64_safe_exact_buffer_dense_whitespace) {
+  std::vector<char> binary(30000);
+  for (size_t i = 0; i < binary.size(); i++) {
+    binary[i] = char(i * 2654435761u >> 13);
+  }
+  for (size_t size : {300, 1000, 1001, 1002, 30000}) {
+    std::string encoded(simdutf::base64_length_from_binary(size), '\0');
+    encoded.resize(
+        simdutf::binary_to_base64(binary.data(), size, encoded.data()));
+    for (size_t every : {1, 3, 4, 7, 76}) {
+      std::string input;
+      for (size_t i = 0; i < encoded.size(); i += every) {
+        input += encoded.substr(i, every);
+        input += (i / every) % 3 == 0 ? "\r\n" : " ";
+      }
+      for (const std::string &text : {input, input + "QQ", input + "Q  "}) {
+        std::u16string text16(text.begin(), text.end());
+        for (auto lco :
+             {simdutf::loose, simdutf::strict, simdutf::stop_before_partial,
+              simdutf::only_full_chunks}) {
+          std::vector<char> reference(text.size());
+          size_t reference_length = reference.size();
+          const auto expected = simdutf::base64_to_binary_safe(
+              text.data(), text.size(), reference.data(), reference_length,
+              simdutf::base64_default, lco);
+          if (expected.error != simdutf::error_code::SUCCESS) {
+            // With an exact buffer, OUTPUT_BUFFER_TOO_SMALL can come first.
+            continue;
+          }
+          for (size_t outlen : {reference_length, reference_length + 1}) {
+            std::vector<char> out(outlen);
+            size_t written = outlen;
+            auto r = simdutf::base64_to_binary_safe(
+                text.data(), text.size(), out.data(), written,
+                simdutf::base64_default, lco);
+            ASSERT_EQUAL(r.error, expected.error);
+            ASSERT_EQUAL(r.count, expected.count);
+            ASSERT_EQUAL(written, reference_length);
+            ASSERT_TRUE(std::equal(out.begin(), out.begin() + written,
+                                   reference.begin()));
+            written = outlen;
+            r = simdutf::base64_to_binary_safe(text16.data(), text16.size(),
+                                               out.data(), written,
+                                               simdutf::base64_default, lco);
+            ASSERT_EQUAL(r.error, expected.error);
+            ASSERT_EQUAL(r.count, expected.count);
+            ASSERT_EQUAL(written, reference_length);
+          }
+        }
+      }
+    }
+  }
+}
+
 TEST(tc39_illegal_padded_chunks) {
   std::string test_cases[] = {
       "=",         "==",        "===",       "====",     "=====",   "A=",
