@@ -41,6 +41,13 @@ find_short(const char_type *start, const char_type *end,
   return end;
 }
 
+template <typename unsigned_type, typename vector, typename char_type>
+simdutf_really_inline auto find_matches(const char_type *ptr,
+                                        const vector needle) noexcept
+    -> decltype(needle == needle) {
+  return vector::load(reinterpret_cast<const unsigned_type *>(ptr)) == needle;
+}
+
 // vector is simd8<uint8_t> for char and simd16<uint16_t> for char16_t.
 template <typename vector, typename unsigned_type, typename char_type>
 simdutf_really_inline const char_type *find_impl(const char_type *start,
@@ -57,9 +64,6 @@ simdutf_really_inline const char_type *find_impl(const char_type *start,
     return find_short(start, end, character);
   }
   const vector needle = vector::splat(unsigned_type(character));
-  const auto matches = [needle](const char_type *ptr) {
-    return vector::load(reinterpret_cast<const unsigned_type *>(ptr)) == needle;
-  };
 
   // Unless start is aligned: one unaligned vector, then continue from the next
   // vector boundary. The two may overlap. (A char16_t pointer at an odd address
@@ -68,7 +72,7 @@ simdutf_really_inline const char_type *find_impl(const char_type *start,
   const size_t misalignment =
       reinterpret_cast<uintptr_t>(start) % sizeof(vector);
   if (misalignment != 0) {
-    mask = matches(start).to_bitmask();
+    mask = find_matches<unsigned_type>(start, needle).to_bitmask();
     if (mask != 0) {
       return start + trailing_zeroes(mask) / bits;
     }
@@ -77,10 +81,10 @@ simdutf_really_inline const char_type *find_impl(const char_type *start,
 
   // Main loop: a single test for four vectors
   for (; size_t(end - start) >= 4 * step; start += 4 * step) {
-    const auto m0 = matches(start);
-    const auto m1 = matches(start + step);
-    const auto m2 = matches(start + 2 * step);
-    const auto m3 = matches(start + 3 * step);
+    const auto m0 = find_matches<unsigned_type>(start, needle);
+    const auto m1 = find_matches<unsigned_type>(start + step, needle);
+    const auto m2 = find_matches<unsigned_type>(start + 2 * step, needle);
+    const auto m3 = find_matches<unsigned_type>(start + 3 * step, needle);
     if (((m0 | m1) | (m2 | m3)).to_bitmask() != 0) {
       mask = uint64_t(m0.to_bitmask()) |
              (uint64_t(m1.to_bitmask()) << sizeof(vector));
@@ -93,7 +97,7 @@ simdutf_really_inline const char_type *find_impl(const char_type *start,
     }
   }
   for (; size_t(end - start) >= step; start += step) {
-    mask = matches(start).to_bitmask();
+    mask = find_matches<unsigned_type>(start, needle).to_bitmask();
     if (mask != 0) {
       return start + trailing_zeroes(mask) / bits;
     }
@@ -101,7 +105,7 @@ simdutf_really_inline const char_type *find_impl(const char_type *start,
   // The last vector ends at end, and overlaps what we have already searched.
   if (start < end) {
     start = end - step;
-    mask = matches(start).to_bitmask();
+    mask = find_matches<unsigned_type>(start, needle).to_bitmask();
     if (mask != 0) {
       return start + trailing_zeroes(mask) / bits;
     }
