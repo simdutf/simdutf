@@ -427,6 +427,29 @@ simdutf_constexpr23 full_result base64_tail_decode_impl(
 }
 
 template <class char_type>
+simdutf_never_inline size_t decode_quanta_before_error(
+    char *dst, char *buffer, char *bufferptr, const char_type *src,
+    const char_type *error, const uint8_t *to_base64) {
+  for (; src < error; src++) {
+    const uint8_t v = to_base64[uint8_t(*src)];
+    if (v <= 63) {
+      *bufferptr++ = char(v);
+    }
+  }
+  size_t written = 0;
+  for (const char *q = buffer; q + 4 <= bufferptr; q += 4, written += 3) {
+    const uint32_t triple = (uint32_t(uint8_t(q[0])) << 3 * 6) +
+                            (uint32_t(uint8_t(q[1])) << 2 * 6) +
+                            (uint32_t(uint8_t(q[2])) << 1 * 6) +
+                            (uint32_t(uint8_t(q[3])) << 0 * 6);
+    dst[written] = static_cast<char>((triple >> 16) & 0xFF);
+    dst[written + 1] = static_cast<char>((triple >> 8) & 0xFF);
+    dst[written + 2] = static_cast<char>(triple & 0xFF);
+  }
+  return written;
+}
+
+template <class char_type>
 simdutf_constexpr23 full_result base64_tail_decode(
     char *dst, const char_type *src, size_t length,
     size_t padding_characters, // number of padding characters

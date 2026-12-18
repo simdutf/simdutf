@@ -1654,6 +1654,108 @@ TEST(issue_webkit_utf16_290829_example) {
   }
 }
 
+template <typename char_type> void check_safe_bad_character_after_whitespace() {
+  std::vector<char_type> input;
+  std::string expected;
+  const std::string chunk = "YW \tJj\n";
+  for (size_t i = 0; i < 512; i++) {
+    input.insert(input.end(), chunk.begin(), chunk.end());
+    expected += "abc";
+  }
+  for (char c : std::string("YWJ")) {
+    input.push_back(char_type(c));
+  }
+  const size_t bad_character = input.size();
+  for (char c : std::string("?AAAA==")) {
+    input.push_back(char_type(c));
+  }
+  std::vector<char> output((input.size() + 3) / 4 * 3);
+  for (auto mode : {simdutf::loose, simdutf::strict,
+                    simdutf::stop_before_partial, simdutf::only_full_chunks}) {
+    std::fill(output.begin(), output.end(), char(0x7f));
+    size_t written = output.size();
+    const auto result = simdutf::base64_to_binary_safe(
+        input.data(), input.size(), output.data(), written,
+        simdutf::base64_default, mode, true);
+    ASSERT_EQUAL(result.error, simdutf::INVALID_BASE64_CHARACTER);
+    ASSERT_EQUAL(result.count, bad_character);
+    ASSERT_EQUAL(written, expected.size());
+    ASSERT_BYTES_EQUAL(output, expected, expected.size());
+    ASSERT_EQUAL(output[written], char(0x7f));
+  }
+}
+
+TEST(base64_safe_bad_character_after_whitespace) {
+  check_safe_bad_character_after_whitespace<char>();
+  check_safe_bad_character_after_whitespace<char16_t>();
+}
+
+template <typename char_type>
+void check_safe_bad_character_every_position(char_type bad) {
+  std::vector<char_type> input;
+  std::vector<size_t> characters_before;
+  size_t characters = 0;
+  for (size_t i = 0; i < 1200; i++) {
+    characters_before.push_back(characters);
+    if (i % 7 == 3 || i % 61 == 0) {
+      input.push_back(char_type(i % 2 ? ' ' : '\n'));
+    } else {
+      input.push_back(char_type("YWJj"[characters % 4]));
+      characters++;
+    }
+  }
+  std::string expected;
+  for (size_t i = 0; i < characters / 4; i++) {
+    expected += "abc";
+  }
+  std::vector<char> output(characters / 4 * 3);
+  for (size_t position = 0; position < input.size(); position++) {
+    const char_type original = input[position];
+    input[position] = bad;
+    for (auto mode :
+         {simdutf::loose, simdutf::strict, simdutf::stop_before_partial,
+          simdutf::only_full_chunks}) {
+      size_t written = output.size();
+      const auto result = simdutf::base64_to_binary_safe(
+          input.data(), input.size(), output.data(), written,
+          simdutf::base64_default, mode, true);
+      ASSERT_EQUAL(result.error, simdutf::INVALID_BASE64_CHARACTER);
+      ASSERT_EQUAL(result.count, position);
+      const size_t expected_length = characters_before[position] / 4 * 3;
+      ASSERT_EQUAL(written, expected_length);
+      ASSERT_BYTES_EQUAL(output, expected, expected_length);
+    }
+    input[position] = original;
+  }
+}
+
+TEST(base64_safe_bad_character_every_position) {
+  check_safe_bad_character_every_position<char>('?');
+  check_safe_bad_character_every_position<char16_t>(u'\u0141');
+}
+
+TEST(base64_safe_bad_padding_after_long_input) {
+  for (const std::string tail : {"YWJ==", "YW="}) {
+    std::string input;
+    std::string expected;
+    for (size_t i = 0; i < 512; i++) {
+      input += "YWJj \n";
+      expected += "abc";
+    }
+    input += tail;
+    const size_t padding = input.find('=');
+    std::vector<char> output((input.size() + 3) / 4 * 3);
+    size_t written = output.size();
+    const auto result = simdutf::base64_to_binary_safe(
+        input.data(), input.size(), output.data(), written,
+        simdutf::base64_default, simdutf::loose, true);
+    ASSERT_EQUAL(result.error, simdutf::INVALID_BASE64_CHARACTER);
+    ASSERT_EQUAL(result.count, padding);
+    ASSERT_EQUAL(written, expected.size());
+    ASSERT_BYTES_EQUAL(output, expected, expected.size());
+  }
+}
+
 TEST(issue_single_bad16) {
   std::vector<char16_t> data = {0x3f};
   ASSERT_EQUAL(data.size(), 1);
