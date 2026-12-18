@@ -51,6 +51,50 @@
   Returns a pair: the first unprocessed byte from buf and utf8_output
   A scalar routing should carry on the conversion of the tail.
 */
+
+// Byte-swap each UTF-16 code unit in a big-endian vector.
+simdutf_really_inline __m256i avx2_bswap_utf16(const __m256i in) {
+  const __m256i swap = _mm256_setr_epi8(1, 0, 3, 2, 5, 4, 7, 6, 9, 8, 11, 10,
+                                        13, 12, 15, 14, 17, 16, 19, 18, 21, 20,
+                                        23, 22, 25, 24, 27, 26, 29, 28, 31, 30);
+  return _mm256_shuffle_epi8(in, swap);
+}
+
+// 12 useful bytes sit in the low 12 bytes of each register. The store covers
+// 24 bytes: 16 at output, then 8 at output + 16. That is not the 12-byte
+// pitch used by the general 1/2/3-byte packer.
+simdutf_really_inline void avx2_store_utf8_triplets(const __m128i first,
+                                                    const __m128i second,
+                                                    char *output) {
+  _mm_storeu_si128((__m128i *)output,
+                   _mm_or_si128(first, _mm_slli_si128(second, 12)));
+  _mm_storel_epi64((__m128i *)(output + 16), _mm_srli_si128(second, 4));
+}
+
+// Every code unit is U+0800..U+FFFF and not a surrogate, so each becomes
+// three UTF-8 bytes. Fixed shuffles, no packing table.
+simdutf_really_inline void avx2_convert_3byte_block(const __m256i words,
+                                                    char *output) {
+  const __m256i first = _mm256_srli_epi16(words, 12);
+  const __m256i second =
+      _mm256_and_si256(_mm256_slli_epi16(words, 2), _mm256_set1_epi16(0x3f00));
+  const __m256i third = _mm256_or_si256(
+      _mm256_and_si256(words, _mm256_set1_epi16(63)), _mm256_set1_epi16(0x80));
+  const __m256i head = _mm256_or_si256(_mm256_or_si256(first, second),
+                                       _mm256_set1_epi16((int16_t)0x80e0));
+  const __m256i indices =
+      _mm256_setr_epi8(0, 1, 2, 4, 5, 6, 8, 9, 10, 12, 13, 14, -1, -1, -1, -1,
+                       0, 1, 2, 4, 5, 6, 8, 9, 10, 12, 13, 14, -1, -1, -1, -1);
+  const __m256i lower =
+      _mm256_shuffle_epi8(_mm256_unpacklo_epi16(head, third), indices);
+  const __m256i upper =
+      _mm256_shuffle_epi8(_mm256_unpackhi_epi16(head, third), indices);
+  avx2_store_utf8_triplets(_mm256_castsi256_si128(lower),
+                           _mm256_castsi256_si128(upper), output);
+  avx2_store_utf8_triplets(_mm256_extractf128_si256(lower, 1),
+                           _mm256_extractf128_si256(upper, 1), output + 24);
+}
+
 template <endianness big_endian>
 std::pair<const char16_t *, char *>
 avx2_convert_utf16_to_utf8(const char16_t *buf, size_t len, char *utf8_output) {
@@ -66,10 +110,7 @@ avx2_convert_utf16_to_utf8(const char16_t *buf, size_t len, char *utf8_output) {
   while (end - buf >= std::ptrdiff_t(16 + safety_margin)) {
     __m256i in = _mm256_loadu_si256((__m256i *)buf);
     if (big_endian) {
-      const __m256i swap = _mm256_setr_epi8(
-          1, 0, 3, 2, 5, 4, 7, 6, 9, 8, 11, 10, 13, 12, 15, 14, 17, 16, 19, 18,
-          21, 20, 23, 22, 25, 24, 27, 26, 29, 28, 31, 30);
-      in = _mm256_shuffle_epi8(in, swap);
+      in = avx2_bswap_utf16(in);
     }
     // a single 16-bit UTF-16 word can yield 1, 2 or 3 UTF-8 bytes
     const __m256i v_ff80 = _mm256_set1_epi16((int16_t)0xff80);
@@ -96,56 +137,105 @@ avx2_convert_utf16_to_utf8(const char16_t *buf, size_t len, char *utf8_output) {
     const uint32_t one_or_two_bytes_bitmask =
         static_cast<uint32_t>(_mm256_movemask_epi8(one_or_two_bytes_bytemask));
     if (one_or_two_bytes_bitmask == 0xffffffff) {
+      // 1-byte and 2-byte only. Load up to four vectors before storing any
+      // of them, so the loads are older than this group's stores. On a pure
+      // 2-byte run both pointers advance by 32 bytes, and a bad low-12
+      // pairing can still match the previous group's stores.
+      __m256i chunk[4];
+      int count = 1;
+      chunk[0] = in;
+      while (count < 4 &&
+             end - buf >= std::ptrdiff_t(16 * (count + 1) + safety_margin)) {
+        __m256i ahead = _mm256_loadu_si256((const __m256i *)(buf + 16 * count));
+        if (big_endian) {
+          ahead = avx2_bswap_utf16(ahead);
+        }
+        if (!_mm256_testz_si256(ahead, v_f800)) {
+          break;
+        }
+        chunk[count++] = ahead;
+      }
 
-      // 1. prepare 2-byte values
-      // input 16-bit word : [0000|0aaa|aabb|bbbb] x 8
-      // expected output   : [110a|aaaa|10bb|bbbb] x 8
       const __m256i v_1f00 = _mm256_set1_epi16((int16_t)0x1f00);
       const __m256i v_003f = _mm256_set1_epi16((int16_t)0x003f);
+      for (int i = 0; i < count; i++) {
+        const __m256i words = chunk[i];
+        const __m256i ascii =
+            _mm256_cmpeq_epi16(_mm256_and_si256(words, v_ff80), v_0000);
+        const uint32_t ascii_mask =
+            static_cast<uint32_t>(_mm256_movemask_epi8(ascii));
 
-      // t0 = [000a|aaaa|bbbb|bb00]
-      const __m256i t0 = _mm256_slli_epi16(in, 2);
-      // t1 = [000a|aaaa|0000|0000]
-      const __m256i t1 = _mm256_and_si256(t0, v_1f00);
-      // t2 = [0000|0000|00bb|bbbb]
-      const __m256i t2 = _mm256_and_si256(in, v_003f);
-      // t3 = [000a|aaaa|00bb|bbbb]
-      const __m256i t3 = _mm256_or_si256(t1, t2);
-      // t4 = [110a|aaaa|10bb|bbbb]
-      const __m256i t4 = _mm256_or_si256(t3, v_c080);
+        // input 16-bit word : [0000|0aaa|aabb|bbbb] x 8
+        // expected output   : [110a|aaaa|10bb|bbbb] x 8
+        const __m256i t0 = _mm256_slli_epi16(words, 2);
+        const __m256i t1 = _mm256_and_si256(t0, v_1f00);
+        const __m256i t2 = _mm256_and_si256(words, v_003f);
+        const __m256i t4 = _mm256_or_si256(_mm256_or_si256(t1, t2), v_c080);
+        const __m256i utf8_unpacked = _mm256_blendv_epi8(t4, words, ascii);
 
-      // 2. merge ASCII and 2-byte codewords
-      const __m256i utf8_unpacked =
-          _mm256_blendv_epi8(t4, in, one_byte_bytemask);
+        const uint32_t M0 = ascii_mask & 0x55555555;
+        const uint32_t M1 = M0 >> 7;
+        const uint32_t M2 = (M1 | M0) & 0x00ff00ff;
+        const uint8_t *row =
+            &simdutf::tables::utf16_to_utf8::pack_1_2_utf8_bytes[uint8_t(M2)]
+                                                                [0];
+        const uint8_t *row_2 =
+            &simdutf::tables::utf16_to_utf8::pack_1_2_utf8_bytes[uint8_t(
+                M2 >> 16)][0];
 
-      // 3. prepare bitmask for 8-bit lookup
-      const uint32_t M0 = one_byte_bitmask & 0x55555555;
-      const uint32_t M1 = M0 >> 7;
-      const uint32_t M2 = (M1 | M0) & 0x00ff00ff;
-      // 4. pack the bytes
+        const __m128i shuffle = _mm_loadu_si128((__m128i *)(row + 1));
+        const __m128i shuffle_2 = _mm_loadu_si128((__m128i *)(row_2 + 1));
+        const __m256i utf8_packed = _mm256_shuffle_epi8(
+            utf8_unpacked, _mm256_setr_m128i(shuffle, shuffle_2));
+        _mm_storeu_si128((__m128i *)utf8_output,
+                         _mm256_castsi256_si128(utf8_packed));
+        utf8_output += row[0];
+        _mm_storeu_si128((__m128i *)utf8_output,
+                         _mm256_extractf128_si256(utf8_packed, 1));
+        utf8_output += row_2[0];
+      }
 
-      const uint8_t *row =
-          &simdutf::tables::utf16_to_utf8::pack_1_2_utf8_bytes[uint8_t(M2)][0];
-      const uint8_t *row_2 =
-          &simdutf::tables::utf16_to_utf8::pack_1_2_utf8_bytes[uint8_t(M2 >>
-                                                                       16)][0];
-
-      const __m128i shuffle = _mm_loadu_si128((__m128i *)(row + 1));
-      const __m128i shuffle_2 = _mm_loadu_si128((__m128i *)(row_2 + 1));
-
-      const __m256i utf8_packed = _mm256_shuffle_epi8(
-          utf8_unpacked, _mm256_setr_m128i(shuffle, shuffle_2));
-      // 5. store bytes
-      _mm_storeu_si128((__m128i *)utf8_output,
-                       _mm256_castsi256_si128(utf8_packed));
-      utf8_output += row[0];
-      _mm_storeu_si128((__m128i *)utf8_output,
-                       _mm256_extractf128_si256(utf8_packed, 1));
-      utf8_output += row_2[0];
-
-      // 6. adjust pointers
-      buf += 16;
+      buf += 16 * count;
       continue;
+    }
+    // Every code unit is U+0800 or above. If none are surrogates, the whole
+    // vector is 3-byte UTF-8. On Zen 5 the general packer below pairs the
+    // input load with output stores that share its low 12 address bits, and
+    // a preceding workload can make those loads wait in L1. This run loads
+    // the next vector before storing the current one, and writes 24-byte
+    // groups instead of four overlapping stores on a 12-byte pitch.
+    if (one_or_two_bytes_bitmask == 0) {
+      const __m256i surrogate_bit =
+          _mm256_cmpeq_epi16(_mm256_and_si256(in, v_f800), v_d800);
+      if (_mm256_testz_si256(surrogate_bit, surrogate_bit)) {
+        for (;;) {
+          __m256i next;
+          const bool have_next =
+              end - buf >= std::ptrdiff_t(32 + safety_margin);
+          if (have_next) {
+            next = _mm256_loadu_si256((const __m256i *)(buf + 16));
+            if (big_endian) {
+              next = avx2_bswap_utf16(next);
+            }
+          }
+          avx2_convert_3byte_block(in, utf8_output);
+          utf8_output += 48;
+          buf += 16;
+          if (!have_next) {
+            break;
+          }
+          const __m256i below =
+              _mm256_cmpeq_epi16(_mm256_and_si256(next, v_f800), v_0000);
+          const __m256i surrogate =
+              _mm256_cmpeq_epi16(_mm256_and_si256(next, v_f800), v_d800);
+          if (!_mm256_testz_si256(below, below) ||
+              !_mm256_testz_si256(surrogate, surrogate)) {
+            break;
+          }
+          in = next;
+        }
+        continue;
+      }
     }
     // 1. Check if there are any surrogate word in the input chunk.
     //    We have also deal with situation when there is a surrogate word
@@ -345,10 +435,7 @@ avx2_convert_utf16_to_utf8_with_errors(const char16_t *buf, size_t len,
   while (end - buf >= std::ptrdiff_t(16 + safety_margin)) {
     __m256i in = _mm256_loadu_si256((__m256i *)buf);
     if (big_endian) {
-      const __m256i swap = _mm256_setr_epi8(
-          1, 0, 3, 2, 5, 4, 7, 6, 9, 8, 11, 10, 13, 12, 15, 14, 17, 16, 19, 18,
-          21, 20, 23, 22, 25, 24, 27, 26, 29, 28, 31, 30);
-      in = _mm256_shuffle_epi8(in, swap);
+      in = avx2_bswap_utf16(in);
     }
     // a single 16-bit UTF-16 word can yield 1, 2 or 3 UTF-8 bytes
     const __m256i v_ff80 = _mm256_set1_epi16((int16_t)0xff80);
@@ -375,56 +462,94 @@ avx2_convert_utf16_to_utf8_with_errors(const char16_t *buf, size_t len,
     const uint32_t one_or_two_bytes_bitmask =
         static_cast<uint32_t>(_mm256_movemask_epi8(one_or_two_bytes_bytemask));
     if (one_or_two_bytes_bitmask == 0xffffffff) {
+      // 1-byte and 2-byte only. Load up to four vectors before storing, so
+      // the input loads are not behind this group's stores.
+      __m256i chunk[4];
+      int count = 1;
+      chunk[0] = in;
+      while (count < 4 &&
+             end - buf >= std::ptrdiff_t(16 * (count + 1) + safety_margin)) {
+        __m256i ahead = _mm256_loadu_si256((const __m256i *)(buf + 16 * count));
+        if (big_endian) {
+          ahead = avx2_bswap_utf16(ahead);
+        }
+        if (!_mm256_testz_si256(ahead, v_f800)) {
+          break;
+        }
+        chunk[count++] = ahead;
+      }
 
-      // 1. prepare 2-byte values
-      // input 16-bit word : [0000|0aaa|aabb|bbbb] x 8
-      // expected output   : [110a|aaaa|10bb|bbbb] x 8
       const __m256i v_1f00 = _mm256_set1_epi16((int16_t)0x1f00);
       const __m256i v_003f = _mm256_set1_epi16((int16_t)0x003f);
-
-      // t0 = [000a|aaaa|bbbb|bb00]
-      const __m256i t0 = _mm256_slli_epi16(in, 2);
-      // t1 = [000a|aaaa|0000|0000]
-      const __m256i t1 = _mm256_and_si256(t0, v_1f00);
-      // t2 = [0000|0000|00bb|bbbb]
-      const __m256i t2 = _mm256_and_si256(in, v_003f);
-      // t3 = [000a|aaaa|00bb|bbbb]
-      const __m256i t3 = _mm256_or_si256(t1, t2);
-      // t4 = [110a|aaaa|10bb|bbbb]
-      const __m256i t4 = _mm256_or_si256(t3, v_c080);
-
-      // 2. merge ASCII and 2-byte codewords
-      const __m256i utf8_unpacked =
-          _mm256_blendv_epi8(t4, in, one_byte_bytemask);
-
-      // 3. prepare bitmask for 8-bit lookup
-      const uint32_t M0 = one_byte_bitmask & 0x55555555;
-      const uint32_t M1 = M0 >> 7;
-      const uint32_t M2 = (M1 | M0) & 0x00ff00ff;
-      // 4. pack the bytes
-
-      const uint8_t *row =
-          &simdutf::tables::utf16_to_utf8::pack_1_2_utf8_bytes[uint8_t(M2)][0];
-      const uint8_t *row_2 =
-          &simdutf::tables::utf16_to_utf8::pack_1_2_utf8_bytes[uint8_t(M2 >>
-                                                                       16)][0];
-
-      const __m128i shuffle = _mm_loadu_si128((__m128i *)(row + 1));
-      const __m128i shuffle_2 = _mm_loadu_si128((__m128i *)(row_2 + 1));
-
-      const __m256i utf8_packed = _mm256_shuffle_epi8(
-          utf8_unpacked, _mm256_setr_m128i(shuffle, shuffle_2));
-      // 5. store bytes
-      _mm_storeu_si128((__m128i *)utf8_output,
-                       _mm256_castsi256_si128(utf8_packed));
-      utf8_output += row[0];
-      _mm_storeu_si128((__m128i *)utf8_output,
-                       _mm256_extractf128_si256(utf8_packed, 1));
-      utf8_output += row_2[0];
-
-      // 6. adjust pointers
-      buf += 16;
+      for (int i = 0; i < count; i++) {
+        const __m256i words = chunk[i];
+        const __m256i ascii =
+            _mm256_cmpeq_epi16(_mm256_and_si256(words, v_ff80), v_0000);
+        const uint32_t ascii_mask =
+            static_cast<uint32_t>(_mm256_movemask_epi8(ascii));
+        const __m256i t0 = _mm256_slli_epi16(words, 2);
+        const __m256i t1 = _mm256_and_si256(t0, v_1f00);
+        const __m256i t2 = _mm256_and_si256(words, v_003f);
+        const __m256i t4 = _mm256_or_si256(_mm256_or_si256(t1, t2), v_c080);
+        const __m256i utf8_unpacked = _mm256_blendv_epi8(t4, words, ascii);
+        const uint32_t M0 = ascii_mask & 0x55555555;
+        const uint32_t M1 = M0 >> 7;
+        const uint32_t M2 = (M1 | M0) & 0x00ff00ff;
+        const uint8_t *row =
+            &simdutf::tables::utf16_to_utf8::pack_1_2_utf8_bytes[uint8_t(M2)]
+                                                                [0];
+        const uint8_t *row_2 =
+            &simdutf::tables::utf16_to_utf8::pack_1_2_utf8_bytes[uint8_t(
+                M2 >> 16)][0];
+        const __m128i shuffle = _mm_loadu_si128((__m128i *)(row + 1));
+        const __m128i shuffle_2 = _mm_loadu_si128((__m128i *)(row_2 + 1));
+        const __m256i utf8_packed = _mm256_shuffle_epi8(
+            utf8_unpacked, _mm256_setr_m128i(shuffle, shuffle_2));
+        _mm_storeu_si128((__m128i *)utf8_output,
+                         _mm256_castsi256_si128(utf8_packed));
+        utf8_output += row[0];
+        _mm_storeu_si128((__m128i *)utf8_output,
+                         _mm256_extractf128_si256(utf8_packed, 1));
+        utf8_output += row_2[0];
+      }
+      buf += 16 * count;
       continue;
+    }
+    // Pure 3-byte run: no surrogates, so there is nothing for the error
+    // path to reject. A surrogate or a shorter code unit drops back to the
+    // general loop below.
+    if (one_or_two_bytes_bitmask == 0) {
+      const __m256i surrogate_bit =
+          _mm256_cmpeq_epi16(_mm256_and_si256(in, v_f800), v_d800);
+      if (_mm256_testz_si256(surrogate_bit, surrogate_bit)) {
+        for (;;) {
+          __m256i next;
+          const bool have_next =
+              end - buf >= std::ptrdiff_t(32 + safety_margin);
+          if (have_next) {
+            next = _mm256_loadu_si256((const __m256i *)(buf + 16));
+            if (big_endian) {
+              next = avx2_bswap_utf16(next);
+            }
+          }
+          avx2_convert_3byte_block(in, utf8_output);
+          utf8_output += 48;
+          buf += 16;
+          if (!have_next) {
+            break;
+          }
+          const __m256i below =
+              _mm256_cmpeq_epi16(_mm256_and_si256(next, v_f800), v_0000);
+          const __m256i surrogate =
+              _mm256_cmpeq_epi16(_mm256_and_si256(next, v_f800), v_d800);
+          if (!_mm256_testz_si256(below, below) ||
+              !_mm256_testz_si256(surrogate, surrogate)) {
+            break;
+          }
+          in = next;
+        }
+        continue;
+      }
     }
     // 1. Check if there are any surrogate word in the input chunk.
     //    We have also deal with situation when there is a surrogate word
