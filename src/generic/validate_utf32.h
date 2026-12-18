@@ -70,6 +70,22 @@ simdutf_really_inline result validate_with_errors(const char32_t *input,
   const auto standardoffsetmax = vector_u32::splat(0xfffff7ff);
   const auto standardmax_inclusive = vector_u32::splat(0x10ffff);
 
+  // An error in the first vector must not load the next three. The count
+  // comparison avoids forming input + N past the one-past-the-end pointer.
+  if (static_cast<size_t>(end - input) > N) {
+    auto in = vector_u32(input);
+    if constexpr (!match_system(endianness::BIG)) {
+      in.swap_bytes();
+    }
+
+    const auto too_large = in >= standardmax;
+    const auto surrogate = (in & surrogate_mask) == surrogate_byte;
+    if (simdutf_unlikely((too_large | surrogate).any())) {
+      return scalar::utf32::validate_with_errors(input, end - input);
+    }
+    input += N;
+  }
+
   // Compare the count first. Forming input + 4 * N on a shorter buffer
   // steps past the one-past-the-end pointer.
   while (static_cast<size_t>(end - input) > 4 * N) {
