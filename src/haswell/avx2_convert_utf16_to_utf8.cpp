@@ -130,6 +130,20 @@ simdutf_really_inline void avx2_convert_3byte_block(const __m256i words,
                            _mm256_extractf128_si256(upper, 1), output + 24);
 }
 
+// Every code unit is U+0800..U+FFFF and none is a surrogate.
+simdutf_really_inline bool avx2_utf16_is_3byte_run(const __m256i words,
+                                                   const __m256i v_f800,
+                                                   const __m256i v_d800) {
+  const __m256i below = _mm256_cmpeq_epi16(_mm256_and_si256(words, v_f800),
+                                           _mm256_setzero_si256());
+  if (!_mm256_testz_si256(below, below)) {
+    return false;
+  }
+  const __m256i surrogate =
+      _mm256_cmpeq_epi16(_mm256_and_si256(words, v_f800), v_d800);
+  return _mm256_testz_si256(surrogate, surrogate);
+}
+
 template <endianness big_endian>
 std::pair<const char16_t *, char *>
 avx2_convert_utf16_to_utf8(const char16_t *buf, size_t len, char *utf8_output) {
@@ -173,14 +187,13 @@ avx2_convert_utf16_to_utf8(const char16_t *buf, size_t len, char *utf8_output) {
         static_cast<uint32_t>(_mm256_movemask_epi8(one_or_two_bytes_bytemask));
     if (one_or_two_bytes_bitmask == 0xffffffff) {
       // 1-byte and 2-byte only. Load up to four vectors before storing any
-      // of them, so the loads are older than this group's stores. A pure
-      // ASCII vector stays out of this batch and keeps the packus path
-      // above. On a pure 2-byte run both pointers advance by 32 bytes, and
-      // a bad low-12 pairing can still match the previous group's stores.
-      // Loads stay ahead of stores. A vector that is pure ASCII, or that
-      // is not 1-2 bytes, is not pulled in: ASCII goes back to packus.
+      // of them. An all-ASCII vector is stored here with packus, so the next
+      // iteration does not load it again. A vector that is not 1-2 bytes is
+      // left for that iteration.
       __m256i extra_words[3];
       int extra = 0;
+      __m256i ascii_words = _mm256_setzero_si256();
+      bool have_ascii = false;
       while (extra < 3 &&
              end - buf >= std::ptrdiff_t(16 * (extra + 2) + safety_margin)) {
         __m256i ahead =
@@ -188,14 +201,16 @@ avx2_convert_utf16_to_utf8(const char16_t *buf, size_t len, char *utf8_output) {
         if (big_endian) {
           ahead = avx2_bswap_utf16(ahead);
         }
-        if (!_mm256_testz_si256(ahead, v_f800) ||
-            _mm256_testz_si256(ahead, v_ff80)) {
+        if (!_mm256_testz_si256(ahead, v_f800)) {
+          break;
+        }
+        if (_mm256_testz_si256(ahead, v_ff80)) {
+          ascii_words = ahead;
+          have_ascii = true;
           break;
         }
         extra_words[extra++] = ahead;
       }
-      // The current vector already has its ASCII mask. One such vector,
-      // followed by ASCII, is the common case and stays on that mask.
       avx2_pack_1_2byte(in, one_byte_bytemask, one_byte_bitmask, utf8_output);
       for (int i = 0; i < extra; i++) {
         const __m256i words = extra_words[i];
@@ -206,45 +221,51 @@ avx2_convert_utf16_to_utf8(const char16_t *buf, size_t len, char *utf8_output) {
         avx2_pack_1_2byte(words, ascii, ascii_mask, utf8_output);
       }
       buf += 16 * (extra + 1);
+      if (have_ascii) {
+        const __m128i utf8_packed =
+            _mm_packus_epi16(_mm256_castsi256_si128(ascii_words),
+                             _mm256_extractf128_si256(ascii_words, 1));
+        _mm_storeu_si128((__m128i *)utf8_output, utf8_packed);
+        utf8_output += 16;
+        buf += 16;
+      }
       continue;
     }
-    // Every code unit is U+0800 or above. If none are surrogates, the whole
-    // vector is 3-byte UTF-8. On Zen 5 the general packer below pairs the
-    // input load with output stores that share its low 12 address bits, and
-    // a preceding workload can make those loads wait in L1. This run loads
-    // the next vector before storing the current one, and writes 24-byte
-    // groups instead of four overlapping stores on a 12-byte pitch.
+    // Pure 3-byte only when the next vector is the same kind of run. The
+    // vector before a newline stays on the general packer, so a short line
+    // does not enter and leave this loop. A long run still uses the triplet
+    // stores. A surrogate falls through to the error path below.
     if (one_or_two_bytes_bitmask == 0) {
       const __m256i surrogate_bit =
           _mm256_cmpeq_epi16(_mm256_and_si256(in, v_f800), v_d800);
-      if (_mm256_testz_si256(surrogate_bit, surrogate_bit)) {
-        for (;;) {
-          __m256i next;
-          const bool have_next =
-              end - buf >= std::ptrdiff_t(32 + safety_margin);
-          if (have_next) {
+      if (_mm256_testz_si256(surrogate_bit, surrogate_bit) &&
+          end - buf >= std::ptrdiff_t(32 + safety_margin)) {
+        __m256i next = _mm256_loadu_si256((const __m256i *)(buf + 16));
+        if (big_endian) {
+          next = avx2_bswap_utf16(next);
+        }
+        if (avx2_utf16_is_3byte_run(next, v_f800, v_d800)) {
+          for (;;) {
+            avx2_convert_3byte_block(in, utf8_output);
+            utf8_output += 48;
+            buf += 16;
+            in = next;
+            if (end - buf < std::ptrdiff_t(32 + safety_margin)) {
+              avx2_convert_3byte_block(in, utf8_output);
+              utf8_output += 48;
+              buf += 16;
+              break;
+            }
             next = _mm256_loadu_si256((const __m256i *)(buf + 16));
             if (big_endian) {
               next = avx2_bswap_utf16(next);
             }
+            if (!avx2_utf16_is_3byte_run(next, v_f800, v_d800)) {
+              break;
+            }
           }
-          avx2_convert_3byte_block(in, utf8_output);
-          utf8_output += 48;
-          buf += 16;
-          if (!have_next) {
-            break;
-          }
-          const __m256i below =
-              _mm256_cmpeq_epi16(_mm256_and_si256(next, v_f800), v_0000);
-          const __m256i surrogate =
-              _mm256_cmpeq_epi16(_mm256_and_si256(next, v_f800), v_d800);
-          if (!_mm256_testz_si256(below, below) ||
-              !_mm256_testz_si256(surrogate, surrogate)) {
-            break;
-          }
-          in = next;
+          continue;
         }
-        continue;
       }
     }
     // 1. Check if there are any surrogate word in the input chunk.
@@ -472,11 +493,14 @@ avx2_convert_utf16_to_utf8_with_errors(const char16_t *buf, size_t len,
     const uint32_t one_or_two_bytes_bitmask =
         static_cast<uint32_t>(_mm256_movemask_epi8(one_or_two_bytes_bytemask));
     if (one_or_two_bytes_bitmask == 0xffffffff) {
-      // 1-byte and 2-byte only. Load up to four vectors before storing, so
-      // the input loads are not behind this group's stores. Leave a pure
-      // ASCII vector for the packus path above.
+      // 1-byte and 2-byte only. Load up to four vectors before storing any
+      // of them. An all-ASCII vector is stored here with packus, so the next
+      // iteration does not load it again. A vector that is not 1-2 bytes is
+      // left for that iteration.
       __m256i extra_words[3];
       int extra = 0;
+      __m256i ascii_words = _mm256_setzero_si256();
+      bool have_ascii = false;
       while (extra < 3 &&
              end - buf >= std::ptrdiff_t(16 * (extra + 2) + safety_margin)) {
         __m256i ahead =
@@ -484,8 +508,12 @@ avx2_convert_utf16_to_utf8_with_errors(const char16_t *buf, size_t len,
         if (big_endian) {
           ahead = avx2_bswap_utf16(ahead);
         }
-        if (!_mm256_testz_si256(ahead, v_f800) ||
-            _mm256_testz_si256(ahead, v_ff80)) {
+        if (!_mm256_testz_si256(ahead, v_f800)) {
+          break;
+        }
+        if (_mm256_testz_si256(ahead, v_ff80)) {
+          ascii_words = ahead;
+          have_ascii = true;
           break;
         }
         extra_words[extra++] = ahead;
@@ -500,42 +528,51 @@ avx2_convert_utf16_to_utf8_with_errors(const char16_t *buf, size_t len,
         avx2_pack_1_2byte(words, ascii, ascii_mask, utf8_output);
       }
       buf += 16 * (extra + 1);
+      if (have_ascii) {
+        const __m128i utf8_packed =
+            _mm_packus_epi16(_mm256_castsi256_si128(ascii_words),
+                             _mm256_extractf128_si256(ascii_words, 1));
+        _mm_storeu_si128((__m128i *)utf8_output, utf8_packed);
+        utf8_output += 16;
+        buf += 16;
+      }
       continue;
     }
-    // Pure 3-byte run: no surrogates, so there is nothing for the error
-    // path to reject. A surrogate or a shorter code unit drops back to the
-    // general loop below.
+    // Pure 3-byte only when the next vector is the same kind of run. The
+    // vector before a newline stays on the general packer, so a short line
+    // does not enter and leave this loop. A long run still uses the triplet
+    // stores. A surrogate falls through to the error path below.
     if (one_or_two_bytes_bitmask == 0) {
       const __m256i surrogate_bit =
           _mm256_cmpeq_epi16(_mm256_and_si256(in, v_f800), v_d800);
-      if (_mm256_testz_si256(surrogate_bit, surrogate_bit)) {
-        for (;;) {
-          __m256i next;
-          const bool have_next =
-              end - buf >= std::ptrdiff_t(32 + safety_margin);
-          if (have_next) {
+      if (_mm256_testz_si256(surrogate_bit, surrogate_bit) &&
+          end - buf >= std::ptrdiff_t(32 + safety_margin)) {
+        __m256i next = _mm256_loadu_si256((const __m256i *)(buf + 16));
+        if (big_endian) {
+          next = avx2_bswap_utf16(next);
+        }
+        if (avx2_utf16_is_3byte_run(next, v_f800, v_d800)) {
+          for (;;) {
+            avx2_convert_3byte_block(in, utf8_output);
+            utf8_output += 48;
+            buf += 16;
+            in = next;
+            if (end - buf < std::ptrdiff_t(32 + safety_margin)) {
+              avx2_convert_3byte_block(in, utf8_output);
+              utf8_output += 48;
+              buf += 16;
+              break;
+            }
             next = _mm256_loadu_si256((const __m256i *)(buf + 16));
             if (big_endian) {
               next = avx2_bswap_utf16(next);
             }
+            if (!avx2_utf16_is_3byte_run(next, v_f800, v_d800)) {
+              break;
+            }
           }
-          avx2_convert_3byte_block(in, utf8_output);
-          utf8_output += 48;
-          buf += 16;
-          if (!have_next) {
-            break;
-          }
-          const __m256i below =
-              _mm256_cmpeq_epi16(_mm256_and_si256(next, v_f800), v_0000);
-          const __m256i surrogate =
-              _mm256_cmpeq_epi16(_mm256_and_si256(next, v_f800), v_d800);
-          if (!_mm256_testz_si256(below, below) ||
-              !_mm256_testz_si256(surrogate, surrogate)) {
-            break;
-          }
-          in = next;
+          continue;
         }
-        continue;
       }
     }
     // 1. Check if there are any surrogate word in the input chunk.
