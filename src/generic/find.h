@@ -42,9 +42,9 @@ find_short(const char_type *start, const char_type *end,
 }
 
 template <typename unsigned_type, typename vector, typename char_type>
-simdutf_really_inline auto find_matches(const char_type *ptr,
-                                        const vector needle) noexcept
-    -> decltype(needle == needle) {
+simdutf_really_inline auto
+find_matches(const char_type *ptr,
+             const vector needle) noexcept -> decltype(needle == needle) {
   return vector::load(reinterpret_cast<const unsigned_type *>(ptr)) == needle;
 }
 
@@ -79,20 +79,42 @@ simdutf_really_inline const char_type *find_impl(const char_type *start,
     start += step - misalignment / sizeof(char_type);
   }
 
-  // Main loop: a single test for four vectors
+  // One test for four vectors. A match is located from the masks, with no
+  // second branch: a delimiter that moves between halves is unpredictable.
+  // Each to_bitmask() is one bit per byte. 16-byte masks all fit in one
+  // word; 32-byte masks fit as a pair.
+  static_assert(sizeof(vector) == 16 || sizeof(vector) == 32,
+                "find packs at most two vector masks into a 64-bit word");
   for (; size_t(end - start) >= 4 * step; start += 4 * step) {
     const auto m0 = find_matches<unsigned_type>(start, needle);
     const auto m1 = find_matches<unsigned_type>(start + step, needle);
     const auto m2 = find_matches<unsigned_type>(start + 2 * step, needle);
     const auto m3 = find_matches<unsigned_type>(start + 3 * step, needle);
     if (((m0 | m1) | (m2 | m3)).to_bitmask() != 0) {
-      mask = uint64_t(m0.to_bitmask()) |
-             (uint64_t(m1.to_bitmask()) << sizeof(vector));
-      if (mask == 0) {
-        start += 2 * step;
-        mask = uint64_t(m2.to_bitmask()) |
-               (uint64_t(m3.to_bitmask()) << sizeof(vector));
+      if constexpr (sizeof(vector) == 16) {
+        mask = uint64_t(m0.to_bitmask()) | (uint64_t(m1.to_bitmask()) << 16) |
+               (uint64_t(m2.to_bitmask()) << 32) |
+               (uint64_t(m3.to_bitmask()) << 48);
+      } else {
+        const uint64_t low = uint64_t(m0.to_bitmask()) |
+                             (uint64_t(m1.to_bitmask()) << sizeof(vector));
+        const uint64_t high = uint64_t(m2.to_bitmask()) |
+                              (uint64_t(m3.to_bitmask()) << sizeof(vector));
+        const uint64_t pick_high = uint64_t(low == 0);
+        mask = low | (high & -pick_high);
+        start += (2 * step) & size_t(-pick_high);
       }
+      return start + trailing_zeroes(mask) / bits;
+    }
+  }
+  // Two vectors, one test. Separate tests mispredict on a 64-byte record
+  // whose single match moves between the two 32-byte halves.
+  for (; size_t(end - start) >= 2 * step; start += 2 * step) {
+    const auto m0 = find_matches<unsigned_type>(start, needle);
+    const auto m1 = find_matches<unsigned_type>(start + step, needle);
+    mask = uint64_t(m0.to_bitmask()) |
+           (uint64_t(m1.to_bitmask()) << sizeof(vector));
+    if (mask != 0) {
       return start + trailing_zeroes(mask) / bits;
     }
   }
