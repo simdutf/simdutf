@@ -1219,6 +1219,37 @@ simdutf_warn_unused size_t implementation::utf16_length_from_utf32(
   const __m128i v_ffff0000 = _mm_set1_epi32((uint32_t)0xffff0000);
   size_t pos = 0;
   size_t count = 0;
+  while (pos + 16 <= length) {
+    const size_t max_chunk = size_t(1) << 28;
+    size_t chunk = (length - pos) & ~size_t(15);
+    if (chunk > max_chunk) {
+      chunk = max_chunk;
+    }
+    const size_t chunk_end = pos + chunk;
+    __m128i acc1 = v_00000000;
+    __m128i acc2 = v_00000000;
+    __m128i acc3 = v_00000000;
+    __m128i acc4 = v_00000000;
+    for (; pos < chunk_end; pos += 16) {
+      const __m128i in0 = _mm_loadu_si128((const __m128i *)(input + pos));
+      const __m128i in1 = _mm_loadu_si128((const __m128i *)(input + pos + 4));
+      const __m128i in2 = _mm_loadu_si128((const __m128i *)(input + pos + 8));
+      const __m128i in3 = _mm_loadu_si128((const __m128i *)(input + pos + 12));
+      acc1 = _mm_sub_epi32(
+          acc1, _mm_cmpgt_epi32(_mm_srli_epi32(in0, 16), v_00000000));
+      acc2 = _mm_sub_epi32(
+          acc2, _mm_cmpgt_epi32(_mm_srli_epi32(in1, 16), v_00000000));
+      acc3 = _mm_sub_epi32(
+          acc3, _mm_cmpgt_epi32(_mm_srli_epi32(in2, 16), v_00000000));
+      acc4 = _mm_sub_epi32(
+          acc4, _mm_cmpgt_epi32(_mm_srli_epi32(in3, 16), v_00000000));
+    }
+    __m128i acc =
+        _mm_add_epi32(_mm_add_epi32(acc1, acc2), _mm_add_epi32(acc3, acc4));
+    acc = _mm_add_epi32(acc, _mm_shuffle_epi32(acc, 0x4e));
+    acc = _mm_add_epi32(acc, _mm_shuffle_epi32(acc, 0xb1));
+    count += chunk + uint32_t(_mm_cvtsi128_si32(acc));
+  }
   for (; pos + 4 <= length; pos += 4) {
     __m128i in = _mm_loadu_si128((__m128i *)(input + pos));
     const __m128i surrogate_bytemask =
