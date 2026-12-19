@@ -20,8 +20,8 @@ simdutf_really_inline uint64_t surrogate_mask_4(uint64_t w) noexcept {
   return ((H16 | (d >> 1)) - d) & H16;
 }
 
-// Returns `len` if all code units are ASCII, otherwise a position at or
-// before the first one that is not.
+// Requires `len >= 4`. Returns `len` iff all code units are ASCII, otherwise a
+// position at or before the first one that is not.
 template <endianness big_endian>
 simdutf_really_inline size_t ascii_prefix(const char16_t *data,
                                           size_t len) noexcept {
@@ -44,7 +44,7 @@ simdutf_really_inline size_t ascii_prefix(const char16_t *data,
     }
     pos += 4;
   }
-  if (pos < len && len >= 4) {
+  if (pos < len) {
     uint64_t v;
     std::memcpy(&v, data + len - 4, sizeof(uint64_t));
     if ((v & M_ASCII) == 0) {
@@ -107,14 +107,15 @@ simdutf_really_inline size_t valid_prefix(const char16_t *data,
 template <endianness big_endian>
 simdutf_warn_unused simdutf_constexpr23 bool
 validate_as_ascii(const char16_t *data, size_t len) noexcept {
-  size_t pos = 0;
 #if SIMDUTF_CPLUSPLUS23
   if !consteval
 #endif
   {
-    pos = ascii_prefix<big_endian>(data, len);
+    if (len >= 4) {
+      return ascii_prefix<big_endian>(data, len) == len;
+    }
   }
-  for (; pos < len; pos++) {
+  for (size_t pos = 0; pos < len; pos++) {
     char16_t word = scalar::utf16::swap_if_needed<big_endian>(data[pos]);
     if (word >= 0x80) {
       return false;
@@ -131,7 +132,9 @@ validate_as_ascii_with_errors(const char16_t *data, size_t len) noexcept {
   if !consteval
 #endif
   {
-    pos = ascii_prefix<big_endian>(data, len);
+    if (len >= 4) {
+      pos = ascii_prefix<big_endian>(data, len);
+    }
   }
   for (; pos < len; pos++) {
     char16_t word = scalar::utf16::swap_if_needed<big_endian>(data[pos]);
