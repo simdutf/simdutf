@@ -44,6 +44,10 @@ simdutf_really_inline void check_remainder(checker &c, const uint8_t *input,
  */
 template <class checker>
 bool generic_validate_utf8(const uint8_t *input, size_t length) {
+  // Short inputs avoid 64-byte stack zeroing + memcpy + store-forwarding stall.
+  if (length < 32) {
+    return scalar::utf8::validate(input, length);
+  }
   checker c{};
   buf_block_reader<64> reader(input, length);
   size_t next_check = 1024;
@@ -93,6 +97,9 @@ bool generic_validate_utf8(const char *input, size_t length) {
  */
 template <class checker>
 result generic_validate_utf8_with_errors(const uint8_t *input, size_t length) {
+  if (length < 32) {
+    return scalar::utf8::validate_with_errors(input, length);
+  }
   checker c{};
   buf_block_reader<64> reader(input, length);
   size_t count{0};
@@ -141,6 +148,9 @@ result generic_validate_utf8_with_errors(const char *input, size_t length) {
 template <class checker>
 utf8_result generic_validate_utf8_with_counts(const uint8_t *input,
                                               size_t length) {
+  if (length < 32) {
+    return scalar::utf8::validate_with_counts(input, length);
+  }
   checker c{};
   buf_block_reader<64> reader(input, length);
   size_t count{0};
