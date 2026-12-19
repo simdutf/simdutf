@@ -223,7 +223,7 @@ $(function(){initNavTree('portability_8h_source.html','',''); });
 <div class="line"><a id="l00124" name="l00124"></a><span class="lineno">  124</span>  <span class="comment">//   #define SIMDUTF_HAS_RVV_TARGET_REGION 1</span></div>
 <div class="line"><a id="l00125" name="l00125"></a><span class="lineno">  125</span>  <span class="comment">// #elif ...</span></div>
 <div class="line"><a id="l00126" name="l00126"></a><span class="lineno">  126</span>  <span class="comment">//  Check for special compiler versions that implement pre v1.0 intrinsics</span></div>
-<div class="line"><a id="l00127" name="l00127"></a><span class="lineno">  127</span><span class="preprocessor">  #if __riscv_v_intrinsic &gt;= 11000</span></div>
+<div class="line"><a id="l00127" name="l00127"></a><span class="lineno">  127</span><span class="preprocessor">  #if __riscv_v_intrinsic &gt;= 11000 &amp;&amp; !SIMDUTF_IS_BIG_ENDIAN</span></div>
 <div class="line"><a id="l00128" name="l00128"></a><span class="lineno">  128</span><span class="preprocessor">    #define SIMDUTF_HAS_RVV_INTRINSICS 1</span></div>
 <div class="line"><a id="l00129" name="l00129"></a><span class="lineno">  129</span><span class="preprocessor">  #endif</span></div>
 <div class="line"><a id="l00130" name="l00130"></a><span class="lineno">  130</span> </div>
