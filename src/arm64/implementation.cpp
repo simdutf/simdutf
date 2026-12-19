@@ -1112,7 +1112,56 @@ simdutf_warn_unused size_t implementation::count_utf16be(
 #if SIMDUTF_FEATURE_UTF8
 simdutf_warn_unused size_t
 implementation::count_utf8(const char *input, size_t length) const noexcept {
-  return utf8::count_code_points(input, length);
+  const int8x16_t cont_threshold = vdupq_n_s8(-65);
+  size_t pos = 0;
+  size_t count = 0;
+  while (pos + 16 <= length) {
+    // a drained lane grows by at most 1 per chunk, so capping at 124
+    // chunks so every lane stays within int8_t range.
+    const size_t max_blocks = 124;
+    size_t blocks = (length - pos) / 16;
+    if (blocks > max_blocks) {
+      blocks = max_blocks;
+    }
+    const size_t chunk_end = pos + blocks * 16;
+    int8x16_t acc1 = vdupq_n_s8(0);
+    int8x16_t acc2 = vdupq_n_s8(0);
+    int8x16_t acc3 = vdupq_n_s8(0);
+    int8x16_t acc4 = vdupq_n_s8(0);
+    while (pos + 64 <= chunk_end) {
+      const uint8x16_t in0 =
+          vld1q_u8(reinterpret_cast<const uint8_t *>(input + pos));
+      const uint8x16_t in1 =
+          vld1q_u8(reinterpret_cast<const uint8_t *>(input + pos + 16));
+      const uint8x16_t in2 =
+          vld1q_u8(reinterpret_cast<const uint8_t *>(input + pos + 32));
+      const uint8x16_t in3 =
+          vld1q_u8(reinterpret_cast<const uint8_t *>(input + pos + 48));
+      // adding the negative compare mask subtracts 1 from each lane whose
+      // byte is a continuation byte.
+      acc1 = vaddq_s8(acc1, vreinterpretq_s8_u8(vcleq_s8(
+                                vreinterpretq_s8_u8(in0), cont_threshold)));
+      acc2 = vaddq_s8(acc2, vreinterpretq_s8_u8(vcleq_s8(
+                                vreinterpretq_s8_u8(in1), cont_threshold)));
+      acc3 = vaddq_s8(acc3, vreinterpretq_s8_u8(vcleq_s8(
+                                vreinterpretq_s8_u8(in2), cont_threshold)));
+      acc4 = vaddq_s8(acc4, vreinterpretq_s8_u8(vcleq_s8(
+                                vreinterpretq_s8_u8(in3), cont_threshold)));
+      pos += 64;
+    }
+    while (pos < chunk_end) {
+      const uint8x16_t in =
+          vld1q_u8(reinterpret_cast<const uint8_t *>(input + pos));
+      acc1 = vaddq_s8(acc1, vreinterpretq_s8_u8(vcleq_s8(
+                                vreinterpretq_s8_u8(in), cont_threshold)));
+      pos += 16;
+    }
+    const int8x16_t total =
+        vaddq_s8(vaddq_s8(acc1, acc2), vaddq_s8(acc3, acc4));
+    count +=
+        (chunk_end - (pos - blocks * 16)) - size_t(-int(vaddlvq_s8(total)));
+  }
+  return count + scalar::utf8::count_code_points(input + pos, length - pos);
 }
 simdutf_warn_unused utf8_result implementation::validate_utf8_with_counts(
     const char *buf, size_t len) const noexcept {
@@ -1280,7 +1329,7 @@ simdutf_warn_unused size_t implementation::utf16_length_from_utf32(
 #if SIMDUTF_FEATURE_UTF8 && SIMDUTF_FEATURE_UTF32
 simdutf_warn_unused size_t implementation::utf32_length_from_utf8(
     const char *input, size_t length) const noexcept {
-  return utf8::count_code_points(input, length);
+  return count_utf8(input, length);
 }
 #endif // SIMDUTF_FEATURE_UTF8 && SIMDUTF_FEATURE_UTF32
 
