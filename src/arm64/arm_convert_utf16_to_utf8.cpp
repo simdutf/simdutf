@@ -581,14 +581,69 @@ arm_convert_utf16_to_utf8_with_errors(const char16_t *buf, size_t len,
 }
 
 template <endianness big_endian>
+simdutf_really_inline uint8x16_t arm64_add_extra_utf8_bytes(
+    uint8x16_t acc, const char16_t *in, const uint8x16x2_t &table) {
+  const uint8_t *src = reinterpret_cast<const uint8_t *>(in);
+  const uint8x16_t b0 = vld1q_u8(src);
+  const uint8x16_t b1 = vld1q_u8(src + 16);
+  const uint8x16_t even = vuzp1q_u8(b0, b1);
+  const uint8x16_t odd = vuzp2q_u8(b0, b1);
+  const uint8x16_t high = big_endian == endianness::BIG ? even : odd;
+  const uint8x16_t low = big_endian == endianness::BIG ? odd : even;
+  const uint8x16_t non_ascii = vorrq_u8(vandq_u8(low, vdupq_n_u8(0x80)), high);
+  acc = vsubq_u8(acc, vtstq_u8(non_ascii, non_ascii));
+  return vaddq_u8(acc, vqtbl2q_u8(table, vshrq_n_u8(high, 3)));
+}
+
+template <endianness big_endian>
+simdutf_really_inline size_t
+arm64_utf8_length_from_utf16_bytemask(const char16_t *in, size_t size);
+
+template <endianness big_endian>
+simdutf_never_inline size_t
+arm64_utf8_length_from_utf16_long(const char16_t *in, size_t size) {
+  const uint8_t table_bytes[32] = {0, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1,
+                                   1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1,
+                                   1, 1, 1, 1, 1, 0, 1, 1, 1, 1};
+  const uint8x16x2_t table = {
+      {vld1q_u8(table_bytes), vld1q_u8(table_bytes + 16)}};
+  size_t count = 0;
+  size_t pos = 0;
+  while (size - pos >= 64) {
+    const size_t blocks = (std::min)((size - pos) / 64, size_t(127));
+    uint8x16_t acc0 = vdupq_n_u8(0);
+    uint8x16_t acc1 = vdupq_n_u8(0);
+    uint8x16_t acc2 = vdupq_n_u8(0);
+    uint8x16_t acc3 = vdupq_n_u8(0);
+    for (const size_t end = pos + blocks * 64; pos < end; pos += 64) {
+      acc0 = arm64_add_extra_utf8_bytes<big_endian>(acc0, in + pos, table);
+      acc1 = arm64_add_extra_utf8_bytes<big_endian>(acc1, in + pos + 16, table);
+      acc2 = arm64_add_extra_utf8_bytes<big_endian>(acc2, in + pos + 32, table);
+      acc3 = arm64_add_extra_utf8_bytes<big_endian>(acc3, in + pos + 48, table);
+    }
+    uint16x8_t sums = vpaddlq_u8(acc0);
+    sums = vpadalq_u8(sums, acc1);
+    sums = vpadalq_u8(sums, acc2);
+    sums = vpadalq_u8(sums, acc3);
+    count += vaddlvq_u16(sums);
+  }
+  return count + pos +
+         arm64_utf8_length_from_utf16_bytemask<big_endian>(in + pos,
+                                                           size - pos);
+}
+
+template <endianness big_endian>
 simdutf_really_inline size_t
 arm64_utf8_length_from_utf16_bytemask(const char16_t *in, size_t size) {
   constexpr size_t N =
       16; // we process 16 char16_t at a time, this is NEON specific
 
-  if (N + 1 > size) {
+  if (size < N) {
     return scalar::utf16::utf8_length_from_utf16<big_endian>(in, size);
   } // special case for short inputs
+  if (size >= 128) {
+    return arm64_utf8_length_from_utf16_long<big_endian>(in, size);
+  }
   size_t count = 0;
   const auto one = vmovq_n_u8(1);
 
@@ -605,7 +660,7 @@ arm64_utf8_length_from_utf16_bytemask(const char16_t *in, size_t size) {
     auto base_input = vld2q_u8(reinterpret_cast<const uint8_t *>(in + pos));
     //
     size_t idx = 1; // we use the second lane of the deinterleaved load
-    if constexpr (!match_system(big_endian)) {
+    if constexpr (big_endian == endianness::BIG) {
       idx = 0;
     }
     size_t idx_lsb = idx ^ 1;
@@ -620,13 +675,6 @@ arm64_utf8_length_from_utf16_bytemask(const char16_t *in, size_t size) {
     auto v_count = vaddq_u8(c1, c0);
     v_count = vaddq_u8(v_count, is_surrogate);
     count += vaddlvq_u8(v_count); // sum the counts in the vector
-    /////////
-    // The vaddlvq_u8 instruction could be slow on some hardware. We could
-    // consider various alternatives if that is an issue such as accumulating
-    // into a vector of uint16_t or uint8_t and summing only at the end or
-    // periodically. However, on fast chipsets, like Apple Silicon, it is
-    // likely fast enough, or even faster than alternatives.
-    /////////
   }
   count += pos;
   return count + scalar::utf16::utf8_length_from_utf16<big_endian>(in + pos,
