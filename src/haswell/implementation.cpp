@@ -222,9 +222,7 @@ simdutf_warn_unused result implementation::validate_ascii_with_errors(
 #if SIMDUTF_FEATURE_UTF16 && SIMDUTF_FEATURE_ASCII
 simdutf_really_inline bool
 validate_utf16le_as_ascii_unsplit(const char16_t *buf, size_t len) noexcept {
-  return haswell::utf16::validate_utf16_as_ascii_with_errors<
-             endianness::LITTLE>(buf, len)
-             .error == SUCCESS;
+  return haswell::utf16::validate_utf16_as_ascii<endianness::LITTLE>(buf, len);
 }
 
 simdutf_warn_unused bool
@@ -236,9 +234,7 @@ implementation::validate_utf16le_as_ascii(const char16_t *buf,
 
 simdutf_really_inline bool
 validate_utf16be_as_ascii_unsplit(const char16_t *buf, size_t len) noexcept {
-  return haswell::utf16::validate_utf16_as_ascii_with_errors<endianness::BIG>(
-             buf, len)
-             .error == SUCCESS;
+  return haswell::utf16::validate_utf16_as_ascii<endianness::BIG>(buf, len);
 }
 
 simdutf_warn_unused bool

@@ -20,11 +20,10 @@ simdutf_really_inline uint64_t surrogate_mask_4(uint64_t w) noexcept {
   return ((H16 | (d >> 1)) - d) & H16;
 }
 
-// Requires `len >= 4`. Returns `len` iff all code units are ASCII, otherwise a
-// position at or before the first one that is not.
+// Requires `len >= 4`.
 template <endianness big_endian>
-simdutf_really_inline size_t ascii_prefix(const char16_t *data,
-                                          size_t len) noexcept {
+simdutf_really_inline bool is_ascii_swar(const char16_t *data,
+                                         size_t len) noexcept {
   constexpr uint64_t M_ASCII =
       match_system(big_endian) ? 0xFF80FF80FF80FF80ULL : 0x80FF80FF80FF80FFULL;
   size_t pos = 0;
@@ -33,25 +32,23 @@ simdutf_really_inline size_t ascii_prefix(const char16_t *data,
     std::memcpy(&v1, data + pos, sizeof(uint64_t));
     std::memcpy(&v2, data + pos + 4, sizeof(uint64_t));
     if (((v1 | v2) & M_ASCII) != 0) {
-      return pos;
+      return false;
     }
   }
   if (pos + 4 <= len) {
     uint64_t v;
     std::memcpy(&v, data + pos, sizeof(uint64_t));
     if ((v & M_ASCII) != 0) {
-      return pos;
+      return false;
     }
     pos += 4;
   }
   if (pos < len) {
     uint64_t v;
     std::memcpy(&v, data + len - 4, sizeof(uint64_t));
-    if ((v & M_ASCII) == 0) {
-      return len;
-    }
+    return (v & M_ASCII) == 0;
   }
-  return pos;
+  return true;
 }
 
 // Returns `p <= len` such that `data[0..p)` is valid UTF-16 ending on a
@@ -112,7 +109,7 @@ validate_as_ascii(const char16_t *data, size_t len) noexcept {
 #endif
   {
     if (len >= 4) {
-      return ascii_prefix<big_endian>(data, len) == len;
+      return is_ascii_swar<big_endian>(data, len);
     }
   }
   for (size_t pos = 0; pos < len; pos++) {
@@ -122,27 +119,6 @@ validate_as_ascii(const char16_t *data, size_t len) noexcept {
     }
   }
   return true;
-}
-
-template <endianness big_endian>
-simdutf_warn_unused simdutf_constexpr23 result
-validate_as_ascii_with_errors(const char16_t *data, size_t len) noexcept {
-  size_t pos = 0;
-#if SIMDUTF_CPLUSPLUS23
-  if !consteval
-#endif
-  {
-    if (len >= 4) {
-      pos = ascii_prefix<big_endian>(data, len);
-    }
-  }
-  for (; pos < len; pos++) {
-    char16_t word = scalar::utf16::swap_if_needed<big_endian>(data[pos]);
-    if (word >= 0x80) {
-      return result(error_code::TOO_LARGE, pos);
-    }
-  }
-  return result(error_code::SUCCESS, len);
 }
 
 template <endianness big_endian>
