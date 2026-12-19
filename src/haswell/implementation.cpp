@@ -128,6 +128,7 @@ namespace utf16 {
 #endif // SIMDUTF_FEATURE_UTF16
 #if SIMDUTF_FEATURE_UTF16 || SIMDUTF_FEATURE_DETECT_ENCODING
   #include "generic/validate_utf16.h"
+  #include "generic/utf16/validate_utf16_blocks.h"
 #endif // SIMDUTF_FEATURE_UTF16 || SIMDUTF_FEATURE_DETECT_ENCODING
 
 #if SIMDUTF_FEATURE_UTF8 && SIMDUTF_FEATURE_LATIN1
@@ -257,6 +258,12 @@ simdutf_really_inline bool validate_utf16le_unsplit(const char16_t *buf,
     // handling nullptr
     return true;
   }
+  const size_t done =
+      len >= haswell::utf16::utf16_blocks_min_size
+          ? haswell::utf16::validate_utf16_blocks<endianness::LITTLE>(buf, len)
+          : 0;
+  buf += done;
+  len -= done;
   const auto res =
       haswell::utf16::validate_utf16_with_errors<endianness::LITTLE>(buf, len);
   if (res.is_err()) {
@@ -287,6 +294,12 @@ simdutf_really_inline bool validate_utf16be_unsplit(const char16_t *buf,
     // handling nullptr
     return true;
   }
+  const size_t done =
+      len >= haswell::utf16::utf16_blocks_min_size
+          ? haswell::utf16::validate_utf16_blocks<endianness::BIG>(buf, len)
+          : 0;
+  buf += done;
+  len -= done;
   const auto res =
       haswell::utf16::validate_utf16_with_errors<endianness::BIG>(buf, len);
   if (res.is_err()) {
@@ -308,8 +321,8 @@ implementation::validate_utf16be(const char16_t *buf,
       buf, len, aligned_split::utf16_head<endianness::BIG>(buf, len));
 }
 
-simdutf_really_inline result
-validate_utf16le_with_errors_unsplit(const char16_t *buf, size_t len) noexcept {
+simdutf_really_inline result validate_utf16le_with_errors_unsplit_tail(
+    const char16_t *buf, size_t len) noexcept {
 
   const result res =
       haswell::utf16::validate_utf16_with_errors<endianness::LITTLE>(buf, len);
@@ -323,14 +336,26 @@ validate_utf16le_with_errors_unsplit(const char16_t *buf, size_t len) noexcept {
   }
 }
 
+simdutf_really_inline result
+validate_utf16le_with_errors_unsplit(const char16_t *buf, size_t len) noexcept {
+  const size_t done =
+      len >= haswell::utf16::utf16_blocks_min_size
+          ? haswell::utf16::validate_utf16_blocks<endianness::LITTLE>(buf, len)
+          : 0;
+  result res =
+      validate_utf16le_with_errors_unsplit_tail(buf + done, len - done);
+  res.count += done;
+  return res;
+}
+
 simdutf_warn_unused result implementation::validate_utf16le_with_errors(
     const char16_t *buf, size_t len) const noexcept {
   return aligned_split::first_error<validate_utf16le_with_errors_unsplit>(
       buf, len, aligned_split::utf16_head<endianness::LITTLE>(buf, len));
 }
 
-simdutf_really_inline result
-validate_utf16be_with_errors_unsplit(const char16_t *buf, size_t len) noexcept {
+simdutf_really_inline result validate_utf16be_with_errors_unsplit_tail(
+    const char16_t *buf, size_t len) noexcept {
   const result res =
       haswell::utf16::validate_utf16_with_errors<endianness::BIG>(buf, len);
   if (res.count != len) {
@@ -341,6 +366,18 @@ validate_utf16be_with_errors_unsplit(const char16_t *buf, size_t len) noexcept {
   } else {
     return res;
   }
+}
+
+simdutf_really_inline result
+validate_utf16be_with_errors_unsplit(const char16_t *buf, size_t len) noexcept {
+  const size_t done =
+      len >= haswell::utf16::utf16_blocks_min_size
+          ? haswell::utf16::validate_utf16_blocks<endianness::BIG>(buf, len)
+          : 0;
+  result res =
+      validate_utf16be_with_errors_unsplit_tail(buf + done, len - done);
+  res.count += done;
+  return res;
 }
 
 simdutf_warn_unused result implementation::validate_utf16be_with_errors(
