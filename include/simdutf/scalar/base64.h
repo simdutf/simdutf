@@ -1097,6 +1097,25 @@ base64_to_binary_details_safe_windows(
 }
 
 template <typename char_type>
+simdutf_never_inline simdutf_constexpr23 simdutf_warn_unused full_result
+base64_to_binary_details_safe_long_tail(
+    const char_type *input, size_t length, char *output, size_t outlen,
+    base64_options options,
+    last_chunk_handling_options last_chunk_options) noexcept {
+  const full_result r =
+      base64_tail_decode_safe(output, outlen, input, length, 0, options,
+                              last_chunk_handling_options::only_full_chunks);
+  if (r.error == error_code::OUTPUT_BUFFER_TOO_SMALL ||
+      (r.error == error_code::INVALID_BASE64_CHARACTER &&
+       input[r.input_count] != '=')) {
+    return r;
+  }
+  return base64_to_binary_details_safe_reduced(
+      input, length, output, outlen, options, last_chunk_options,
+      find_end(input, length, options));
+}
+
+template <typename char_type>
 simdutf_constexpr23 simdutf_warn_unused full_result
 base64_to_binary_details_safe_impl(
     const char_type *input, size_t length, char *output, size_t outlen,
@@ -1111,13 +1130,27 @@ base64_to_binary_details_safe_impl(
   // ignorables. Shorter inputs take that same search. A longer input is
   // searched in growing windows, so a small buffer stops once it is full.
   constexpr size_t slack = 64;
-  if (ignore_garbage && length > slack) {
+  if (length > slack) {
     const size_t quanta = outlen / 3;
     if (quanta <= ((size_t)-1 - slack) / 4) {
       const size_t bound = quanta * 4 + slack;
       if (bound < length) {
-        return base64_to_binary_details_safe_windows(
-            input, length, output, outlen, options, last_chunk_options, bound);
+        if (ignore_garbage) {
+          return base64_to_binary_details_safe_windows(
+              input, length, output, outlen, options, last_chunk_options,
+              bound);
+        }
+        const size_t skipped = length - bound;
+        reduced_input ri = find_end(input + skipped, bound, options);
+        if (ri.srclen == 0) {
+          return base64_to_binary_details_safe_long_tail(
+              input, length, output, outlen, options, last_chunk_options);
+        }
+        ri.equallocation += skipped;
+        ri.srclen += skipped;
+        ri.full_input_length += skipped;
+        return base64_to_binary_details_safe_reduced(
+            input, length, output, outlen, options, last_chunk_options, ri);
       }
     }
   }
