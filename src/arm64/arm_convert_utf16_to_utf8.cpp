@@ -672,7 +672,7 @@ arm64_utf8_length_from_utf16_with_replacement(const char16_t *in, size_t size) {
   }
   size_t pos = 0;
   size_t idx = 1;
-  if constexpr (!match_system(big_endian)) {
+  if constexpr (big_endian == endianness::BIG) {
     idx = 0;
   }
   const size_t idx_lsb = idx ^ 1;

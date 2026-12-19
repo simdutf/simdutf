@@ -21,7 +21,7 @@ void utf16fix_block(char16_t *out, const char16_t *in) {
   uint8x16_t lb_masked, block_masked, lb_is_high, block_is_low;
   uint8x16_t illseq;
 
-  constexpr int idx = !match_system(big_endian) ? 0 : 1;
+  constexpr int idx = big_endian == endianness::BIG ? 0 : 1;
 
   /* TODO: compute lookback using shifts */
   lb = vld2q_u8((const uint8_t *)(in - 1));
@@ -48,7 +48,7 @@ void utf16fix_block(char16_t *out, const char16_t *in) {
     out[-1] = ill ? replacement : lbc;
 
     /* fix illegal sequencing in the main block */
-    if constexpr (!match_system(big_endian)) {
+    if constexpr (big_endian == endianness::BIG) {
       block.val[1] = vbslq_u8(block_illseq, vdupq_n_u8(0xfd), block.val[1]);
       block.val[0] = vorrq_u8(block_illseq, block.val[0]);
     } else {
@@ -64,7 +64,7 @@ void utf16fix_block(char16_t *out, const char16_t *in) {
 
 template <endianness big_endian, bool inplace>
 uint8x16_t get_mismatch_copy(const char16_t *in, char16_t *out) {
-  constexpr int idx = !match_system(big_endian) ? 0 : 1;
+  constexpr int idx = big_endian == endianness::BIG ? 0 : 1;
   uint8x16x2_t lb = vld2q_u8((const uint8_t *)(in - 1));
   uint8x16x2_t block = vld2q_u8((const uint8_t *)in);
   uint8x16_t lb_masked = vandq_u8(lb.val[idx], vdupq_n_u8(0xfc));
@@ -80,14 +80,10 @@ uint8x16_t get_mismatch_copy(const char16_t *in, char16_t *out) {
 
 simdutf_really_inline uint64_t get_mask(uint8x16_t illse0, uint8x16_t illse1,
                                         uint8x16_t illse2, uint8x16_t illse3) {
-#ifdef SIMDUTF_REGULAR_VISUAL_STUDIO
-  uint8x16_t bit_mask =
-      simdutf_make_uint8x16_t(0x01, 0x02, 0x4, 0x8, 0x10, 0x20, 0x40, 0x80,
-                              0x01, 0x02, 0x4, 0x8, 0x10, 0x20, 0x40, 0x80);
-#else
-  uint8x16_t bit_mask = {0x01, 0x02, 0x4, 0x8, 0x10, 0x20, 0x40, 0x80,
-                         0x01, 0x02, 0x4, 0x8, 0x10, 0x20, 0x40, 0x80};
-#endif
+  const uint8_t bit_mask_bytes[16] = {0x01, 0x02, 0x4,  0x8,  0x10, 0x20,
+                                      0x40, 0x80, 0x01, 0x02, 0x4,  0x8,
+                                      0x10, 0x20, 0x40, 0x80};
+  const uint8x16_t bit_mask = vld1q_u8(bit_mask_bytes);
   uint8x16_t sum0 =
       vpaddq_u8(vandq_u8(illse0, bit_mask), vandq_u8(illse1, bit_mask));
   uint8x16_t sum1 =
