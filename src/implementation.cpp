@@ -1865,7 +1865,10 @@ simdutf_warn_unused result atomic_base64_to_binary_safe_impl(
       break;
     }
   }
-  if (size_t(input - input_init) != length_init) {
+  if (size_t(input - input_init) != length_init &&
+      r.error == error_code::SUCCESS &&
+      !((options & base64_default_accept_garbage) != 0 && input > input_init &&
+        *(input - 1) == '=')) {
     // We did not process all input characters. In such case, we
     // should not end with an ignorable character. See
     // https://tc39.es/proposal-arraybuffer-base64/spec/#sec-frombase64

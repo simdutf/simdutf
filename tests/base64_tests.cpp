@@ -2758,6 +2758,101 @@ TEST(complete_safe_decode_base64_cases) {
   }
 }
 
+TEST(safe_decode_long_trailing_whitespace) {
+  const size_t quanta = 4096;
+  const std::string spaces(20000, ' ');
+  std::string data;
+  std::string expected;
+  for (size_t i = 0; i < quanta; i++) {
+    data += "AQID";
+    expected += "\x01\x02\x03";
+  }
+  struct long_tail {
+    std::string input;
+    std::string output;
+    simdutf::error_code error;
+    size_t count;
+  };
+  const size_t n = data.size();
+  const size_t w = spaces.size();
+  const std::vector<long_tail> inputs = {
+      {data + spaces, expected, simdutf::error_code::SUCCESS, n + w},
+      {data + "AQI=" + spaces, expected + "\x01\x02",
+       simdutf::error_code::SUCCESS, n + 4 + w},
+      {data + "AQI" + spaces + "=", expected + "\x01\x02",
+       simdutf::error_code::SUCCESS, n + 4 + w},
+      {data + "AQ=" + spaces + "=" + spaces, expected + "\x01",
+       simdutf::error_code::SUCCESS, n + 4 + 2 * w},
+      {data + spaces + "!", expected,
+       simdutf::error_code::INVALID_BASE64_CHARACTER, n + w}};
+  for (const auto &t : inputs) {
+    for (size_t capacity : {size_t(3), size_t(100), size_t(1000), size_t(4096),
+                            t.output.size()}) {
+      std::string decoded;
+      size_t pos = 0;
+      simdutf::result r;
+      do {
+        std::vector<char> buffer(capacity);
+        size_t written = buffer.size();
+        r = simdutf::base64_to_binary_safe(
+            t.input.data() + pos, t.input.size() - pos, buffer.data(), written);
+        ASSERT_TRUE(written <= capacity);
+        decoded.append(buffer.data(), written);
+        pos += r.count;
+      } while (r.error == simdutf::error_code::OUTPUT_BUFFER_TOO_SMALL &&
+               r.count > 0);
+      ASSERT_EQUAL(r.error, t.error);
+      ASSERT_EQUAL(pos, t.count);
+      ASSERT_TRUE(decoded == t.output);
+    }
+#if SIMDUTF_ATOMIC_REF
+    std::vector<char> buffer(t.output.size());
+    size_t written = buffer.size();
+    const simdutf::result r = simdutf::atomic_base64_to_binary_safe(
+        t.input.data(), t.input.size(), buffer.data(), written);
+    ASSERT_EQUAL(r.error, t.error);
+    ASSERT_EQUAL(r.count, t.count);
+    ASSERT_TRUE(std::string(buffer.data(), written) == t.output);
+#endif
+  }
+}
+
+#if SIMDUTF_ATOMIC_REF
+TEST(atomic_safe_decode_count_matches_safe) {
+  const std::string data(8192, 'A');
+  for (const std::string &prefix : {std::string("AAAA"), data}) {
+    for (const char *suffix :
+         {"  !", "  =", " AA =  =", "AA = = AAAA", "A  ", "  ====", "AAA  "}) {
+      const std::string input = prefix + suffix;
+      for (const auto option :
+           {simdutf::base64_default, simdutf::base64_default_accept_garbage,
+            simdutf::base64_default_or_url_accept_garbage}) {
+        for (const auto last_chunk :
+             {simdutf::last_chunk_handling_options::loose,
+              simdutf::last_chunk_handling_options::strict,
+              simdutf::last_chunk_handling_options::stop_before_partial,
+              simdutf::last_chunk_handling_options::only_full_chunks}) {
+          std::vector<char> safe(input.size());
+          std::vector<char> atomic(input.size());
+          size_t safe_length = safe.size();
+          size_t atomic_length = atomic.size();
+          const simdutf::result r = simdutf::base64_to_binary_safe(
+              input.data(), input.size(), safe.data(), safe_length, option,
+              last_chunk);
+          const simdutf::result a = simdutf::atomic_base64_to_binary_safe(
+              input.data(), input.size(), atomic.data(), atomic_length, option,
+              last_chunk);
+          ASSERT_EQUAL(a.error, r.error);
+          ASSERT_EQUAL(a.count, r.count);
+          ASSERT_EQUAL(atomic_length, safe_length);
+          ASSERT_TRUE(atomic == safe);
+        }
+      }
+    }
+  }
+}
+#endif
+
 TEST(complete_safe_decode_base64url_cases) {
   for (const auto &p : cases::whitespaces) {
     std::vector<char> buffer(implementation.maximal_binary_length_from_base64(
