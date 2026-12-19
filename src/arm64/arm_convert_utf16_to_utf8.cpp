@@ -588,8 +588,8 @@ simdutf_really_inline uint8x16_t arm64_add_extra_utf8_bytes(
   const uint8x16_t b1 = vld1q_u8(src + 16);
   const uint8x16_t even = vuzp1q_u8(b0, b1);
   const uint8x16_t odd = vuzp2q_u8(b0, b1);
-  const uint8x16_t high = match_system(big_endian) ? odd : even;
-  const uint8x16_t low = match_system(big_endian) ? even : odd;
+  const uint8x16_t high = big_endian == endianness::BIG ? even : odd;
+  const uint8x16_t low = big_endian == endianness::BIG ? odd : even;
   const uint8x16_t non_ascii = vorrq_u8(vandq_u8(low, vdupq_n_u8(0x80)), high);
   acc = vsubq_u8(acc, vtstq_u8(non_ascii, non_ascii));
   return vaddq_u8(acc, vqtbl2q_u8(table, vshrq_n_u8(high, 3)));
@@ -660,7 +660,7 @@ arm64_utf8_length_from_utf16_bytemask(const char16_t *in, size_t size) {
     auto base_input = vld2q_u8(reinterpret_cast<const uint8_t *>(in + pos));
     //
     size_t idx = 1; // we use the second lane of the deinterleaved load
-    if constexpr (!match_system(big_endian)) {
+    if constexpr (big_endian == endianness::BIG) {
       idx = 0;
     }
     size_t idx_lsb = idx ^ 1;
