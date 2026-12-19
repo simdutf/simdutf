@@ -220,8 +220,18 @@ avx2_convert_utf16_to_utf8(const char16_t *buf, size_t len, char *utf8_output) {
       // 5. compress 32-bit code units into 1, 2 or 3 bytes -- 2 x shuffle
       const uint32_t mask = (one_byte_bitmask & 0x55555555) |
                             (one_or_two_bytes_bitmask & 0xaaaaaaaa);
-      // Due to the wider registers, the following path is less likely to be
-      // useful.
+      // I (Daniel Lemire) disabled the following fast path when I first wrote
+      // the AVX2 kernel in 2021: with 16 code units per register, a block is
+      // less likely to consist entirely of three-byte characters. The SSE
+      // kernel, with 8 code units per register, still has the path.
+      //
+      // I measured it again in December 2026 on Intel processors (Skylake, Ice
+      // Lake, Emerald Rapids). It is beneficial on pure Chinese text. However,
+      // it adds a data-dependent branch. On random CJK with 2% ASCII
+      // characters, it is up to 21% slower, and with about 4% ASCII, it is 26%
+      // to 43% slower, due to mispredicted branches. So it is a trade-off
+      // between pure CJK and mixed content. When in doubt, it is often better
+      // to use fewer branches.
       /*if(mask == 0) {
         // We only have three-byte code units. Use fast path.
         const __m256i shuffle =
@@ -499,8 +509,8 @@ avx2_convert_utf16_to_utf8_with_errors(const char16_t *buf, size_t len,
       // 5. compress 32-bit code units into 1, 2 or 3 bytes -- 2 x shuffle
       const uint32_t mask = (one_byte_bitmask & 0x55555555) |
                             (one_or_two_bytes_bitmask & 0xaaaaaaaa);
-      // Due to the wider registers, the following path is less likely to be
-      // useful.
+      // The following fast path is disabled on purpose: see the comment in
+      // avx2_convert_utf16_to_utf8.
       /*if(mask == 0) {
         // We only have three-byte code units. Use fast path.
         const __m256i shuffle =
