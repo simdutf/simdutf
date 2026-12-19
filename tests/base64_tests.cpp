@@ -4522,6 +4522,92 @@ TEST(base64_garbage_equal_safe_any_capacity) {
   }
 }
 
+// A small output buffer must agree with one decode into a large buffer.
+// Capacities below the input length take the windowed '=' search.
+template <typename char_type>
+void check_garbage_stream_matches_one_shot(
+    const std::basic_string<char_type> &input, simdutf::base64_options options,
+    simdutf::last_chunk_handling_options last_chunk) {
+  std::vector<char> once(input.size() + 8);
+  size_t once_len = once.size();
+  const simdutf::result expected = simdutf::base64_to_binary_safe(
+      input.data(), input.size(), once.data(), once_len, options, last_chunk);
+  const size_t capacities[] = {3, 4, 5, 64, 65, 100, 192, 256, 1000, 4096};
+  for (size_t capacity : capacities) {
+    if (capacity >= once_len &&
+        expected.error == simdutf::error_code::SUCCESS) {
+      std::vector<char> output(capacity + 8, 1);
+      size_t outlen = capacity;
+      const simdutf::result r = simdutf::base64_to_binary_safe(
+          input.data(), input.size(), output.data(), outlen, options,
+          last_chunk);
+      ASSERT_EQUAL(r.error, expected.error);
+      ASSERT_EQUAL(r.count, expected.count);
+      ASSERT_EQUAL(outlen, once_len);
+      ASSERT_TRUE(
+          std::equal(output.begin(), output.begin() + outlen, once.begin()));
+      continue;
+    }
+    std::vector<char> streamed;
+    streamed.reserve(once_len);
+    const char_type *p = input.data();
+    size_t left = input.size();
+    simdutf::error_code error = simdutf::error_code::SUCCESS;
+    for (size_t step = 0; step < input.size() + 2; step++) {
+      std::vector<char> buf(capacity);
+      size_t chunk = capacity;
+      const simdutf::result r = simdutf::base64_to_binary_safe(
+          p, left, buf.data(), chunk, options, last_chunk);
+      ASSERT_TRUE(chunk <= capacity);
+      ASSERT_TRUE(r.count <= left);
+      streamed.insert(streamed.end(), buf.begin(), buf.begin() + chunk);
+      p += r.count;
+      left -= r.count;
+      error = r.error;
+      if (r.error != simdutf::error_code::OUTPUT_BUFFER_TOO_SMALL) {
+        break;
+      }
+      // Capacity is at least 3, so the next quantum fits or the call is done.
+      ASSERT_TRUE(r.count > 0);
+    }
+    ASSERT_EQUAL(error, expected.error);
+    ASSERT_EQUAL(input.size() - left, expected.count);
+    ASSERT_EQUAL(streamed.size(), once_len);
+    ASSERT_TRUE(std::equal(streamed.begin(), streamed.end(), once.begin()));
+  }
+}
+
+TEST(base64_safe_garbage_small_buffers_match_one_shot) {
+  std::string alphabet(2000, 'A');
+  std::string spaced;
+  for (size_t i = 0; i < alphabet.size(); i++) {
+    spaced += alphabet[i];
+    if (i % 4 == 3) {
+      spaced += ' ';
+    }
+  }
+  const std::string inputs[] = {
+      alphabet + "=" + std::string(100000, 'B'),
+      std::string(10000, ' ') + alphabet + "=" + std::string(10000, '!'),
+      spaced + "=" + std::string(10000, '*'),
+      std::string(8000, '\n') + spaced,
+  };
+  for (const std::string &input : inputs) {
+    for (auto options : {simdutf::base64_default_accept_garbage,
+                         simdutf::base64_url_accept_garbage,
+                         simdutf::base64_default_or_url_accept_garbage}) {
+      for (auto last_chunk :
+           {simdutf::last_chunk_handling_options::loose,
+            simdutf::last_chunk_handling_options::stop_before_partial,
+            simdutf::last_chunk_handling_options::only_full_chunks}) {
+        check_garbage_stream_matches_one_shot<char>(input, options, last_chunk);
+        check_garbage_stream_matches_one_shot<char16_t>(
+            std::u16string(input.begin(), input.end()), options, last_chunk);
+      }
+    }
+  }
+}
+
 TEST(base64_to_binary_safe_garbage_equal_any_capacity) {
   std::mt19937 gen(1087);
   const char alphabet[] = "AAAAB=  *\n";
