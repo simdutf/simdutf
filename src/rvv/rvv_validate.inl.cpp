@@ -1,15 +1,25 @@
 #if SIMDUTF_FEATURE_ASCII
 simdutf_warn_unused bool
 implementation::validate_ascii(const char *src, size_t len) const noexcept {
+  constexpr size_t check_interval = 4096;
   size_t vlmax = __riscv_vsetvlmax_e8m8();
+  const size_t step = vlmax > check_interval ? vlmax : check_interval;
   vint8m8_t mask = __riscv_vmv_v_x_i8m8(0, vlmax);
-  for (size_t vl; len > 0; len -= vl, src += vl) {
-    vl = __riscv_vsetvl_e8m8(len);
-    vint8m8_t v = __riscv_vle8_v_i8m8((int8_t *)src, vl);
-    mask = __riscv_vor_vv_i8m8_tu(mask, mask, v, vl);
+  while (len > 0) {
+    size_t chunk = len < step ? len : step;
+    len -= chunk;
+    for (size_t vl; chunk > 0; chunk -= vl, src += vl) {
+      vl = __riscv_vsetvl_e8m8(chunk);
+      vint8m8_t v = __riscv_vle8_v_i8m8((int8_t *)src, vl);
+      mask = __riscv_vor_vv_i8m8_tu(mask, mask, v, vl);
+    }
+    long idx =
+        __riscv_vfirst_m_b1(__riscv_vmslt_vx_i8m8_b1(mask, 0, vlmax), vlmax);
+    if (simdutf_unlikely(idx >= 0)) {
+      return false;
+    }
   }
-  return __riscv_vfirst_m_b1(__riscv_vmslt_vx_i8m8_b1(mask, 0, vlmax), vlmax) <
-         0;
+  return true;
 }
 
 simdutf_warn_unused result implementation::validate_ascii_with_errors(
