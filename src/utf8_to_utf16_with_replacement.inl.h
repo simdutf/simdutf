@@ -55,11 +55,33 @@ simdutf_really_inline size_t utf8_boundary_before(const char *input,
   if ((uint8_t(input[limit]) & 0xC0) != 0x80) {
     return limit;
   }
-  size_t i = limit;
-  while (i > 0 && (uint8_t(input[i]) & 0xC0) == 0x80) {
-    i--;
+  // A character has at most 3 continuation bytes. If input[limit - 3] through
+  // input[limit] are all continuation bytes, input[limit] belongs to no
+  // character: every character before it ends by limit - 1, so limit is a
+  // boundary. Scanning further back would make each call O(limit).
+  for (size_t i = limit; i > 0 && i + 3 > limit; i--) {
+    if ((uint8_t(input[i - 1]) & 0xC0) != 0x80) {
+      return i - 1;
+    }
   }
-  return i;
+  return limit;
+}
+
+template <endianness endian, bool write>
+simdutf_really_inline void
+replace_stray_continuations(const char *input, size_t length, size_t &pos,
+                            size_t &written, char16_t *utf16_output) noexcept {
+  // After an error, pos is on a character boundary, where each continuation
+  // byte is a maximal subpart of its own. Replacing the run here keeps it out
+  // of the kernels, whose setup scans backward over continuation bytes: one
+  // call per byte of the run would be quadratic.
+  while (pos < length && (uint8_t(input[pos]) & 0xC0) == 0x80) {
+    if constexpr (write) {
+      utf16_output[written] = scalar::utf16::replacement<endian>();
+    }
+    written += 1;
+    pos += 1;
+  }
 }
 
 template <endianness endian, bool write>
@@ -130,6 +152,8 @@ simdutf_really_inline result transcode_utf8_to_utf16_with_replacement(
             const size_t skip = scalar::utf8_to_utf16::maximal_subpart(
                 input + pos + valid_bytes, length - pos - valid_bytes);
             pos += valid_bytes + skip;
+            replace_stray_continuations<endian, write>(input, length, pos,
+                                                       written, utf16_output);
             // A broken character is several adjacent errors, each with an
             // empty valid prefix. Those must not send the rest of the input
             // down the scalar path. Only a short run of valid bytes counts.
@@ -181,6 +205,8 @@ simdutf_really_inline result transcode_utf8_to_utf16_with_replacement(
       short_prefixes += 1;
     }
     pos += skip;
+    replace_stray_continuations<endian, write>(input, length, pos, written,
+                                               utf16_output);
   }
   return result(first, written);
 }
@@ -285,6 +311,18 @@ utf16_length_from_utf8_with_replacement(const char *input,
       short_prefixes += 1;
     }
     pos = err + skip;
+    // Stray continuation bytes: one U+FFFD each, without a validation call
+    // per byte (see replace_stray_continuations).
+    while (pos < length && (uint8_t(input[pos]) & 0xC0) == 0x80) {
+      out.count += 1;
+      if (out.error_count < utf8_to_utf16_result::max_errors) {
+        out.error_offset[out.error_count] = pos;
+        out.error_count += 1;
+      } else {
+        out.more_errors = true;
+      }
+      pos += 1;
+    }
   }
   return out;
 }
