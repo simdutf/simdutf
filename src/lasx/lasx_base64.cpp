@@ -733,10 +733,13 @@ compress_decode_base64(char *dst, const chartype *src, size_t srclen,
           to_base64_mask<base64_url, default_or_url>(&b, &error);
       if (error && !ignore_garbage) {
         src -= 64;
+        const chartype *const block = src;
         while (src < srcend && scalar::base64::is_eight_byte(*src) &&
                to_base64[uint8_t(*src)] <= 64) {
           src++;
         }
+        dst += scalar::base64::decode_quanta_before_error(
+            dst, buffer, bufferptr, block, src, to_base64);
         return {error_code::INVALID_BASE64_CHARACTER, size_t(src - srcinit),
                 size_t(dst - dstinit)};
       }
@@ -812,6 +815,8 @@ compress_decode_base64(char *dst, const chartype *src, size_t srclen,
       *bufferptr = char(val);
       if ((!scalar::base64::is_eight_byte(*src) || val > 64) &&
           !ignore_garbage) {
+        dst += scalar::base64::decode_quanta_before_error(
+            dst, buffer, bufferptr, src, src, to_base64);
         return {error_code::INVALID_BASE64_CHARACTER, size_t(src - srcinit),
                 size_t(dst - dstinit)};
       }

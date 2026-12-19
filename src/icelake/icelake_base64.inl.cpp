@@ -689,6 +689,8 @@ compress_decode_base64(char *dst, const chartype *src, size_t srclen,
       if (!ignore_garbage && error) {
         src -= 64;
         size_t error_offset = _tzcnt_u64(error);
+        dst += scalar::base64::decode_quanta_before_error(
+            dst, buffer, bufferptr, src, src + error_offset, to_base64);
         return {error_code::INVALID_BASE64_CHARACTER,
                 size_t(src - srcinit + error_offset), size_t(dst - dstinit)};
       }
@@ -750,6 +752,8 @@ compress_decode_base64(char *dst, const chartype *src, size_t srclen,
                                                           lookup1, input_mask);
     if (!ignore_garbage && error) {
       size_t error_offset = _tzcnt_u64(error);
+      dst += scalar::base64::decode_quanta_before_error(
+          dst, buffer, bufferptr, src, src + error_offset, to_base64);
       return {error_code::INVALID_BASE64_CHARACTER,
               size_t(src - srcinit + error_offset), size_t(dst - dstinit)};
     }
@@ -806,6 +810,10 @@ compress_decode_base64(char *dst, const chartype *src, size_t srclen,
     // We never should have that the number of base64 characters + the
     // number of padding characters is more than 4.
     if (!ignore_garbage && (idx + padding_characters > 4)) {
+      if (output_len > 0) {
+        _mm512_mask_storeu_epi8((__m512i *)dst, output_mask, shuffled);
+        dst += output_len;
+      }
       return {INVALID_BASE64_CHARACTER, equallocation, size_t(dst - dstinit),
               true};
     }
@@ -817,6 +825,10 @@ compress_decode_base64(char *dst, const chartype *src, size_t srclen,
         last_chunk_options == last_chunk_handling_options::loose &&
         (idx >= 2) && padding_characters > 0 &&
         ((idx + padding_characters) & 3) != 0) {
+      if (output_len > 0) {
+        _mm512_mask_storeu_epi8((__m512i *)dst, output_mask, shuffled);
+        dst += output_len;
+      }
       return {INVALID_BASE64_CHARACTER, equallocation, size_t(dst - dstinit),
               true};
     } else

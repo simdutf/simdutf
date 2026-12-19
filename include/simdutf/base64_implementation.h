@@ -7,54 +7,6 @@
 
 namespace simdutf {
 
-template <typename chartype>
-simdutf_warn_unused simdutf_constexpr23 result slow_base64_to_binary_safe_impl(
-    const chartype *input, size_t length, char *output, size_t &outlen,
-    base64_options options,
-    last_chunk_handling_options last_chunk_options) noexcept {
-  const bool ignore_garbage = (options & base64_default_accept_garbage) != 0;
-  auto ri = simdutf::scalar::base64::find_end(input, length, options);
-  size_t equallocation = ri.equallocation;
-  size_t equalsigns = ri.equalsigns;
-  length = ri.srclen;
-  size_t full_input_length = ri.full_input_length;
-  (void)full_input_length;
-  if (length == 0) {
-    outlen = 0;
-    if (!ignore_garbage && equalsigns > 0) {
-      return {INVALID_BASE64_CHARACTER, equallocation};
-    }
-    return {SUCCESS, 0};
-  }
-
-  // The parameters of base64_tail_decode_safe are:
-  // - dst: the output buffer
-  // - outlen: the size of the output buffer
-  // - srcr: the input buffer
-  // - length: the size of the input buffer
-  // - padded_characters: the number of padding characters
-  // - options: the options for the base64 decoder
-  // - last_chunk_options: the options for the last chunk
-  // The function will return the number of bytes written to the output buffer
-  // and the number of bytes read from the input buffer.
-  // The function will also return an error code if the input buffer is not
-  // valid base64.
-  full_result r = scalar::base64::base64_tail_decode_safe(
-      output, outlen, input, length, equalsigns, options, last_chunk_options);
-  r = scalar::base64::patch_tail_result(r, 0, 0, equallocation,
-                                        full_input_length, last_chunk_options);
-  outlen = r.output_count;
-  if (!is_partial(last_chunk_options) && r.error == error_code::SUCCESS &&
-      equalsigns > 0) {
-    // additional checks
-    if ((outlen % 3 == 0) || ((outlen % 3) + 1 + equalsigns != 4)) {
-      r.error = error_code::INVALID_BASE64_CHARACTER;
-    }
-  }
-  return {r.error, r.input_count}; // we cannot return r itself because it gets
-                                   // converted to error/output_count
-}
-
 // One fast window. A window that reaches the end of the input uses the caller's
 // last-chunk policy. Any earlier window stops on a full quantum.
 template <typename chartype>
@@ -91,10 +43,9 @@ simdutf_never_inline simdutf_constexpr23 bool base64_safe_repeat_fast_path(
     const chartype *input, size_t length, char *output, size_t &outlen,
     base64_options options,
     last_chunk_handling_options last_chunk_handling_options,
-    bool decode_up_to_bad_char, bool ignore_garbage, full_result r,
-    size_t &input_position, size_t &output_position,
-    size_t &remaining_input_length, size_t &remaining_output_length,
-    result &finished) noexcept {
+    bool ignore_garbage, full_result r, size_t &input_position,
+    size_t &output_position, size_t &remaining_input_length,
+    size_t &remaining_output_length, result &finished) noexcept {
   // Below this, the scalar tail is shorter than another decoder call.
   constexpr size_t min_fast_path_output = 192;
   while (true) {
@@ -144,13 +95,6 @@ simdutf_never_inline simdutf_constexpr23 bool base64_safe_repeat_fast_path(
     remaining_input_length -= r.input_count;
     remaining_output_length -= r.output_count;
     if (r.error != error_code::SUCCESS) {
-      if (decode_up_to_bad_char &&
-          r.error == error_code::INVALID_BASE64_CHARACTER) {
-        finished = slow_base64_to_binary_safe_impl(input, length, output,
-                                                   outlen, options,
-                                                   last_chunk_handling_options);
-        return true;
-      }
       outlen = output_position;
       finished = {r.error, input_position};
       return true;
@@ -184,6 +128,7 @@ simdutf_warn_unused simdutf_constexpr23 result base64_to_binary_safe_impl(
   static_assert(std::is_same<chartype, char>::value ||
                     std::is_same<chartype, char16_t>::value,
                 "Only char and char16_t are supported.");
+  (void)decode_up_to_bad_char;
   size_t remaining_input_length = length;
   size_t remaining_output_length = outlen;
   size_t input_position = 0;
@@ -214,11 +159,6 @@ simdutf_warn_unused simdutf_constexpr23 result base64_to_binary_safe_impl(
   remaining_output_length -= r.output_count;
   if (r.error != simdutf::error_code::SUCCESS) {
     // There is an error. We return.
-    if (decode_up_to_bad_char &&
-        r.error == error_code::INVALID_BASE64_CHARACTER) {
-      return slow_base64_to_binary_safe_impl(
-          input, length, output, outlen, options, last_chunk_handling_options);
-    }
     outlen = output_position;
     return {r.error, input_position};
   }
@@ -238,9 +178,8 @@ simdutf_warn_unused simdutf_constexpr23 result base64_to_binary_safe_impl(
     result later{};
     if (base64_safe_repeat_fast_path(
             input, length, output, outlen, options, last_chunk_handling_options,
-            decode_up_to_bad_char, ignore_garbage, r, input_position,
-            output_position, remaining_input_length, remaining_output_length,
-            later)) {
+            ignore_garbage, r, input_position, output_position,
+            remaining_input_length, remaining_output_length, later)) {
       return later;
     }
   }
@@ -256,11 +195,6 @@ simdutf_warn_unused simdutf_constexpr23 result base64_to_binary_safe_impl(
 
   if (r.error != simdutf::error_code::SUCCESS) {
     // There is an error. We return.
-    if (decode_up_to_bad_char &&
-        r.error == error_code::INVALID_BASE64_CHARACTER) {
-      return slow_base64_to_binary_safe_impl(
-          input, length, output, outlen, options, last_chunk_handling_options);
-    }
     outlen = output_position;
     return {r.error, input_position};
   }
