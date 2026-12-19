@@ -1324,9 +1324,39 @@ simdutf_warn_unused size_t implementation::utf8_length_from_utf32(
 #if SIMDUTF_FEATURE_UTF16 && SIMDUTF_FEATURE_UTF32
 simdutf_warn_unused size_t implementation::utf16_length_from_utf32(
     const char32_t *input, size_t length) const noexcept {
-  __m128i v_ffff = lsx_splat_u32(0x0000ffff);
   size_t pos = 0;
   size_t count = 0;
+  const __m256i v_ffff256 = lasx_splat_u32(0x0000ffff);
+  while (pos + 32 <= length) {
+    const size_t max_chunk = size_t(1) << 28;
+    size_t chunk = (length - pos) & ~size_t(31);
+    if (chunk > max_chunk) {
+      chunk = max_chunk;
+    }
+    const size_t chunk_end = pos + chunk;
+    __m256i acc1 = __lasx_xvldi(0);
+    __m256i acc2 = __lasx_xvldi(0);
+    __m256i acc3 = __lasx_xvldi(0);
+    __m256i acc4 = __lasx_xvldi(0);
+    for (; pos < chunk_end; pos += 32) {
+      const uint32_t *p = reinterpret_cast<const uint32_t *>(input + pos);
+      acc1 =
+          __lasx_xvsub_w(acc1, __lasx_xvslt_wu(v_ffff256, __lasx_xvld(p, 0)));
+      acc2 =
+          __lasx_xvsub_w(acc2, __lasx_xvslt_wu(v_ffff256, __lasx_xvld(p, 32)));
+      acc3 =
+          __lasx_xvsub_w(acc3, __lasx_xvslt_wu(v_ffff256, __lasx_xvld(p, 64)));
+      acc4 =
+          __lasx_xvsub_w(acc4, __lasx_xvslt_wu(v_ffff256, __lasx_xvld(p, 96)));
+    }
+    __m256i acc =
+        __lasx_xvadd_w(__lasx_xvadd_w(acc1, acc2), __lasx_xvadd_w(acc3, acc4));
+    acc = __lasx_xvhaddw_du_wu(acc, acc);
+    acc = __lasx_xvhaddw_qu_du(acc, acc);
+    count +=
+        chunk + __lasx_xvpickve2gr_du(acc, 0) + __lasx_xvpickve2gr_du(acc, 2);
+  }
+  __m128i v_ffff = lsx_splat_u32(0x0000ffff);
   for (; pos + 4 <= length; pos += 4) {
     __m128i in = __lsx_vld(reinterpret_cast<const uint32_t *>(input + pos), 0);
     __m128i surrogate_bytemask = __lsx_vslt_wu(v_ffff, in);

@@ -1209,6 +1209,30 @@ simdutf_warn_unused size_t implementation::utf16_length_from_utf32(
   const __m128i v_ffff = lsx_splat_u32(0x0000ffff);
   size_t pos = 0;
   size_t count = 0;
+  while (pos + 16 <= length) {
+    const size_t max_chunk = size_t(1) << 28;
+    size_t chunk = (length - pos) & ~size_t(15);
+    if (chunk > max_chunk) {
+      chunk = max_chunk;
+    }
+    const size_t chunk_end = pos + chunk;
+    __m128i acc1 = __lsx_vldi(0);
+    __m128i acc2 = __lsx_vldi(0);
+    __m128i acc3 = __lsx_vldi(0);
+    __m128i acc4 = __lsx_vldi(0);
+    for (; pos < chunk_end; pos += 16) {
+      const uint32_t *p = reinterpret_cast<const uint32_t *>(input + pos);
+      acc1 = __lsx_vsub_w(acc1, __lsx_vslt_wu(v_ffff, __lsx_vld(p, 0)));
+      acc2 = __lsx_vsub_w(acc2, __lsx_vslt_wu(v_ffff, __lsx_vld(p, 16)));
+      acc3 = __lsx_vsub_w(acc3, __lsx_vslt_wu(v_ffff, __lsx_vld(p, 32)));
+      acc4 = __lsx_vsub_w(acc4, __lsx_vslt_wu(v_ffff, __lsx_vld(p, 48)));
+    }
+    __m128i acc =
+        __lsx_vadd_w(__lsx_vadd_w(acc1, acc2), __lsx_vadd_w(acc3, acc4));
+    acc = __lsx_vhaddw_du_wu(acc, acc);
+    acc = __lsx_vhaddw_qu_du(acc, acc);
+    count += chunk + __lsx_vpickve2gr_du(acc, 0);
+  }
   for (; pos + 4 <= length; pos += 4) {
     __m128i in = __lsx_vld(reinterpret_cast<const uint32_t *>(input + pos), 0);
     const __m128i surrogate_bytemask = __lsx_vslt_wu(v_ffff, in);
