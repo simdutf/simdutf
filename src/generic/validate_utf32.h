@@ -55,24 +55,26 @@ simdutf_really_inline result validate_with_errors(const char32_t *input,
     return result(error_code::SUCCESS, 0);
   }
 
+  using vector_u32 = simd32<uint32_t>;
+  constexpr size_t N = vector_u32::ELEMENTS;
+
+  if (size <= N) {
+    return scalar::utf32::validate_with_errors(input, size);
+  }
+
   const char32_t *start = input;
   const char32_t *end = input + size;
-
-  using vector_u32 = simd32<uint32_t>;
 
   const auto standardmax = vector_u32::splat(0x10ffff + 1);
   const auto surrogate_mask = vector_u32::splat(0xfffff800);
   const auto surrogate_byte = vector_u32::splat(0x0000d800);
 
-  constexpr size_t N = vector_u32::ELEMENTS;
-
   const auto offset = vector_u32::splat(0xffff2000);
   const auto standardoffsetmax = vector_u32::splat(0xfffff7ff);
   const auto standardmax_inclusive = vector_u32::splat(0x10ffff);
 
-  // An error in the first vector must not load the next three. The count
-  // comparison avoids forming input + N past the one-past-the-end pointer.
-  if (static_cast<size_t>(end - input) > N) {
+  // An error in the first vector must not load the next three.
+  {
     auto in = vector_u32(input);
     if constexpr (!match_system(endianness::BIG)) {
       in.swap_bytes();
