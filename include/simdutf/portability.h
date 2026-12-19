@@ -124,7 +124,7 @@
   //   #define SIMDUTF_HAS_RVV_TARGET_REGION 1
   // #elif ...
   //  Check for special compiler versions that implement pre v1.0 intrinsics
-  #if __riscv_v_intrinsic >= 11000
+  #if __riscv_v_intrinsic >= 11000 && !SIMDUTF_IS_BIG_ENDIAN
     #define SIMDUTF_HAS_RVV_INTRINSICS 1
   #endif
 
