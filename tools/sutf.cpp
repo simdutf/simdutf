@@ -211,7 +211,8 @@ void CommandLine::run_procedure(std::FILE *fpout) {
         simdutf::change_endianness_utf16(
             reinterpret_cast<const char16_t *>(input_data.data()), size,
             reinterpret_cast<char16_t *>(output_buffer.data()));
-        write_to_file_descriptor(fpout, output_buffer.data(), size);
+        write_to_file_descriptor(fpout, output_buffer.data(),
+                                 size * sizeof(char16_t));
         return size_bytes;
       };
       run_simdutf_procedure(proc);
@@ -267,7 +268,8 @@ void CommandLine::run_procedure(std::FILE *fpout) {
         simdutf::change_endianness_utf16(
             reinterpret_cast<const char16_t *>(input_data.data()), size,
             reinterpret_cast<char16_t *>(output_buffer.data()));
-        write_to_file_descriptor(fpout, output_buffer.data(), size);
+        write_to_file_descriptor(fpout, output_buffer.data(),
+                                 size * sizeof(char16_t));
         return size_bytes;
       };
       run_simdutf_procedure(proc);
