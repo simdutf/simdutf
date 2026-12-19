@@ -170,6 +170,10 @@ Enumerations</h2></td></tr>
 Functions</h2></td></tr>
 <tr class="memitem:a0370cde3957161ccd81ed5183f44688f" id="r_a0370cde3957161ccd81ed5183f44688f"><td class="memTemplParams" colspan="2">template&lt;typename chartype&gt; </td></tr>
 <tr class="memitem:a0370cde3957161ccd81ed5183f44688f template"><td class="memItemLeft" align="right" valign="top">simdutf_warn_unused simdutf_constexpr23 <a class="el" href="structsimdutf_1_1result.html">result</a>&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a0370cde3957161ccd81ed5183f44688f">slow_base64_to_binary_safe_impl</a> (const chartype *input, size_t length, char *output, size_t &amp;outlen, base64_options options, last_chunk_handling_options last_chunk_options) noexcept</td></tr>
+<tr class="memitem:a3d08de26b698b24c44fede9bb9c43ccb" id="r_a3d08de26b698b24c44fede9bb9c43ccb"><td class="memTemplParams" colspan="2">template&lt;typename chartype&gt; </td></tr>
+<tr class="memitem:a3d08de26b698b24c44fede9bb9c43ccb template"><td class="memItemLeft" align="right" valign="top">simdutf_really_inline simdutf_constexpr23 <a class="el" href="structsimdutf_1_1full__result.html">full_result</a>&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a3d08de26b698b24c44fede9bb9c43ccb">base64_safe_decode_window</a> (const chartype *input, size_t safe_input, char *output, base64_options options, bool done_with_partial, last_chunk_handling_options last_chunk_options) noexcept</td></tr>
+<tr class="memitem:aeb9cbb847c9456cd476269deab7d23fd" id="r_aeb9cbb847c9456cd476269deab7d23fd"><td class="memTemplParams" colspan="2">template&lt;typename chartype&gt; </td></tr>
+<tr class="memitem:aeb9cbb847c9456cd476269deab7d23fd template"><td class="memItemLeft" align="right" valign="top">simdutf_never_inline simdutf_constexpr23 bool&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#aeb9cbb847c9456cd476269deab7d23fd">base64_safe_repeat_fast_path</a> (const chartype *input, size_t length, char *output, size_t &amp;outlen, base64_options options, last_chunk_handling_options last_chunk_handling_options, bool decode_up_to_bad_char, bool ignore_garbage, <a class="el" href="structsimdutf_1_1full__result.html">full_result</a> r, size_t &amp;input_position, size_t &amp;output_position, size_t &amp;remaining_input_length, size_t &amp;remaining_output_length, <a class="el" href="structsimdutf_1_1result.html">result</a> &amp;finished) noexcept</td></tr>
 <tr class="memitem:aafa148c122b72b4f3635983dfd51d247" id="r_aafa148c122b72b4f3635983dfd51d247"><td class="memTemplParams" colspan="2">template&lt;typename chartype&gt; </td></tr>
 <tr class="memitem:aafa148c122b72b4f3635983dfd51d247 template"><td class="memItemLeft" align="right" valign="top">simdutf_warn_unused simdutf_constexpr23 <a class="el" href="structsimdutf_1_1result.html">result</a>&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#aafa148c122b72b4f3635983dfd51d247">base64_to_binary_safe_impl</a> (const chartype *input, size_t length, char *output, size_t &amp;outlen, base64_options options, last_chunk_handling_options last_chunk_handling_options, bool decode_up_to_bad_char) noexcept</td></tr>
 <tr class="memitem:ad035fad77007586aed4d69ab984e371a" id="r_ad035fad77007586aed4d69ab984e371a"><td class="memItemLeft" align="right" valign="top">simdutf_warn_unused simdutf_really_inline constexpr bool&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#ad035fad77007586aed4d69ab984e371a">match_system</a> (endianness e)</td></tr>
@@ -825,6 +829,152 @@ Variables</h2></td></tr>
 
 </div>
 </div>
+<a id="a3d08de26b698b24c44fede9bb9c43ccb" name="a3d08de26b698b24c44fede9bb9c43ccb"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#a3d08de26b698b24c44fede9bb9c43ccb">&#9670;&#160;</a></span>base64_safe_decode_window()</h2>
+
+<div class="memitem">
+<div class="memproto">
+<div class="memtemplate">
+template&lt;typename chartype&gt; </div>
+<table class="mlabels">
+  <tr>
+  <td class="mlabels-left">
+      <table class="memname">
+        <tr>
+          <td class="memname">simdutf_really_inline simdutf_constexpr23 <a class="el" href="structsimdutf_1_1full__result.html">full_result</a> simdutf::base64_safe_decode_window </td>
+          <td>(</td>
+          <td class="paramtype">const chartype *</td>          <td class="paramname"><span class="paramname"><em>input</em></span>, </td>
+        </tr>
+        <tr>
+          <td class="paramkey"></td>
+          <td></td>
+          <td class="paramtype">size_t</td>          <td class="paramname"><span class="paramname"><em>safe_input</em></span>, </td>
+        </tr>
+        <tr>
+          <td class="paramkey"></td>
+          <td></td>
+          <td class="paramtype">char *</td>          <td class="paramname"><span class="paramname"><em>output</em></span>, </td>
+        </tr>
+        <tr>
+          <td class="paramkey"></td>
+          <td></td>
+          <td class="paramtype">base64_options</td>          <td class="paramname"><span class="paramname"><em>options</em></span>, </td>
+        </tr>
+        <tr>
+          <td class="paramkey"></td>
+          <td></td>
+          <td class="paramtype">bool</td>          <td class="paramname"><span class="paramname"><em>done_with_partial</em></span>, </td>
+        </tr>
+        <tr>
+          <td class="paramkey"></td>
+          <td></td>
+          <td class="paramtype">last_chunk_handling_options</td>          <td class="paramname"><span class="paramname"><em>last_chunk_options</em></span>&#160;)</td>
+        </tr>
+      </table>
+  </td>
+  <td class="mlabels-right">
+<span class="mlabels"><span class="mlabel noexcept">noexcept</span></span>  </td>
+  </tr>
+</table>
+</div><div class="memdoc">
+
+<p class="definition">Definition at line <a class="el" href="base64__implementation_8h_source.html#l00061">61</a> of file <a class="el" href="base64__implementation_8h_source.html">base64_implementation.h</a>.</p>
+
+</div>
+</div>
+<a id="aeb9cbb847c9456cd476269deab7d23fd" name="aeb9cbb847c9456cd476269deab7d23fd"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#aeb9cbb847c9456cd476269deab7d23fd">&#9670;&#160;</a></span>base64_safe_repeat_fast_path()</h2>
+
+<div class="memitem">
+<div class="memproto">
+<div class="memtemplate">
+template&lt;typename chartype&gt; </div>
+<table class="mlabels">
+  <tr>
+  <td class="mlabels-left">
+      <table class="memname">
+        <tr>
+          <td class="memname">simdutf_never_inline simdutf_constexpr23 bool simdutf::base64_safe_repeat_fast_path </td>
+          <td>(</td>
+          <td class="paramtype">const chartype *</td>          <td class="paramname"><span class="paramname"><em>input</em></span>, </td>
+        </tr>
+        <tr>
+          <td class="paramkey"></td>
+          <td></td>
+          <td class="paramtype">size_t</td>          <td class="paramname"><span class="paramname"><em>length</em></span>, </td>
+        </tr>
+        <tr>
+          <td class="paramkey"></td>
+          <td></td>
+          <td class="paramtype">char *</td>          <td class="paramname"><span class="paramname"><em>output</em></span>, </td>
+        </tr>
+        <tr>
+          <td class="paramkey"></td>
+          <td></td>
+          <td class="paramtype">size_t &amp;</td>          <td class="paramname"><span class="paramname"><em>outlen</em></span>, </td>
+        </tr>
+        <tr>
+          <td class="paramkey"></td>
+          <td></td>
+          <td class="paramtype">base64_options</td>          <td class="paramname"><span class="paramname"><em>options</em></span>, </td>
+        </tr>
+        <tr>
+          <td class="paramkey"></td>
+          <td></td>
+          <td class="paramtype">last_chunk_handling_options</td>          <td class="paramname"><span class="paramname"><em>last_chunk_handling_options</em></span>, </td>
+        </tr>
+        <tr>
+          <td class="paramkey"></td>
+          <td></td>
+          <td class="paramtype">bool</td>          <td class="paramname"><span class="paramname"><em>decode_up_to_bad_char</em></span>, </td>
+        </tr>
+        <tr>
+          <td class="paramkey"></td>
+          <td></td>
+          <td class="paramtype">bool</td>          <td class="paramname"><span class="paramname"><em>ignore_garbage</em></span>, </td>
+        </tr>
+        <tr>
+          <td class="paramkey"></td>
+          <td></td>
+          <td class="paramtype"><a class="el" href="structsimdutf_1_1full__result.html">full_result</a></td>          <td class="paramname"><span class="paramname"><em>r</em></span>, </td>
+        </tr>
+        <tr>
+          <td class="paramkey"></td>
+          <td></td>
+          <td class="paramtype">size_t &amp;</td>          <td class="paramname"><span class="paramname"><em>input_position</em></span>, </td>
+        </tr>
+        <tr>
+          <td class="paramkey"></td>
+          <td></td>
+          <td class="paramtype">size_t &amp;</td>          <td class="paramname"><span class="paramname"><em>output_position</em></span>, </td>
+        </tr>
+        <tr>
+          <td class="paramkey"></td>
+          <td></td>
+          <td class="paramtype">size_t &amp;</td>          <td class="paramname"><span class="paramname"><em>remaining_input_length</em></span>, </td>
+        </tr>
+        <tr>
+          <td class="paramkey"></td>
+          <td></td>
+          <td class="paramtype">size_t &amp;</td>          <td class="paramname"><span class="paramname"><em>remaining_output_length</em></span>, </td>
+        </tr>
+        <tr>
+          <td class="paramkey"></td>
+          <td></td>
+          <td class="paramtype"><a class="el" href="structsimdutf_1_1result.html">result</a> &amp;</td>          <td class="paramname"><span class="paramname"><em>finished</em></span>&#160;)</td>
+        </tr>
+      </table>
+  </td>
+  <td class="mlabels-right">
+<span class="mlabels"><span class="mlabel noexcept">noexcept</span></span>  </td>
+  </tr>
+</table>
+</div><div class="memdoc">
+
+<p class="definition">Definition at line <a class="el" href="base64__implementation_8h_source.html#l00090">90</a> of file <a class="el" href="base64__implementation_8h_source.html">base64_implementation.h</a>.</p>
+
+</div>
+</div>
 <a id="a265be7ef73a67ecc9567225a6d9250de" name="a265be7ef73a67ecc9567225a6d9250de"></a>
 <h2 class="memtitle"><span class="permalink"><a href="#a265be7ef73a67ecc9567225a6d9250de">&#9670;&#160;</a></span>base64_to_binary() <span class="overload">[1/2]</span></h2>
 
@@ -1223,7 +1373,7 @@ template&lt;typename chartype&gt; </div>
 </table>
 </div><div class="memdoc">
 
-<p class="definition">Definition at line <a class="el" href="base64__implementation_8h_source.html#l00059">59</a> of file <a class="el" href="base64__implementation_8h_source.html">base64_implementation.h</a>.</p>
+<p class="definition">Definition at line <a class="el" href="base64__implementation_8h_source.html#l00179">179</a> of file <a class="el" href="base64__implementation_8h_source.html">base64_implementation.h</a>.</p>
 
 </div>
 </div>
