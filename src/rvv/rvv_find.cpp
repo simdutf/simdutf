@@ -1,5 +1,8 @@
 const char *implementation::find(const char *start, const char *end,
                                  char character) const noexcept {
+  // Handle empty or invalid range, as the other implementations do.
+  if (start >= end)
+    return end;
   const char *src = start;
   for (size_t len = end - start, vl; len > 0; len -= vl, src += vl) {
     vl = __riscv_vsetvl_e8m8(len);
@@ -14,6 +17,9 @@ const char *implementation::find(const char *start, const char *end,
 
 const char16_t *implementation::find(const char16_t *start, const char16_t *end,
                                      char16_t character) const noexcept {
+  // Handle empty or invalid range, as the other implementations do.
+  if (start >= end)
+    return end;
   const char16_t *src = start;
   for (size_t len = end - start, vl; len > 0; len -= vl, src += vl) {
     vl = __riscv_vsetvl_e16m8(len);
