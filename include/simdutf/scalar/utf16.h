@@ -8,7 +8,7 @@ namespace scalar {
 namespace utf16 {
 
 // Top bit of each 16-bit lane is set iff that code unit is a surrogate.
-// `((H | (d >> 1)) - d) & H` never borrows across lanes.
+// Each lane of `x` is at most 0x7C00, so `H - x` never borrows across lanes.
 template <endianness big_endian>
 simdutf_really_inline uint64_t surrogate_mask_4(uint64_t w) noexcept {
   constexpr uint64_t H16 = 0x8000800080008000ULL;
@@ -16,8 +16,9 @@ simdutf_really_inline uint64_t surrogate_mask_4(uint64_t w) noexcept {
       match_system(big_endian) ? 0xF800F800F800F800ULL : 0x00F800F800F800F8ULL;
   constexpr uint64_t D800 =
       match_system(big_endian) ? 0xD800D800D800D800ULL : 0x00D800D800D800D8ULL;
-  uint64_t d = (w & M_SURR) ^ D800;
-  return ((H16 | (d >> 1)) - d) & H16;
+  const uint64_t d = (w & M_SURR) ^ D800;
+  const uint64_t x = match_system(big_endian) ? d >> 1 : d;
+  return (H16 - x) & H16;
 }
 
 // Requires `len >= 4`.
