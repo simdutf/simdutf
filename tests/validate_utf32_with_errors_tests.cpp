@@ -10,7 +10,7 @@ TEST(issue_531) {
                            0x0000,     0x0000,     0x0000,     0x0000,
                            0x0000,     0x0000,     0x0000,     0x0000,
                            0x0000,     0x0000,     0x0000,     0x0000};
-  constexpr std::size_t data_len = sizeof(data);
+  constexpr std::size_t data_len = sizeof(data) / sizeof(data[0]);
   const auto validation1 = implementation.validate_utf32_with_errors(
       (const char32_t *)data, data_len);
   // got return [count=1, error=TOO_LARGE] from implementation rvv
@@ -28,6 +28,30 @@ TEST_LOOP(validate_utf32_with_errors_returns_success_for_valid_input) {
 
   ASSERT_EQUAL(res.error, simdutf::error_code::SUCCESS);
   ASSERT_EQUAL(res.count, utf32.size());
+}
+
+// Lengths at and below a SIMD block used to form a pointer past the array.
+TEST(validate_utf32_with_errors_short_buffers) {
+  char32_t data[33];
+  for (size_t len = 1; len <= 33; len++) {
+    for (size_t i = 0; i < len; i++) {
+      data[i] = 0x1F600;
+    }
+    simdutf::result res = implementation.validate_utf32_with_errors(data, len);
+    ASSERT_EQUAL(res.error, simdutf::error_code::SUCCESS);
+    ASSERT_EQUAL(res.count, len);
+
+    data[0] = 0xD800;
+    res = implementation.validate_utf32_with_errors(data, len);
+    ASSERT_EQUAL(res.error, simdutf::error_code::SURROGATE);
+    ASSERT_EQUAL(res.count, 0);
+
+    data[0] = 0x1F600;
+    data[len - 1] = 0x110000;
+    res = implementation.validate_utf32_with_errors(data, len);
+    ASSERT_EQUAL(res.error, simdutf::error_code::TOO_LARGE);
+    ASSERT_EQUAL(res.count, len - 1);
+  }
 }
 
 TEST(validate_utf32_with_errors_returns_success_for_empty_string) {

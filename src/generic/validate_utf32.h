@@ -72,18 +72,61 @@ simdutf_really_inline result validate_with_errors(const char32_t *input,
     return result(error_code::SUCCESS, 0);
   }
 
+  using vector_u32 = simd32<uint32_t>;
+  constexpr size_t N = vector_u32::ELEMENTS;
+
+  if (size <= N) {
+    return scalar::utf32::validate_with_errors(input, size);
+  }
+
   const char32_t *start = input;
   const char32_t *end = input + size;
-
-  using vector_u32 = simd32<uint32_t>;
 
   const auto standardmax = vector_u32::splat(0x10ffff + 1);
   const auto surrogate_mask = vector_u32::splat(0xfffff800);
   const auto surrogate_byte = vector_u32::splat(0x0000d800);
 
-  constexpr size_t N = vector_u32::ELEMENTS;
+  const auto offset = vector_u32::splat(0xffff2000);
+  const auto standardoffsetmax = vector_u32::splat(0xfffff7ff);
+  const auto standardmax_inclusive = vector_u32::splat(0x10ffff);
 
-  while (input + N < end) {
+  // An error in the first vector must not load the next three.
+  {
+    auto in = vector_u32(input);
+    if constexpr (!match_system(endianness::BIG)) {
+      in.swap_bytes();
+    }
+
+    const auto too_large = in >= standardmax;
+    const auto surrogate = (in & surrogate_mask) == surrogate_byte;
+    if (simdutf_unlikely((too_large | surrogate).any())) {
+      return scalar::utf32::validate_with_errors(input, end - input);
+    }
+    input += N;
+  }
+
+  // Compare the count first. Forming input + 4 * N on a shorter buffer
+  // steps past the one-past-the-end pointer.
+  while (static_cast<size_t>(end - input) > 4 * N) {
+    const auto in0 = vector_u32(input);
+    const auto in1 = vector_u32(input + N);
+    const auto in2 = vector_u32(input + 2 * N);
+    const auto in3 = vector_u32(input + 3 * N);
+
+    const auto currentmax = max(max(in0, in1), max(in2, in3));
+    const auto currentoffsetmax =
+        max(max(in0 + offset, in1 + offset), max(in2 + offset, in3 + offset));
+
+    const auto bad = (currentmax > standardmax_inclusive) |
+                     (currentoffsetmax > standardoffsetmax);
+    if (simdutf_unlikely(bad.any())) {
+      break;
+    }
+
+    input += 4 * N;
+  }
+
+  while (static_cast<size_t>(end - input) > N) {
     auto in = vector_u32(input);
     if constexpr (!match_system(endianness::BIG)) {
       in.swap_bytes();
