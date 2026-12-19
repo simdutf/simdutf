@@ -210,30 +210,39 @@ struct utf8_checker {
     this->error |= this->prev_incomplete;
   }
 
+  simdutf_really_inline void check_ascii_input() {
+    this->error |= this->prev_incomplete;
+  }
+
+  simdutf_really_inline void
+  check_non_ascii_input(const simd8x64<uint8_t> &input) {
+    // you might think that a for-loop would work, but under Visual Studio, it
+    // is not good enough.
+    static_assert((simd8x64<uint8_t>::NUM_CHUNKS == 2) ||
+                      (simd8x64<uint8_t>::NUM_CHUNKS == 4),
+                  "We support either two or four chunks per 64-byte block.");
+    if constexpr (simd8x64<uint8_t>::NUM_CHUNKS == 2) {
+      this->check_utf8_bytes(input.chunks[0], this->prev_input_block);
+      this->check_utf8_bytes(input.chunks[1], input.chunks[0]);
+    } else if constexpr (simd8x64<uint8_t>::NUM_CHUNKS == 4) {
+      this->check_utf8_bytes(input.chunks[0], this->prev_input_block);
+      this->check_utf8_bytes(input.chunks[1], input.chunks[0]);
+      this->check_utf8_bytes(input.chunks[2], input.chunks[1]);
+      this->check_utf8_bytes(input.chunks[3], input.chunks[2]);
+    }
+    this->prev_incomplete =
+        is_incomplete(input.chunks[simd8x64<uint8_t>::NUM_CHUNKS - 1]);
+    this->prev_input_block = input.chunks[simd8x64<uint8_t>::NUM_CHUNKS - 1];
+  }
+
   // Returns true if the whole 64-byte block was ASCII (like the icelake
   // checker). Callers that only validate can ignore the return value.
   simdutf_really_inline bool check_next_input(const simd8x64<uint8_t> &input) {
     if (simdutf_likely(is_ascii(input))) {
-      this->error |= this->prev_incomplete;
+      this->check_ascii_input();
       return true;
     } else {
-      // you might think that a for-loop would work, but under Visual Studio, it
-      // is not good enough.
-      static_assert((simd8x64<uint8_t>::NUM_CHUNKS == 2) ||
-                        (simd8x64<uint8_t>::NUM_CHUNKS == 4),
-                    "We support either two or four chunks per 64-byte block.");
-      if constexpr (simd8x64<uint8_t>::NUM_CHUNKS == 2) {
-        this->check_utf8_bytes(input.chunks[0], this->prev_input_block);
-        this->check_utf8_bytes(input.chunks[1], input.chunks[0]);
-      } else if constexpr (simd8x64<uint8_t>::NUM_CHUNKS == 4) {
-        this->check_utf8_bytes(input.chunks[0], this->prev_input_block);
-        this->check_utf8_bytes(input.chunks[1], input.chunks[0]);
-        this->check_utf8_bytes(input.chunks[2], input.chunks[1]);
-        this->check_utf8_bytes(input.chunks[3], input.chunks[2]);
-      }
-      this->prev_incomplete =
-          is_incomplete(input.chunks[simd8x64<uint8_t>::NUM_CHUNKS - 1]);
-      this->prev_input_block = input.chunks[simd8x64<uint8_t>::NUM_CHUNKS - 1];
+      this->check_non_ascii_input(input);
       return false;
     }
   }
