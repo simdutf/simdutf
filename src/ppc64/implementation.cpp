@@ -837,7 +837,35 @@ simdutf_warn_unused size_t implementation::utf8_length_from_utf32(
 #if SIMDUTF_FEATURE_UTF16 && SIMDUTF_FEATURE_UTF32
 simdutf_warn_unused size_t implementation::utf16_length_from_utf32(
     const char32_t *input, size_t length) const noexcept {
-  return scalar::utf32::utf16_length_from_utf32(input, length);
+  const vec_u32_t v_ffff = vec_splats(uint32_t(0xffff));
+  size_t pos = 0;
+  size_t count = 0;
+  while (pos + 16 <= length) {
+    const size_t max_chunk = size_t(1) << 28;
+    size_t chunk = (length - pos) & ~size_t(15);
+    if (chunk > max_chunk) {
+      chunk = max_chunk;
+    }
+    const size_t chunk_end = pos + chunk;
+    vec_u32_t acc1 = vec_splats(uint32_t(0));
+    vec_u32_t acc2 = acc1;
+    vec_u32_t acc3 = acc1;
+    vec_u32_t acc4 = acc1;
+    for (; pos < chunk_end; pos += 16) {
+      const vec_u32_t in0 = vector_u32::load(input + pos).value;
+      const vec_u32_t in1 = vector_u32::load(input + pos + 4).value;
+      const vec_u32_t in2 = vector_u32::load(input + pos + 8).value;
+      const vec_u32_t in3 = vector_u32::load(input + pos + 12).value;
+      acc1 = vec_sub(acc1, (vec_u32_t)vec_cmpgt(in0, v_ffff));
+      acc2 = vec_sub(acc2, (vec_u32_t)vec_cmpgt(in1, v_ffff));
+      acc3 = vec_sub(acc3, (vec_u32_t)vec_cmpgt(in2, v_ffff));
+      acc4 = vec_sub(acc4, (vec_u32_t)vec_cmpgt(in3, v_ffff));
+    }
+    const vector_u32 acc = vec_add(vec_add(acc1, acc2), vec_add(acc3, acc4));
+    count += chunk + acc.sum();
+  }
+  return count +
+         scalar::utf32::utf16_length_from_utf32(input + pos, length - pos);
 }
 #endif // SIMDUTF_FEATURE_UTF16 && SIMDUTF_FEATURE_UTF32
 
