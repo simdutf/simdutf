@@ -49,8 +49,6 @@ void utf16fix_block(char16_t *out, const char16_t *in) {
   uint8x16_t illseq = veorq_u8(lb_is_high, block_is_low);
   if (veq_non_zero(illseq)) {
     uint8x16_t lb_illseq, block_illseq;
-    char16_t lbc;
-    int ill;
 
     /* compute the cause of the illegal sequencing */
     lb_illseq = vbicq_u8(lb_is_high, block_is_low);
@@ -58,9 +56,9 @@ void utf16fix_block(char16_t *out, const char16_t *in) {
                             vextq_u8(lb_illseq, vdupq_n_u8(0), 1));
 
     /* fix illegal sequencing in the lookback */
-    ill = vgetq_lane_u8(lb_illseq, 0);
-    lbc = out[-1];
-    out[-1] = ill ? replacement : lbc;
+    if (vgetq_lane_u8(lb_illseq, 0) != 0) {
+      out[-1] = replacement;
+    }
 
     /* fix illegal sequencing in the main block */
     const uint8x16_t rep =
@@ -151,19 +149,52 @@ simdutf_really_inline void utf16fix_block64(char16_t *out, const char16_t *in,
   const uint8x16_t lead1 = vceqq_u8(top1, v_d8);
   const uint8x16_t lead2 = vceqq_u8(top2, v_d8);
   const uint8x16_t lead3 = vceqq_u8(top3, v_d8);
-  const uint8x16_t illse0 =
-      veorq_u8(vextq_u8(prev_lead, lead0, 15), vceqq_u8(top0, v_dc));
-  const uint8x16_t illse1 =
-      veorq_u8(vextq_u8(lead0, lead1, 15), vceqq_u8(top1, v_dc));
-  const uint8x16_t illse2 =
-      veorq_u8(vextq_u8(lead1, lead2, 15), vceqq_u8(top2, v_dc));
-  const uint8x16_t illse3 =
-      veorq_u8(vextq_u8(lead2, lead3, 15), vceqq_u8(top3, v_dc));
+  const uint8x16_t low0 = vceqq_u8(top0, v_dc);
+  const uint8x16_t illse0 = veorq_u8(vextq_u8(prev_lead, lead0, 15), low0);
+  const uint8x16_t low1 = vceqq_u8(top1, v_dc);
+  const uint8x16_t illse1 = veorq_u8(vextq_u8(lead0, lead1, 15), low1);
+  const uint8x16_t low2 = vceqq_u8(top2, v_dc);
+  const uint8x16_t illse2 = veorq_u8(vextq_u8(lead1, lead2, 15), low2);
+  const uint8x16_t low3 = vceqq_u8(top3, v_dc);
+  const uint8x16_t illse3 = veorq_u8(vextq_u8(lead2, lead3, 15), low3);
   prev_lead = lead3;
   if (veq_non_zero(
           vorrq_u8(vorrq_u8(illse0, illse1), vorrq_u8(illse2, illse3)))) {
     const char16_t replacement = scalar::utf16::replacement<big_endian>();
     uint64_t matches = get_mask(illse0, illse1, illse2, illse3);
+    if (count_ones(matches) > 8) {
+      const uint8x16_t rep =
+          vreinterpretq_u8_u16(vdupq_n_u16(uint16_t(replacement)));
+      const uint8x16_t lone_low0 = vandq_u8(illse0, low0);
+      const uint8x16_t lone_low1 = vandq_u8(illse1, low1);
+      const uint8x16_t lone_low2 = vandq_u8(illse2, low2);
+      const uint8x16_t lone_low3 = vandq_u8(illse3, low3);
+      const uint8x16_t after_high0 = vbicq_u8(illse0, low0);
+      const uint8x16_t after_high1 = vbicq_u8(illse1, low1);
+      const uint8x16_t after_high2 = vbicq_u8(illse2, low2);
+      const uint8x16_t after_high3 = vbicq_u8(illse3, low3);
+      const uint8x16_t fix0 =
+          vorrq_u8(lone_low0, vextq_u8(after_high0, after_high1, 1));
+      const uint8x16_t fix1 =
+          vorrq_u8(lone_low1, vextq_u8(after_high1, after_high2, 1));
+      const uint8x16_t fix2 =
+          vorrq_u8(lone_low2, vextq_u8(after_high2, after_high3, 1));
+      const uint8x16_t fix3 =
+          vorrq_u8(lone_low3, vextq_u8(after_high3, vdupq_n_u8(0), 1));
+      if (vgetq_lane_u8(after_high0, 0) != 0) {
+        out[-1] = replacement;
+      }
+      uint8_t *dst = reinterpret_cast<uint8_t *>(out);
+      vst1q_u8(dst, vbslq_u8(vzip1q_u8(fix0, fix0), rep, b0));
+      vst1q_u8(dst + 16, vbslq_u8(vzip2q_u8(fix0, fix0), rep, b1));
+      vst1q_u8(dst + 32, vbslq_u8(vzip1q_u8(fix1, fix1), rep, b2));
+      vst1q_u8(dst + 48, vbslq_u8(vzip2q_u8(fix1, fix1), rep, b3));
+      vst1q_u8(dst + 64, vbslq_u8(vzip1q_u8(fix2, fix2), rep, b4));
+      vst1q_u8(dst + 80, vbslq_u8(vzip2q_u8(fix2, fix2), rep, b5));
+      vst1q_u8(dst + 96, vbslq_u8(vzip1q_u8(fix3, fix3), rep, b6));
+      vst1q_u8(dst + 112, vbslq_u8(vzip2q_u8(fix3, fix3), rep, b7));
+      return;
+    }
     // Given that ARM has a fast bitreverse instruction, we can
     // reverse once and then use clz to find the first bit set.
     // It is how it is done in simdjson and *might* be beneficial.
@@ -207,7 +238,9 @@ void utf16fix_neon_64bits(const char16_t *in, size_t n, char16_t *out) {
     }
 
     /* tbd: find carry */
-    utf16fix_block<big_endian, true>(out + n - 16, in + n - 16);
+    if (i < n) {
+      utf16fix_block<big_endian, true>(out + n - 16, in + n - 16);
+    }
   } else {
     for (; i + 64 <= n; i += 64) {
       utf16fix_block64<big_endian, false>(out + i, in + i, prev_lead,
@@ -222,7 +255,9 @@ void utf16fix_neon_64bits(const char16_t *in, size_t n, char16_t *out) {
       utf16fix_block<big_endian, false>(out + i, in + i);
     }
 
-    utf16fix_block<big_endian, false>(out + n - 16, in + n - 16);
+    if (i < n) {
+      utf16fix_block<big_endian, false>(out + n - 16, in + n - 16);
+    }
   }
   out[n - 1] = scalar::utf16::is_high_surrogate<big_endian>(out[n - 1])
                    ? replacement
