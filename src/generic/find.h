@@ -85,6 +85,22 @@ simdutf_really_inline const char_type *find_impl(const char_type *start,
   // word; 32-byte masks fit as a pair.
   static_assert(sizeof(vector) == 16 || sizeof(vector) == 32,
                 "find packs at most two vector masks into a 64-bit word");
+  // With 32-byte vectors the loop below covers 128 bytes. A packed test of
+  // the first 64 bytes returns a match there after two vectors. Both halves
+  // share that one test. With 16-byte vectors the loop already covers 64
+  // bytes, so the test is compiled out.
+  if constexpr (sizeof(vector) == 32) {
+    if (size_t(end - start) >= 4 * step) {
+      const auto m0 = find_matches<unsigned_type>(start, needle);
+      const auto m1 = find_matches<unsigned_type>(start + step, needle);
+      mask = uint64_t(m0.to_bitmask()) |
+             (uint64_t(m1.to_bitmask()) << sizeof(vector));
+      if (mask != 0) {
+        return start + trailing_zeroes(mask) / bits;
+      }
+      start += 2 * step;
+    }
+  }
   for (; size_t(end - start) >= 4 * step; start += 4 * step) {
     const auto m0 = find_matches<unsigned_type>(start, needle);
     const auto m1 = find_matches<unsigned_type>(start + step, needle);
