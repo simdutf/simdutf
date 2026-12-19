@@ -11,11 +11,17 @@ simdutf_really_inline bool veq_non_zero(uint8x16_t v) {
 template <endianness big_endian>
 simdutf_really_inline uint8x16_t utf16fix_high_bytes(uint8x16_t a,
                                                      uint8x16_t b) {
-  if constexpr (!match_system(big_endian)) {
+  if constexpr (big_endian == endianness::BIG) {
     return vuzp1q_u8(a, b);
   } else {
     return vuzp2q_u8(a, b);
   }
+}
+
+template <endianness big_endian>
+simdutf_really_inline uint8x16_t utf16fix_replacement_bytes() {
+  return vreinterpretq_u8_u16(
+      vdupq_n_u16(big_endian == endianness::BIG ? 0xfdff : 0xfffd));
 }
 
 template <endianness big_endian>
@@ -61,8 +67,7 @@ void utf16fix_block(char16_t *out, const char16_t *in) {
     }
 
     /* fix illegal sequencing in the main block */
-    const uint8x16_t rep =
-        vreinterpretq_u8_u16(vdupq_n_u16(uint16_t(replacement)));
+    const uint8x16_t rep = utf16fix_replacement_bytes<big_endian>();
     block0 = vbslq_u8(vzip1q_u8(block_illseq, block_illseq), rep, block0);
     block1 = vbslq_u8(vzip2q_u8(block_illseq, block_illseq), rep, block1);
 
@@ -76,14 +81,10 @@ void utf16fix_block(char16_t *out, const char16_t *in) {
 
 simdutf_really_inline uint64_t get_mask(uint8x16_t illse0, uint8x16_t illse1,
                                         uint8x16_t illse2, uint8x16_t illse3) {
-#ifdef SIMDUTF_REGULAR_VISUAL_STUDIO
-  uint8x16_t bit_mask =
-      simdutf_make_uint8x16_t(0x01, 0x02, 0x4, 0x8, 0x10, 0x20, 0x40, 0x80,
-                              0x01, 0x02, 0x4, 0x8, 0x10, 0x20, 0x40, 0x80);
-#else
-  uint8x16_t bit_mask = {0x01, 0x02, 0x4, 0x8, 0x10, 0x20, 0x40, 0x80,
-                         0x01, 0x02, 0x4, 0x8, 0x10, 0x20, 0x40, 0x80};
-#endif
+  const uint8_t bit_mask_bytes[16] = {0x01, 0x02, 0x4,  0x8,  0x10, 0x20,
+                                      0x40, 0x80, 0x01, 0x02, 0x4,  0x8,
+                                      0x10, 0x20, 0x40, 0x80};
+  const uint8x16_t bit_mask = vld1q_u8(bit_mask_bytes);
   uint8x16_t sum0 =
       vpaddq_u8(vandq_u8(illse0, bit_mask), vandq_u8(illse1, bit_mask));
   uint8x16_t sum1 =
@@ -163,8 +164,7 @@ simdutf_really_inline void utf16fix_block64(char16_t *out, const char16_t *in,
     const char16_t replacement = scalar::utf16::replacement<big_endian>();
     uint64_t matches = get_mask(illse0, illse1, illse2, illse3);
     if (count_ones(matches) > 8) {
-      const uint8x16_t rep =
-          vreinterpretq_u8_u16(vdupq_n_u16(uint16_t(replacement)));
+      const uint8x16_t rep = utf16fix_replacement_bytes<big_endian>();
       const uint8x16_t lone_low0 = vandq_u8(illse0, low0);
       const uint8x16_t lone_low1 = vandq_u8(illse1, low1);
       const uint8x16_t lone_low2 = vandq_u8(illse2, low2);
