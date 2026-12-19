@@ -1,13 +1,118 @@
 #ifndef SIMDUTF_UTF16_H
 #define SIMDUTF_UTF16_H
 
+#include <cstring>
+
 namespace simdutf {
 namespace scalar {
 namespace utf16 {
 
+// Top bit of each 16-bit lane is set iff that code unit is a surrogate.
+// Each lane of `x` is at most 0x7C00, so `H - x` never borrows across lanes.
+template <endianness big_endian>
+simdutf_really_inline uint64_t surrogate_mask_4(uint64_t w) noexcept {
+  constexpr uint64_t H16 = 0x8000800080008000ULL;
+  constexpr uint64_t M_SURR =
+      match_system(big_endian) ? 0xF800F800F800F800ULL : 0x00F800F800F800F8ULL;
+  constexpr uint64_t D800 =
+      match_system(big_endian) ? 0xD800D800D800D800ULL : 0x00D800D800D800D8ULL;
+  const uint64_t d = (w & M_SURR) ^ D800;
+  const uint64_t x = match_system(big_endian) ? d >> 1 : d;
+  return (H16 - x) & H16;
+}
+
+// Requires `len >= 4`.
+template <endianness big_endian>
+simdutf_really_inline bool is_ascii_swar(const char16_t *data,
+                                         size_t len) noexcept {
+  constexpr uint64_t M_ASCII =
+      match_system(big_endian) ? 0xFF80FF80FF80FF80ULL : 0x80FF80FF80FF80FFULL;
+  size_t pos = 0;
+  for (; pos + 8 <= len; pos += 8) {
+    uint64_t v1, v2;
+    std::memcpy(&v1, data + pos, sizeof(uint64_t));
+    std::memcpy(&v2, data + pos + 4, sizeof(uint64_t));
+    if (((v1 | v2) & M_ASCII) != 0) {
+      return false;
+    }
+  }
+  if (pos + 4 <= len) {
+    uint64_t v;
+    std::memcpy(&v, data + pos, sizeof(uint64_t));
+    if ((v & M_ASCII) != 0) {
+      return false;
+    }
+    pos += 4;
+  }
+  if (pos < len) {
+    uint64_t v;
+    std::memcpy(&v, data + len - 4, sizeof(uint64_t));
+    return (v & M_ASCII) == 0;
+  }
+  return true;
+}
+
+// Returns `p <= len` such that `data[0..p)` is valid UTF-16 ending on a
+// character boundary; the caller continues with the scalar loop from `p`.
+// A word with surrogates is valid iff `high` moved by one lane equals `low`.
+template <endianness big_endian>
+simdutf_really_inline size_t valid_prefix(const char16_t *data,
+                                          size_t len) noexcept {
+  // bit 10 of a surrogate: 0 = high, 1 = low
+  constexpr int low_shift = match_system(big_endian) ? 5 : 13;
+  constexpr size_t checked_words = 8;
+  size_t pos = 0;
+  uint64_t carry = 0; // previous word ended with a high surrogate
+  size_t checked = 0; // stay on the checked path while surrogates are near
+  while (pos + 4 <= len) {
+    if (checked == 0) {
+      for (; pos + 8 <= len; pos += 8) {
+        uint64_t v1, v2;
+        std::memcpy(&v1, data + pos, sizeof(uint64_t));
+        std::memcpy(&v2, data + pos + 4, sizeof(uint64_t));
+        if ((surrogate_mask_4<big_endian>(v1) |
+             surrogate_mask_4<big_endian>(v2)) != 0) {
+          break;
+        }
+      }
+      if (pos + 4 > len) {
+        break;
+      }
+      checked = checked_words;
+    }
+    uint64_t w;
+    std::memcpy(&w, data + pos, sizeof(uint64_t));
+    const uint64_t surrogate = surrogate_mask_4<big_endian>(w);
+    const uint64_t low = surrogate & (w << low_shift);
+    const uint64_t high = surrogate ^ low;
+#if SIMDUTF_IS_BIG_ENDIAN
+    if (((high >> 16) | carry) != low) {
+      break;
+    }
+    carry = high << 48;
+#else
+    if (((high << 16) | carry) != low) {
+      break;
+    }
+    carry = high >> 48;
+#endif
+    pos += 4;
+    checked = surrogate != 0 ? checked_words : checked - 1;
+  }
+  return pos - (carry != 0);
+}
+
 template <endianness big_endian>
 simdutf_warn_unused simdutf_constexpr23 bool
 validate_as_ascii(const char16_t *data, size_t len) noexcept {
+#if SIMDUTF_CPLUSPLUS23
+  if !consteval
+#endif
+  {
+    if (len >= 4) {
+      return is_ascii_swar<big_endian>(data, len);
+    }
+  }
   for (size_t pos = 0; pos < len; pos++) {
     char16_t word = scalar::utf16::swap_if_needed<big_endian>(data[pos]);
     if (word >= 0x80) {
@@ -21,6 +126,12 @@ template <endianness big_endian>
 inline simdutf_warn_unused simdutf_constexpr23 bool
 validate(const char16_t *data, size_t len) noexcept {
   uint64_t pos = 0;
+#if SIMDUTF_CPLUSPLUS23
+  if !consteval
+#endif
+  {
+    pos = valid_prefix<big_endian>(data, len);
+  }
   while (pos < len) {
     char16_t word = scalar::utf16::swap_if_needed<big_endian>(data[pos]);
     if ((word & 0xF800) == 0xD800) {
@@ -50,6 +161,12 @@ template <endianness big_endian>
 inline simdutf_warn_unused simdutf_constexpr23 result
 validate_with_errors(const char16_t *data, size_t len) noexcept {
   size_t pos = 0;
+#if SIMDUTF_CPLUSPLUS23
+  if !consteval
+#endif
+  {
+    pos = valid_prefix<big_endian>(data, len);
+  }
   while (pos < len) {
     char16_t word = scalar::utf16::swap_if_needed<big_endian>(data[pos]);
     if ((word & 0xF800) == 0xD800) {
