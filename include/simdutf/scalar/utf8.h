@@ -385,6 +385,12 @@ simdutf_really_inline bool validate_swar(const uint8_t *p,
   return valid_prefix_swar_impl<false, false>(p, len, dummy_c, dummy_f) == len;
 }
 
+template <class BytePtr>
+simdutf_really_inline const uint8_t *to_byte_ptr(BytePtr data) noexcept {
+  return static_cast<const uint8_t *>(
+      static_cast<const void *>(data + size_t(0)));
+}
+
 // credit: based on code from Google Fuchsia (Apache Licensed)
 template <class BytePtr>
 simdutf_constexpr23 simdutf_warn_unused bool validate(BytePtr data,
@@ -394,8 +400,7 @@ simdutf_constexpr23 simdutf_warn_unused bool validate(BytePtr data,
       "dereferencing the data pointer must result in a uint8_t");
 #if SIMDUTF_CPLUSPLUS23
   if !consteval {
-    return validate_swar(
-        static_cast<const uint8_t *>(static_cast<const void *>(data)), len);
+    return validate_swar(to_byte_ptr(data), len);
   }
   uint64_t pos = 0;
   uint32_t code_point = 0;
@@ -471,8 +476,7 @@ simdutf_constexpr23 simdutf_warn_unused bool validate(BytePtr data,
   }
   return true;
 #else
-  return validate_swar(
-      static_cast<const uint8_t *>(static_cast<const void *>(data)), len);
+  return validate_swar(to_byte_ptr(data), len);
 #endif
 }
 
@@ -491,11 +495,9 @@ validate_with_errors_tail(BytePtr data, size_t len, size_t pos) noexcept {
 #endif
     {
       if (pos + 16 <= len) {
-        const uint8_t *raw =
-            static_cast<const uint8_t *>(static_cast<const void *>(data));
         uint64_t v1, v2;
-        std::memcpy(&v1, raw + pos, sizeof(uint64_t));
-        std::memcpy(&v2, raw + pos + sizeof(uint64_t), sizeof(uint64_t));
+        std::memcpy(&v1, data + pos, sizeof(uint64_t));
+        std::memcpy(&v2, data + pos + sizeof(uint64_t), sizeof(uint64_t));
         if (((v1 | v2) & 0x8080808080808080ULL) == 0) {
           pos += 16;
           continue;
@@ -596,9 +598,8 @@ validate_with_errors(BytePtr data, size_t len) noexcept {
   {
     if (len >= 8) {
       size_t dummy_c = 0, dummy_f = 0;
-      pos = valid_prefix_swar_impl<true, false>(
-          static_cast<const uint8_t *>(static_cast<const void *>(data)), len,
-          dummy_c, dummy_f);
+      pos = valid_prefix_swar_impl<true, false>(to_byte_ptr(data), len, dummy_c,
+                                                dummy_f);
       if (pos == len) {
         return result(error_code::SUCCESS, len);
       }
@@ -655,11 +656,9 @@ validate_with_counts_tail(BytePtr data, size_t len, size_t pos,
 #endif
     {
       if (pos + 16 <= len) {
-        const uint8_t *raw =
-            static_cast<const uint8_t *>(static_cast<const void *>(data));
         uint64_t v1, v2;
-        std::memcpy(&v1, raw + pos, sizeof(uint64_t));
-        std::memcpy(&v2, raw + pos + sizeof(uint64_t), sizeof(uint64_t));
+        std::memcpy(&v1, data + pos, sizeof(uint64_t));
+        std::memcpy(&v2, data + pos + sizeof(uint64_t), sizeof(uint64_t));
         if (((v1 | v2) & 0x8080808080808080ULL) == 0) {
           pos += 16;
           continue;
@@ -775,9 +774,8 @@ validate_with_counts(BytePtr data, size_t len) noexcept {
 #endif
   {
     if (len >= 8) {
-      pos = valid_prefix_swar_impl<true, true>(
-          static_cast<const uint8_t *>(static_cast<const void *>(data)), len,
-          continuations, four_byte);
+      pos = valid_prefix_swar_impl<true, true>(to_byte_ptr(data), len,
+                                               continuations, four_byte);
       if (pos == len) {
         return utf8_result(error_code::SUCCESS, len, continuations, four_byte);
       }
