@@ -138,7 +138,10 @@ simdutf_really_inline uint64_t utf8_swar_step(uint64_t w, uint64_t n,
   return bad | (three & (overlong34 | surr3)) | (four & (q + (0x6F * L)));
 }
 
-// Core SWAR validator for `len >= 8`.
+// Core SWAR validator for `len > 32`.
+// Kept out-of-line so short-input fast paths stay small, shrink-wrapped, and
+// free of callee-saved register spills, and so SIMD `< 32 B` hooks do not
+// inline the large-buffer loops.
 // Returns `len` when the entire input is valid UTF-8. On error:
 // - If `ExactPrefix` is false, returns `0` immediately.
 // - If `ExactPrefix` is true, returns `pos < len` on a code-point boundary
@@ -146,7 +149,7 @@ simdutf_really_inline uint64_t utf8_swar_step(uint64_t w, uint64_t n,
 //   when `Count` is true).
 template <bool ExactPrefix, bool Count>
 simdutf_really_inline size_t
-valid_prefix_swar_impl(const uint8_t *p, size_t len, size_t &continuations,
+valid_prefix_swar_long(const uint8_t *p, size_t len, size_t &continuations,
                        size_t &four_byte) noexcept {
   constexpr uint64_t HI = 0x8080808080808080ULL;
   constexpr uint64_t L = 0x0101010101010101ULL;
@@ -155,138 +158,161 @@ valid_prefix_swar_impl(const uint8_t *p, size_t len, size_t &continuations,
   size_t cont_total = 0;
   size_t four_total = 0;
 
-  if (len >= 16) {
-    while (pos + 9 <= len) {
-      if (owed == 0) {
-        while (pos + 32 <= len) {
-          uint64_t a, b, c, d;
-          std::memcpy(&a, p + pos, 8);
-          std::memcpy(&b, p + pos + 8, 8);
-          std::memcpy(&c, p + pos + 16, 8);
-          std::memcpy(&d, p + pos + 24, 8);
-          if (((a | b | c | d) & HI) != 0) {
-            break;
-          }
-          pos += 32;
-        }
-        uint64_t a, b;
-        bool found = false;
-        while (pos + 16 <= len) {
-          std::memcpy(&a, p + pos, 8);
-          std::memcpy(&b, p + pos + 8, 8);
-          if (((a | b) & HI) != 0) {
-            found = true;
-            break;
-          }
+  while (pos + 9 <= len) {
+    if (owed == 0) {
+      uint64_t a, b;
+      bool found = false;
+      if (pos + 16 <= len) {
+        std::memcpy(&a, p + pos, 8);
+        std::memcpy(&b, p + pos + 8, 8);
+        if (((a | b) & HI) != 0) {
+          found = true;
+        } else {
           pos += 16;
-        }
-        if (!found) {
-          if (pos < len) {
-            std::memcpy(&a, p + len - 16, 8);
-            std::memcpy(&b, p + len - 8, 8);
-            if (((a | b) & HI) == 0) {
-              if (Count) {
-                continuations = cont_total;
-                four_byte = four_total;
-              }
-              return len;
+          while (pos + 32 <= len) {
+            uint64_t c, d;
+            std::memcpy(&a, p + pos, 8);
+            std::memcpy(&b, p + pos + 8, 8);
+            std::memcpy(&c, p + pos + 16, 8);
+            std::memcpy(&d, p + pos + 24, 8);
+            if (((a | b | c | d) & HI) != 0) {
+              break;
             }
-          } else {
+            pos += 32;
+          }
+          while (pos + 16 <= len) {
+            std::memcpy(&a, p + pos, 8);
+            std::memcpy(&b, p + pos + 8, 8);
+            if (((a | b) & HI) != 0) {
+              found = true;
+              break;
+            }
+            pos += 16;
+          }
+        }
+      }
+      if (!found) {
+        if (pos < len) {
+          std::memcpy(&a, p + len - 16, 8);
+          std::memcpy(&b, p + len - 8, 8);
+          if (((a | b) & HI) == 0) {
             if (Count) {
               continuations = cont_total;
               four_byte = four_total;
             }
             return len;
           }
-          if (pos + 9 > len) {
-            break;
+        } else {
+          if (Count) {
+            continuations = cont_total;
+            four_byte = four_total;
           }
-          goto non_ascii;
+          return len;
         }
-        // Sparse 2/3-byte single-word fast path: when only one 8-byte half of
-        // the 16-byte block has high bits, validate it inline and jump back to
-        // the ASCII loop (4-byte chars fall through to `non_ascii` to keep 4B
-        // constants and `four_total` out of the sparse branch).
-        if ((b & HI) == 0 || (a & HI) == 0) {
-          const bool a_is_ascii = (a & HI) == 0;
-          const size_t wpos = a_is_ascii ? pos + 8 : pos;
-          if (wpos + 9 > len) {
-            pos = wpos;
-            break;
-          }
-          const uint64_t w = a_is_ascii ? b : a;
-          const uint64_t w1 = w << 1;
-          const uint64_t high = w & HI;
-          const uint64_t lead = high & w1;
-          const uint64_t three = lead & (w << 2);
-          if ((three & (w << 3)) == 0) {
-            const uint64_t cont = high ^ lead;
-            uint64_t sb;
-            if (three == 0) {
-              sb = (swar_fwd(lead, 1) ^ cont) |
-                   (lead & (HI - (w1 & (0x3C * L))));
-              owed = swar_bwd(lead, 7);
-            } else {
-              uint64_t n;
-              std::memcpy(&n, p + wpos + 1, 8);
-              const uint64_t w2 = w << 2;
+        if (pos + 9 > len) {
+          break;
+        }
+        goto non_ascii;
+      }
+      // Sparse single-word fast path: when only one 8-byte half of the 16-byte
+      // block has high bits, validate it inline and jump back to the ASCII
+      // loop. For `Count == true`, 4-byte leads fall through to `non_ascii` to
+      // keep 4B constants and `four_total` out of Clang's register pressure in
+      // `validate_with_counts`.
+      if ((b & HI) == 0 || (a & HI) == 0) {
+        const bool a_is_ascii = (a & HI) == 0;
+        const size_t wpos = a_is_ascii ? pos + 8 : pos;
+        if (wpos + 9 > len) {
+          pos = wpos;
+          break;
+        }
+        const uint64_t w = a_is_ascii ? b : a;
+        const uint64_t w1 = w << 1;
+        const uint64_t high = w & HI;
+        const uint64_t lead = high & w1;
+        const uint64_t three = lead & (w << 2);
+        const uint64_t four = three & (w << 3);
+        if (four == 0 || !Count) {
+          const uint64_t cont = high ^ lead;
+          uint64_t sb;
+          if (three == 0) {
+            sb = (swar_fwd(lead, 1) ^ cont) | (lead & (HI - (w1 & (0x3C * L))));
+            owed = swar_bwd(lead, 7);
+          } else {
+            uint64_t n;
+            std::memcpy(&n, p + wpos + 1, 8);
+            const uint64_t w2 = w << 2;
+            if (four == 0) {
               sb = ((swar_fwd(lead, 1) | swar_fwd(three, 2)) ^ cont) |
                    ((lead ^ three) & (HI - (w1 & (0x3C * L))));
               owed = swar_bwd(lead, 7) | swar_bwd(three, 6);
               const uint64_t q3 = (w2 & (0x3C * L)) | ((n >> 4) & (0x02 * L));
               sb |= three & ((HI - q3) | (HI - (q3 ^ (0x36 * L))));
+            } else {
+              sb = ((swar_fwd(lead, 1) | swar_fwd(three, 2) |
+                     swar_fwd(four, 3)) ^
+                    cont) |
+                   ((lead ^ three) & (HI - (w1 & (0x3C * L))));
+              owed = swar_bwd(lead, 7) | swar_bwd(three, 6) | swar_bwd(four, 5);
+              const uint64_t q = (w2 & (0x3C * L)) | ((n >> 4) & (0x03 * L));
+              const uint64_t overlong34 = (0x81 * L) - (q + (four >> 7));
+              const uint64_t surr3 = (0x81 * L) - (q ^ (0x36 * L));
+              sb |= (three & (overlong34 | surr3)) | (four & (q + (0x6F * L)));
             }
-            if (sb != 0 || (!a_is_ascii && owed != 0)) {
-              if (!ExactPrefix) {
-                return 0;
-              }
-              if (Count) {
-                continuations = cont_total;
-                four_byte = four_total;
-              }
-              return wpos;
+          }
+          if (sb != 0 || (!a_is_ascii && owed != 0)) {
+            if (!ExactPrefix) {
+              return 0;
             }
             if (Count) {
-              cont_total += size_t(((cont >> 7) * L) >> 56);
+              continuations = cont_total;
+              four_byte = four_total;
             }
-            pos += 16;
-            continue;
+            return wpos;
           }
-          pos = wpos;
+          if (Count) {
+            cont_total += size_t(((cont >> 7) * L) >> 56);
+          }
+          pos += 16;
+          continue;
         }
+        pos = wpos;
       }
-    non_ascii:
-      const size_t chunk_start = pos;
-      const uint64_t chunk_owed = owed;
-      // First chunk <= 16 B for fast early-error exit, then <= 240 B (at most
-      // 30 iterations so per-lane count sums stay <= 240 <= 255).
-      const size_t step = pos < 32 ? 16 : (Count ? 240 : 256);
-      const size_t rem = len - pos;
-      const size_t end_pos = rem > step + 8 ? pos + step : len - 8;
-      uint64_t bad = 0;
-      uint64_t acc_cont = 0, acc_four = 0;
-      do {
-        uint64_t w, n;
-        std::memcpy(&w, p + pos, 8);
-        std::memcpy(&n, p + pos + 1, 8);
-        bad |= utf8_swar_step<Count>(w, n, owed, acc_cont, acc_four);
+    }
+  non_ascii:
+    const size_t chunk_start = pos;
+    const uint64_t chunk_owed = owed;
+    // First chunk = 8 B for fast early-error exit (e.g. replacement loops on
+    // invalid leads), then <= 240 B (at most 30 iterations so per-lane count
+    // sums stay <= 240 <= 255).
+    const size_t step = pos == 0 ? 8 : (Count ? 240 : 256);
+    const size_t rem = len - pos;
+    const size_t end_pos = rem > step + 8 ? pos + step : len - 8;
+    uint64_t bad = 0;
+    uint64_t acc_cont = 0, acc_four = 0;
+    do {
+      uint64_t w;
+      std::memcpy(&w, p + pos, 8);
+      if (((w & HI) | owed) == 0) {
         pos += 8;
-        if (((w & HI) | owed) == 0) {
-          break;
-        }
-      } while (pos < end_pos);
-      if (bad != 0) {
-        if (!ExactPrefix) {
-          return 0;
-        }
-        pos = chunk_start;
-        owed = chunk_owed;
-        goto rewind;
+        break;
       }
-      if (Count) {
-        cont_total += size_t((acc_cont * L) >> 56);
-        four_total += size_t((acc_four * L) >> 56);
+      uint64_t n;
+      std::memcpy(&n, p + pos + 1, 8);
+      bad |= utf8_swar_step<Count>(w, n, owed, acc_cont, acc_four);
+      pos += 8;
+    } while (pos < end_pos);
+    if (bad != 0) {
+      if (!ExactPrefix) {
+        return 0;
       }
+      pos = chunk_start;
+      owed = chunk_owed;
+      goto rewind;
+    }
+    if (Count) {
+      cont_total += size_t((acc_cont * L) >> 56);
+      four_total += size_t((acc_four * L) >> 56);
     }
   }
 
@@ -365,8 +391,68 @@ rewind:
   return pos;
 }
 
-simdutf_really_inline bool validate_swar(const uint8_t *p,
-                                         size_t len) noexcept {
+// Validate a short non-ASCII input (8 <= len <= 32) in 1..4 straight SWAR
+// steps without loop-setup overhead, chunk splits, or stack spills on the
+// caller's ASCII path.
+template <bool Count>
+simdutf_never_inline bool
+validate_swar_short_non_ascii(const uint8_t *p, size_t len,
+                              size_t &continuations,
+                              size_t &four_byte) noexcept {
+  constexpr uint64_t HI = 0x8080808080808080ULL;
+  constexpr uint64_t L = 0x0101010101010101ULL;
+  size_t pos = 0;
+  uint64_t owed = 0, bad = 0, acc_cont = 0, acc_four = 0;
+  while (pos + 9 <= len) {
+    uint64_t w;
+    std::memcpy(&w, p + pos, 8);
+    if (((w & HI) | owed) != 0) {
+      uint64_t n;
+      std::memcpy(&n, p + pos + 1, 8);
+      bad |= utf8_swar_step<Count>(w, n, owed, acc_cont, acc_four);
+    }
+    pos += 8;
+  }
+  const uint64_t w = load_tail_1_to_8(p + pos, len - pos);
+  if (((w & HI) | owed) != 0) {
+    bad |= utf8_swar_step<Count>(w, swar_bwd(w, 1), owed, acc_cont, acc_four);
+  }
+  if ((bad | owed) != 0) {
+    return false;
+  }
+  if (Count) {
+    continuations = size_t((acc_cont * L) >> 56);
+    four_byte = size_t((acc_four * L) >> 56);
+  }
+  return true;
+}
+
+// Validate a single zero-padded non-ASCII word (1..7 B). Kept out-of-line so
+// `validate_swar_short` stays leaf-only with zero callee-saved register pushes.
+template <bool Count>
+simdutf_never_inline bool
+validate_swar_word_non_ascii(uint64_t w, size_t &continuations,
+                             size_t &four_byte) noexcept {
+  constexpr uint64_t L = 0x0101010101010101ULL;
+  uint64_t owed = 0, acc_cont = 0, acc_four = 0;
+  const uint64_t bad =
+      utf8_swar_step<Count>(w, swar_bwd(w, 1), owed, acc_cont, acc_four);
+  if ((bad | owed) != 0) {
+    return false;
+  }
+  if (Count) {
+    continuations = size_t((acc_cont * L) >> 56);
+    four_byte = size_t((acc_four * L) >> 56);
+  }
+  return true;
+}
+
+// Fast check for `len <= 32`: straight-line ASCII probe (0 loops, 0 pushes,
+// 0 spills), tail-calling out-of-line helpers on non-ASCII.
+template <bool Count>
+simdutf_really_inline bool validate_swar_short(const uint8_t *p, size_t len,
+                                               size_t &continuations,
+                                               size_t &four_byte) noexcept {
   constexpr uint64_t HI = 0x8080808080808080ULL;
   if (len < 8) {
     if (len == 0) {
@@ -376,13 +462,51 @@ simdutf_really_inline bool validate_swar(const uint8_t *p,
     if ((w & HI) == 0) {
       return true;
     }
-    uint64_t owed = 0, dummy_c = 0, dummy_f = 0;
-    const uint64_t bad =
-        utf8_swar_step<false>(w, swar_bwd(w, 1), owed, dummy_c, dummy_f);
-    return (bad | owed) == 0;
+    return validate_swar_word_non_ascii<Count>(w, continuations, four_byte);
   }
+  if (len < 16) {
+    uint64_t a, b;
+    std::memcpy(&a, p, 8);
+    std::memcpy(&b, p + len - 8, 8);
+    if (((a | b) & HI) == 0) {
+      return true;
+    }
+  } else {
+    uint64_t a, b;
+    std::memcpy(&a, p, 8);
+    std::memcpy(&b, p + 8, 8);
+    uint64_t m = a | b;
+    if (len > 16) {
+      uint64_t c, d;
+      std::memcpy(&c, p + len - 16, 8);
+      std::memcpy(&d, p + len - 8, 8);
+      m |= c | d;
+    }
+    if ((m & HI) == 0) {
+      return true;
+    }
+  }
+  return validate_swar_short_non_ascii<Count>(p, len, continuations, four_byte);
+}
+
+simdutf_really_inline bool validate_swar_short(const uint8_t *p,
+                                               size_t len) noexcept {
   size_t dummy_c = 0, dummy_f = 0;
-  return valid_prefix_swar_impl<false, false>(p, len, dummy_c, dummy_f) == len;
+  return validate_swar_short<false>(p, len, dummy_c, dummy_f);
+}
+
+simdutf_never_inline bool validate_swar_long(const uint8_t *p,
+                                             size_t len) noexcept {
+  size_t dummy_c = 0, dummy_f = 0;
+  return valid_prefix_swar_long<false, false>(p, len, dummy_c, dummy_f) == len;
+}
+
+simdutf_really_inline bool validate_swar(const uint8_t *p,
+                                         size_t len) noexcept {
+  if (len <= 32) {
+    return validate_swar_short(p, len);
+  }
+  return validate_swar_long(p, len);
 }
 
 template <class BytePtr>
@@ -485,7 +609,7 @@ simdutf_really_inline simdutf_warn_unused bool validate(const char *buf,
   return validate(reinterpret_cast<const uint8_t *>(buf), len);
 }
 
-template <class BytePtr>
+template <class BytePtr, bool CheckAscii = true>
 simdutf_constexpr23 simdutf_warn_unused result
 validate_with_errors_tail(BytePtr data, size_t len, size_t pos) noexcept {
   uint32_t code_point = 0;
@@ -494,7 +618,7 @@ validate_with_errors_tail(BytePtr data, size_t len, size_t pos) noexcept {
     if !consteval
 #endif
     {
-      if (pos + 16 <= len) {
+      if (CheckAscii && pos + 16 <= len) {
         uint64_t v1, v2;
         std::memcpy(&v1, data + pos, sizeof(uint64_t));
         std::memcpy(&v2, data + pos + sizeof(uint64_t), sizeof(uint64_t));
@@ -585,27 +709,53 @@ validate_with_errors_tail(BytePtr data, size_t len, size_t pos) noexcept {
   return result(error_code::SUCCESS, len);
 }
 
+simdutf_never_inline simdutf_warn_unused result validate_with_errors_tail_cold(
+    const uint8_t *p, size_t len, size_t pos) noexcept {
+  return validate_with_errors_tail<const uint8_t *, false>(p, len, pos);
+}
+
+simdutf_really_inline simdutf_warn_unused result
+validate_with_errors_swar_short(const uint8_t *p, size_t len) noexcept {
+  size_t dummy_c = 0, dummy_f = 0;
+  if (validate_swar_short<false>(p, len, dummy_c, dummy_f)) {
+    return result(error_code::SUCCESS, len);
+  }
+  return validate_with_errors_tail_cold(p, len, 0);
+}
+
+simdutf_never_inline simdutf_warn_unused result
+validate_with_errors_swar_long(const uint8_t *p, size_t len) noexcept {
+  size_t dummy_c = 0, dummy_f = 0;
+  const size_t pos =
+      valid_prefix_swar_long<true, false>(p, len, dummy_c, dummy_f);
+  if (pos == len) {
+    return result(error_code::SUCCESS, len);
+  }
+  return validate_with_errors_tail<const uint8_t *, false>(p, len, pos);
+}
+
+simdutf_really_inline simdutf_warn_unused result
+validate_with_errors_swar(const uint8_t *p, size_t len) noexcept {
+  if (len <= 32) {
+    return validate_with_errors_swar_short(p, len);
+  }
+  return validate_with_errors_swar_long(p, len);
+}
+
 template <class BytePtr>
 simdutf_constexpr23 simdutf_warn_unused result
 validate_with_errors(BytePtr data, size_t len) noexcept {
   static_assert(
       std::is_same<typename std::decay<decltype(*data)>::type, uint8_t>::value,
       "dereferencing the data pointer must result in a uint8_t");
-  size_t pos = 0;
 #if SIMDUTF_CPLUSPLUS23
-  if !consteval
-#endif
-  {
-    if (len >= 8) {
-      size_t dummy_c = 0, dummy_f = 0;
-      pos = valid_prefix_swar_impl<true, false>(to_byte_ptr(data), len, dummy_c,
-                                                dummy_f);
-      if (pos == len) {
-        return result(error_code::SUCCESS, len);
-      }
-    }
+  if !consteval {
+    return validate_with_errors_swar(to_byte_ptr(data), len);
   }
-  return validate_with_errors_tail(data, len, pos);
+  return validate_with_errors_tail<BytePtr, false>(data, len, 0);
+#else
+  return validate_with_errors_swar(to_byte_ptr(data), len);
+#endif
 }
 
 simdutf_really_inline simdutf_warn_unused result
@@ -645,7 +795,7 @@ inline simdutf_warn_unused result rewind_and_validate_with_errors(
 }
 
 // credit: based on code from Google Fuchsia (Apache Licensed)
-template <class BytePtr>
+template <class BytePtr, bool CheckAscii = true>
 simdutf_constexpr23 simdutf_warn_unused utf8_result
 validate_with_counts_tail(BytePtr data, size_t len, size_t pos,
                           size_t continuations, size_t four_byte) noexcept {
@@ -655,7 +805,7 @@ validate_with_counts_tail(BytePtr data, size_t len, size_t pos,
     if !consteval
 #endif
     {
-      if (pos + 16 <= len) {
+      if (CheckAscii && pos + 16 <= len) {
         uint64_t v1, v2;
         std::memcpy(&v1, data + pos, sizeof(uint64_t));
         std::memcpy(&v2, data + pos + sizeof(uint64_t), sizeof(uint64_t));
@@ -760,28 +910,57 @@ validate_with_counts_tail(BytePtr data, size_t len, size_t pos,
   return utf8_result(error_code::SUCCESS, pos, continuations, four_byte);
 }
 
+simdutf_never_inline simdutf_warn_unused utf8_result
+validate_with_counts_tail_cold(const uint8_t *p, size_t len, size_t pos,
+                               size_t continuations,
+                               size_t four_byte) noexcept {
+  return validate_with_counts_tail<const uint8_t *, false>(
+      p, len, pos, continuations, four_byte);
+}
+
+simdutf_really_inline simdutf_warn_unused utf8_result
+validate_with_counts_swar_short(const uint8_t *p, size_t len) noexcept {
+  size_t continuations = 0, four_byte = 0;
+  if (validate_swar_short<true>(p, len, continuations, four_byte)) {
+    return utf8_result(error_code::SUCCESS, len, continuations, four_byte);
+  }
+  return validate_with_counts_tail_cold(p, len, 0, 0, 0);
+}
+
+simdutf_never_inline simdutf_warn_unused utf8_result
+validate_with_counts_swar_long(const uint8_t *p, size_t len) noexcept {
+  size_t continuations = 0, four_byte = 0;
+  const size_t pos =
+      valid_prefix_swar_long<true, true>(p, len, continuations, four_byte);
+  if (pos == len) {
+    return utf8_result(error_code::SUCCESS, len, continuations, four_byte);
+  }
+  return validate_with_counts_tail<const uint8_t *, false>(
+      p, len, pos, continuations, four_byte);
+}
+
+simdutf_really_inline simdutf_warn_unused utf8_result
+validate_with_counts_swar(const uint8_t *p, size_t len) noexcept {
+  if (len <= 32) {
+    return validate_with_counts_swar_short(p, len);
+  }
+  return validate_with_counts_swar_long(p, len);
+}
+
 template <class BytePtr>
 simdutf_constexpr23 simdutf_warn_unused utf8_result
 validate_with_counts(BytePtr data, size_t len) noexcept {
   static_assert(
       std::is_same<typename std::decay<decltype(*data)>::type, uint8_t>::value,
       "dereferencing the data pointer must result in a uint8_t");
-  size_t pos = 0;
-  size_t continuations = 0;
-  size_t four_byte = 0;
 #if SIMDUTF_CPLUSPLUS23
-  if !consteval
-#endif
-  {
-    if (len >= 8) {
-      pos = valid_prefix_swar_impl<true, true>(to_byte_ptr(data), len,
-                                               continuations, four_byte);
-      if (pos == len) {
-        return utf8_result(error_code::SUCCESS, len, continuations, four_byte);
-      }
-    }
+  if !consteval {
+    return validate_with_counts_swar(to_byte_ptr(data), len);
   }
-  return validate_with_counts_tail(data, len, pos, continuations, four_byte);
+  return validate_with_counts_tail<BytePtr, false>(data, len, 0, 0, 0);
+#else
+  return validate_with_counts_swar(to_byte_ptr(data), len);
+#endif
 }
 
 simdutf_really_inline simdutf_warn_unused utf8_result

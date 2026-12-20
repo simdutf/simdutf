@@ -46,7 +46,7 @@ template <class checker>
 bool generic_validate_utf8(const uint8_t *input, size_t length) {
   // Short inputs avoid 64-byte stack zeroing + memcpy + store-forwarding stall.
   if (length < 32) {
-    return scalar::utf8::validate(input, length);
+    return scalar::utf8::validate_swar_short(input, length);
   }
   checker c{};
   buf_block_reader<64> reader(input, length);
@@ -98,7 +98,7 @@ bool generic_validate_utf8(const char *input, size_t length) {
 template <class checker>
 result generic_validate_utf8_with_errors(const uint8_t *input, size_t length) {
   if (length < 32) {
-    return scalar::utf8::validate_with_errors(input, length);
+    return scalar::utf8::validate_with_errors_swar_short(input, length);
   }
   checker c{};
   buf_block_reader<64> reader(input, length);
@@ -149,7 +149,7 @@ template <class checker>
 utf8_result generic_validate_utf8_with_counts(const uint8_t *input,
                                               size_t length) {
   if (length < 32) {
-    return scalar::utf8::validate_with_counts(input, length);
+    return scalar::utf8::validate_with_counts_swar_short(input, length);
   }
   checker c{};
   buf_block_reader<64> reader(input, length);
