@@ -94,21 +94,22 @@ static void check_base64(const implementation &impl, size_t iterations) {
   }
 }
 
-// The input claims a length of a million units, but the page that follows the
-// first error (plus 256 units) is not readable: a kernel that does not stop
+// The input claims a length of a million units, but nothing after the first
+// error (plus 256 units) is readable: a kernel that does not stop
 // near the error crashes.
 static void check_early_exit(const implementation &impl) {
   const size_t page = size_t(sysconf(_SC_PAGESIZE));
   const size_t readable = 4 * page;
-  char *map =
-      static_cast<char *>(mmap(nullptr, readable + page, PROT_READ | PROT_WRITE,
-                               MAP_PRIVATE | MAP_ANON, -1, 0));
-  if (map == MAP_FAILED || mprotect(map + readable, page, PROT_NONE) != 0) {
+  const size_t claimed = 1000000;
+  const size_t guard = (claimed * sizeof(char16_t) + page - 1) / page * page;
+  char *map = static_cast<char *>(mmap(nullptr, readable + guard,
+                                       PROT_READ | PROT_WRITE,
+                                       MAP_PRIVATE | MAP_ANON, -1, 0));
+  if (map == MAP_FAILED || mprotect(map + readable, guard, PROT_NONE) != 0) {
     fail(impl, "cannot map memory");
     return;
   }
   const char16_t fill[] = {u'a', u'\u00e9', u'\u4e00'};
-  const size_t claimed = 1000000;
   std::vector<char> out(3 * claimed + 64);
   for (int big = 0; big < 2; big++) {
     for (char16_t f : fill) {
@@ -135,7 +136,7 @@ static void check_early_exit(const implementation &impl) {
       }
     }
   }
-  munmap(map, readable + page);
+  munmap(map, readable + guard);
 }
 
 int main(int argc, char **argv) {
