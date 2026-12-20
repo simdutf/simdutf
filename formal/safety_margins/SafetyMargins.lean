@@ -26,8 +26,7 @@ import SafetyMargins.SawError
 import SafetyMargins.ReplacementRest
 import SafetyMargins.ValidatorSound
 import SafetyMargins.RvvExact
-import SafetyMargins.ValidDynamic
-import SafetyMargins.ValidHybrid
+import SafetyMargins.ValidMargin
 import SafetyMargins.Scalar
 import SafetyMargins.ReplacementClose
 import SafetyMargins.LoadsRest

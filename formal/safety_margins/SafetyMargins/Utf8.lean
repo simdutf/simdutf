@@ -481,7 +481,7 @@ theorem la_924_tight :
 
 A valid string is described by the list of its character lengths. These
 lemmas describe the bytes after a character boundary (`ValidExact.tail_expand`);
-`ValidDynamic` bounds the `convert_valid` stores with the dynamic margin. -/
+`ValidMargin` bounds the `convert_valid` stores with them. -/
 
 def bytes : List Nat → Nat
   | [] => 0

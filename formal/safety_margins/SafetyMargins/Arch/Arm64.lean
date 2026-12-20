@@ -242,21 +242,18 @@ theorem arm_fff_tight :
 /-! ## `convert_valid` (valid input only)
 
 src/generic/utf8_to_utf16/valid_utf8_to_utf16.h:20 and
-src/generic/utf8_to_utf32/valid_utf8_to_utf32.h:15-19 use fixed margin 12, then
-one dynamic block with 2 leading bytes for UTF-16 and 3 for UTF-32. On valid
+src/generic/utf8_to_utf32/valid_utf8_to_utf32.h:15-19 use a fixed margin of 12. On valid
 input the arm64 UTF-16 paths overshoot their output by at most 2 (`0xaaa`,
 `idx < 64`; `0x888` is exact on valid input) and the UTF-32 paths by at most
-4 (`0xfff`); the 1-byte/2-byte block sets the UTF-16 fixed margin.
-`ValidHybrid` proves the stores and loads (`ValidHybrid.hyb_utf16_safe`,
-`ValidHybrid.hyb_utf32_safe`), that fixed margin 11 fails for both
-(`ValidHybrid.fix16_block`, `ValidHybrid.fix32_x86`), that `K = 2` fails for
-UTF-32 (`ValidHybrid.k32_x86`) and that `K = 1` reads past the input for
-UTF-16 (`ValidHybrid.k16_arm_read`). -/
+4 (`0xfff`); the 1-byte/2-byte block sets the UTF-16 margin. `ValidMargin`
+proves the stores and loads (`ValidMargin.valid_utf16_safe`,
+`ValidMargin.valid_utf32_safe`) and that 11 fails for both
+(`ValidMargin.fix16_block`, `ValidMargin.fix32_x86`). -/
 
 /-! ## The 12-byte loop on arm64 -/
 
 /-- The UTF-16 12-byte loop alone needs `K = 2` on arm64 (the header's 4 comes
-from `Block12`; the extra block of `convert_valid` uses 2): the stores fit
+from `Block12`): the stores fit
 (`okK 2`), the 16-byte loads at `pos + 51` stay in the input (`read_ok`), and
 `K = 1` fails the stores (`arm_888_tight`), and its loop test does not
 guarantee the loads (`read_K1_fails`). -/

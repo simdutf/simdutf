@@ -1,6 +1,6 @@
 import SafetyMargins.ReplacementRest
 import SafetyMargins.ValidatorSound
-import SafetyMargins.ValidHybrid
+import SafetyMargins.ValidMargin
 /-
 The hypotheses of the conversions with replacement, discharged from the loop
 models, and the two `_safe` entry points not modelled before.
@@ -22,10 +22,9 @@ results are results of a loop model, composing the existing models:
   (`rewind_store`: the bytes it steps back over weigh at most 2 units). Each
   ends at most 4 units past `L` of a valid prefix (`kstore_spec`).
 * **`CVSpec`** (`cvspec_of_model`): `convert_valid` is `ValidExact.VX` and
-  the scalar tail, the fixed-margin loop and the extra block
-  (`ValidHybrid.HX`); its stores fit by `ValidHybrid.hyb_store16` (fixed
-  margin 12, extra block `K = 3` with deficit 4, `K = 2` with deficit 2 on
-  arm64) and `ValidHybrid.fixed_block16`, `vx_ascii_store`, `vx_tail`.
+  the scalar tail, the fixed-margin loop
+  (`ValidMargin.HX`); its stores fit by `ValidMargin.fixed_store16` (margin
+  12, deficit 4, or 2 on arm64) and `ValidMargin.fixed_block16`, `vx_ascii_store`, `vx_tail`.
 * **`VKSpec`** (`vkspec_of_model`): `vk` is the vector loop over the path
   table (`vkLoop`, the cursor at `L` of the consumed units, `safe_of_paths`'
   store bound per iteration) and the scalar `convert_with_errors<…, false>`
@@ -284,41 +283,36 @@ theorem genericKernels_gap4 : ∀ k ∈ genericKernels, gap4 k.2 = true := by
 `convert_valid_prefix` (src/utf8_to_utf16_with_replacement.inl.h:26-34) is
 `convert_valid_utf8_to_utf16{le,be}`, which for westmere, haswell, arm64,
 ppc64, lsx and lasx is `utf8_to_utf16::convert_valid`
-(src/generic/utf8_to_utf16/valid_utf8_to_utf16.h:9-113): the loop
-`ValidHybrid.HX` (blocks on the fixed margin 12, :20-75; then at most one block on the dynamic
-margin of 3 leading bytes, 2 on arm64, :83-115), then the scalar `convert_valid` on the rest (:123-124), which
-writes `L` of the rest, one character at a time. Its stores (`CVStore`): a
+(src/generic/utf8_to_utf16/valid_utf8_to_utf16.h:9-86): the loop
+`ValidMargin.HX` (blocks on the fixed margin 12, :20-75), then the scalar
+`convert_valid` on the rest (:83-84), which writes `L` of the rest, one character at a time. Its stores (`CVStore`): a
 call storing `s ≤ p + d` units at the cursor (`d = 4`, or `d = 2` on arm64,
 the per-path deficits of `ValidExact`), a 64-unit ASCII block (:25-28), the
 scalar tail. -/
 
-/-- The extra block that goes with deficit `d`: 3 leading bytes, 2 on arm64
-(`d = 2`). -/
-def cvExtra (d : Nat) : Option Nat := if d = 2 then some 2 else some 3
-
 inductive CVStore (d m : Nat) (bs : List Nat) : Nat → Prop
-  | call (pos t o c p s : Nat) (sc : Bool)
-      (h : ValidHybrid.HX w16 m (cvExtra d) bs true pos t o sc) (ht : t < pos + 52)
+  | call (pos t o c p s : Nat)
+      (h : ValidMargin.HX w16 m bs true pos t o) (ht : t < pos + 52)
       (hx : Exact.XStep (bs.map w16) t c p) (hd : t + c + 1 ≤ pos + 64) (hs : s ≤ p + d) :
       CVStore d m bs (o + s)
-  | ascii (t o : Nat) (sc sc' : Bool)
-      (h : ValidHybrid.HX w16 m (cvExtra d) bs false t t o sc)
-      (hh : ValidHybrid.head m (cvExtra d) bs t sc = some sc')
+  | ascii (t o : Nat)
+      (h : ValidMargin.HX w16 m bs false t t o)
+      (hh : t + 64 + m ≤ bs.length)
       (hascii : ∀ i, i < 64 → bs.getD (t + i) 0 < 0x80) : CVStore d m bs (o + 64)
-  | block (t o i : Nat) (sc : Bool) (h : ValidHybrid.HX w16 m (cvExtra d) bs false t t o sc)
-      (hh : ValidHybrid.head m (cvExtra d) bs t sc = some false) (h12 : Block12.Is12 bs t)
+  | block (t o i : Nat) (h : ValidMargin.HX w16 m bs false t t o)
+      (hh : t + 64 + m ≤ bs.length) (h12 : Block12.Is12 bs t)
       (hi : i < 8) : CVStore d m bs (Block12.storeEnd (bs.map w16) t o i)
-  | tailAscii (t o a : Nat) (sc : Bool) (h : ValidHybrid.HX w16 m (cvExtra d) bs false t t o sc)
+  | tailAscii (t o a : Nat) (h : ValidMargin.HX w16 m bs false t t o)
       (ha : t + a ≤ bs.length) (hascii : ∀ i, i < a → bs.getD (t + i) 0 < 0x80) :
       CVStore d m bs (o + a)
-  | tail (t o : Nat) (sc : Bool) (h : ValidHybrid.HX w16 m (cvExtra d) bs false t t o sc) :
+  | tail (t o : Nat) (h : ValidMargin.HX w16 m bs false t t o) :
       CVStore d m bs (o + L ((bs.map w16).drop t))
 
 /-- A result `(returned units, end of stores)` of the model: the loop exits
 at some head `(t, o)` and the tail adds `L` of the rest; the end of the
 stores is one of the stores, or 0. -/
 def CVOut (d m : Nat) (bs : List Nat) (r : Nat × Nat) : Prop :=
-  (∃ t o sc, ValidHybrid.HX w16 m (cvExtra d) bs false t t o sc ∧
+  (∃ t o, ValidMargin.HX w16 m bs false t t o ∧
     r.1 = o + L ((bs.map w16).drop t)) ∧
   (r.2 = 0 ∨ ∃ s, CVStore d m bs s ∧ r.2 ≤ s)
 
@@ -329,21 +323,21 @@ def CVMargin (d m : Nat) : Prop := (d = 4 ∨ d = 2) ∧ m = 12
 theorem cvstore_le (d m : Nat) (hdm : CVMargin d m) (bs : List Nat) (hv : Valid8 bs) (s : Nat)
     (h : CVStore d m bs s) : s ≤ L (bs.map w16) := by
   cases h with
-  | call pos t o c p s sc h ht hx hd hs =>
-    exact ValidHybrid.hyb_store16 hv h ht hx hd
-      (by rcases hdm with ⟨rfl | rfl, rfl⟩ <;> decide)
-      (fun K hk => by rcases hdm with ⟨rfl | rfl, rfl⟩ <;> simp [cvExtra] at hk <;> omega) hs
-  | ascii t o sc sc' h hh hascii =>
-    exact ValidExact.vx_ascii_store ValidExact.wok_w16 hv (ValidHybrid.hx_vx _ _ _ _ _ h).1
-      (ValidHybrid.head_admit hh).len hascii
-  | block t o i sc h hh h12 hi =>
+  | call pos t o c p s h ht hx hd hs =>
+    have hl := ValidMargin.hx_vx _ _ _ _ h
+    exact ValidMargin.fixed_store16 hv hl.1 ht hx hd (hl.2 rfl)
+      (by rcases hdm with ⟨rfl | rfl, rfl⟩ <;> decide) hs
+  | ascii t o h hh hascii =>
+    exact ValidExact.vx_ascii_store ValidExact.wok_w16 hv (ValidMargin.hx_vx _ _ _ _ h).1
+      (by omega) hascii
+  | block t o i h hh h12 hi =>
     obtain ⟨-, rfl⟩ := hdm
-    exact ValidHybrid.fixed_block16 hv (ValidHybrid.hx_vx _ _ _ _ _ h).1 (ValidHybrid.head_fixed hh)
+    exact ValidMargin.fixed_block16 hv (ValidMargin.hx_vx _ _ _ _ h).1 hh
       h12 hi
-  | tailAscii t o a sc h ha hascii =>
-    exact ValidHybrid.hyb_tail_ascii ValidExact.wok_w16 hv (ValidHybrid.hx_vx _ _ _ _ _ h).1 ha hascii
-  | tail t o sc h =>
-    exact Nat.le_of_eq (ValidExact.vx_tail ValidExact.wok_w16 hv (ValidHybrid.hx_vx _ _ _ _ _ h).1).1
+  | tailAscii t o a h ha hascii =>
+    exact ValidMargin.valid_tail_ascii ValidExact.wok_w16 hv (ValidMargin.hx_vx _ _ _ _ h).1 ha hascii
+  | tail t o h =>
+    exact Nat.le_of_eq (ValidExact.vx_tail ValidExact.wok_w16 hv (ValidMargin.hx_vx _ _ _ _ h).1).1
 
 /-- **`CVSpec` holds for the generic `convert_valid`.** Any function that
 returns, on valid input, a result of the model is exact and stores inside
@@ -351,9 +345,9 @@ returns, on valid input, a result of the model is exact and stores inside
 theorem cvspec_of_model (d m : Nat) (hdm : CVMargin d m) (CV : List Nat → Nat × Nat)
     (hCV : ∀ v, Valid8 v → CVOut d m v (CV v)) : ReplacementRest.CVSpec CV := by
   intro v hv
-  obtain ⟨⟨t, o, sc, hx, h1⟩, h2⟩ := hCV v hv
+  obtain ⟨⟨t, o, hx, h1⟩, h2⟩ := hCV v hv
   refine ⟨by rw [h1]; exact (ValidExact.vx_tail ValidExact.wok_w16 hv
-    (ValidHybrid.hx_vx _ _ _ _ _ hx).1).1, ?_⟩
+    (ValidMargin.hx_vx _ _ _ _ hx).1).1, ?_⟩
   rcases h2 with h0 | ⟨s, hs, hle⟩
   · rw [h0]; exact Nat.zero_le _
   · exact Nat.le_trans hle (cvstore_le d m hdm v hv s hs)
@@ -1101,7 +1095,7 @@ theorem kScalar_out (xm : Bool) (ps : List MPath) (win : List Nat) (hne : win �
 def cvScalar (v : List Nat) : Nat × Nat := (L (v.map w16), 0)
 
 theorem cvScalar_out (d m : Nat) (v : List Nat) : CVOut d m v (cvScalar v) :=
-  ⟨⟨0, 0, _, ValidHybrid.HX.start, by simp [cvScalar]⟩, Or.inl rfl⟩
+  ⟨⟨0, 0, ValidMargin.HX.start, by simp [cvScalar]⟩, Or.inl rfl⟩
 
 /-- **The UTF-8 → UTF-16 entry point with these kernels**: no hypothesis
 but `ULSpec`. -/

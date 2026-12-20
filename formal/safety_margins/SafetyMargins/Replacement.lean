@@ -666,7 +666,7 @@ theorem rreach_inv (xs : List Nat) (pos written : Nat) (h : RReach xs pos writte
     rw [← ih, this, hm]; omega
 
 /-- U+FFFD stores (:149, :198, :243), `convert_valid_prefix` stores bounded by
-the units of the valid run (`ValidDynamic.dyn_store`), and
+the units of the valid run (`ValidMargin.fixed_store16`), and
 `finish_with_scalar` (:89-108, writing `count` of the rest one unit at a time)
 end inside the buffer. A nested `transcode` on the rest (:235, :259) whose own
 stores end within `count (xs.drop pos)` does too. -/

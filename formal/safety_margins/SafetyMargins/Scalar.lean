@@ -216,9 +216,9 @@ def mask80 : Nat → Nat
 
 theorem mask80_8 : mask80 8 = 0x8080808080808080 := by decide
 
-/-- The 16-byte test of `utf8_to_utf16.h:25-32`, `utf8_to_utf32.h:25-32`,
-`utf8_to_latin1.h:27-35`, `valid_utf8_to_latin1.h:27-36` and
-`latin1_to_utf8.h:28-37` (all in include/simdutf/scalar/). -/
+/-- The 16-byte test of `include/simdutf/scalar/utf8_to_utf16/utf8_to_utf16.h:25-32`, `include/simdutf/scalar/utf8_to_utf32/utf8_to_utf32.h:25-32`,
+`include/simdutf/scalar/utf8_to_latin1/utf8_to_latin1.h:27-35`, `include/simdutf/scalar/utf8_to_latin1/valid_utf8_to_latin1.h:27-36` and
+`latin1_to_utf8.h:28-37` (in include/simdutf/scalar/latin1_to_utf8/). -/
 def probe16 (xs : List Nat) : Bool := (word8 xs 0 ||| word8 xs 8) &&& 0x8080808080808080 == 0
 
 /-- The 8-byte test of include/simdutf/scalar/utf8_to_utf16/valid_utf8_to_utf16.h:24-28 and
@@ -655,10 +655,10 @@ include/simdutf/scalar/utf8_to_utf16/utf8_to_utf16.h:295-342,
 include/simdutf/scalar/utf8_to_utf32/utf8_to_utf32.h:247-293 and
 include/simdutf/scalar/utf8_to_latin1/utf8_to_latin1.h:174-220. `pre` are the
 `prior_bytes` bytes before `buf`, `xs` the bytes from `buf` on. The loop
-(utf8_to_utf16.h:308-321) looks at `buf[-i]` for `i = 0 .. how_far_back`
-(`prior_bytes`; `min(3, prior_bytes)` in utf8_to_utf32.h:252-255) and stops
+(include/simdutf/scalar/utf8_to_utf16/utf8_to_utf16.h:308-321) looks at `buf[-i]` for `i = 0 .. how_far_back`
+(`prior_bytes`; `min(3, prior_bytes)` in include/simdutf/scalar/utf8_to_utf32/utf8_to_utf32.h:252-255) and stops
 at the first byte that is not a continuation byte: if `i > 0` and that byte
-is ASCII it returns without writing (:312-316); otherwise it converts from
+is ASCII it returns without writing (include/simdutf/scalar/utf8_to_utf16/utf8_to_utf16.h:312-316); otherwise it converts from
 there (:317-319, :337). If there is none it returns without writing
 (:330-336). -/
 

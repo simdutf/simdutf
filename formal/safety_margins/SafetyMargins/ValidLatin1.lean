@@ -252,7 +252,7 @@ theorem la_read_K1 :
   exact Reach.call 0 44 38 51 44 h4 (by decide) (Step.conv 44 38 7 6 (by decide) (by decide) (by decide))
 
 /-- 24 ASCII bytes, seven `é`, 5 ASCII, two `é`, 16 ASCII, `é`, 2 ASCII:
-67 bytes of valid UTF-8, used by `ValidDynamic` and `ValidHybrid`. -/
+67 bytes of valid UTF-8, used by `ValidMargin.v32fix`. -/
 def lvTight : List Nat :=
   List.replicate 24 0x41 ++ (List.replicate 7 [0xC3, 0xA9]).flatten ++
     List.replicate 5 0x41 ++ (List.replicate 2 [0xC3, 0xA9]).flatten ++

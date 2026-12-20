@@ -25,8 +25,8 @@ model of the loop (`VX`), as `ValidLatin1.lean` does for
   on a character boundary (`vx_inv`);
 * the bytes after a boundary are complete characters (`tail_expand`).
 
-`ValidDynamic.lean` models the loop test and proves the stores and loads with
-the header's `K`, end to end with the scalar tail.
+`ValidMargin.lean` adds the loop test and proves the stores and loads with the
+headers' margins, end to end with the tails.
 -/
 namespace SafetyMargins.ValidExact
 open SafetyMargins SafetyMargins.Utf8 SafetyMargins.Validator SafetyMargins.Exact
@@ -692,7 +692,7 @@ theorem tail_expand {bs : List Nat} (hv : Valid8 bs) {t : Nat} (hb : Bd bs t) :
 
 /-! ## The stores
 
-What the store bounds of `ValidDynamic` use: the cursor after a call, the
+What the store bounds of `ValidMargin` use: the cursor after a call, the
 ASCII block, the scalar tail, and that a table call ends by `pos + 63`. What
 stays read from the C++ is, per path, the deficit `s ≤ p + d` (as for the
 `okK` lists) and that a call ends by `pos + 63` (`hd`; the end-of-code-point

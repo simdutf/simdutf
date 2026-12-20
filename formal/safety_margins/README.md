@@ -50,8 +50,7 @@ of the replacement files) use `decide +kernel`, checked by the Lean kernel.
 | `SafetyMargins/ReplacementRest.lean` | the Ice Lake replacement length, the window boundary, the whole UTF-8 → UTF-16 driver, the `_safe` UTF-16 → UTF-8 entry points (§7) |
 | `SafetyMargins/ValidatorSound.lean` | the SIMD UTF-8 validator accepts exactly valid UTF-8; the replacement driver end to end (§7) |
 | `SafetyMargins/RvvExact.lean` | every rvv kernel, on its lane values (§7) |
-| `SafetyMargins/ValidDynamic.lean` | the dynamic margin of `convert_valid`: the backward scan, stores and loads in the blocks it admits (§4) |
-| `SafetyMargins/ValidHybrid.lean` | `convert_valid` as the headers run it, the fixed-margin loop then at most one dynamic block: stores and loads end to end on valid input, and valid inputs on which one less fails (§4) |
+| `SafetyMargins/ValidMargin.lean` | `convert_valid` as the headers run it, on a fixed margin: stores and loads end to end on valid input, and valid inputs on which one less fails (§4) |
 | `check_citations.py` | checks that every C++ `file:line` cited in the Lean files exists, and that every cited loop test is a loop; `file@commit:line` cites an older version (§6) |
 | `SafetyMargins/IcelakeReal.lean` | the Ice Lake UTF-16 loops on the unit values, which discharge the data hypotheses of `safe_utf16to32_real` and `safe_utf16to8_real` (§7) |
 | `SafetyMargins/Scalar.lean` | the scalar code: every `scalar::` converter, `rewind_and_convert_with_errors` and the scalar fallbacks inside the vector loops write at most `L` of what they are given; the charge of `Basic.written` for the tail is met (§8) |
@@ -330,71 +329,55 @@ that starts on a continuation byte, and the tail is scalar.
 - **`valid_latin1_tail`.** The scalar tail writes one byte per leading byte,
   `L` of the rest, after a cursor at most `L` of the consumed bytes.
 
-## 4. `convert_valid` on valid UTF-8 (`ValidDynamic.lean`, `ValidHybrid.lean`)
+## 4. `convert_valid` on valid UTF-8 (`ValidMargin.lean`)
 
 `valid_utf8_to_utf16.h` and `valid_utf8_to_utf32.h` used a fixed
-`safety_margin` of 16 bytes. They now run their block loop on a smaller fixed
-margin. After the loop they scan back once from the end for 3 leading bytes
-(2 for UTF-16 on arm64 and for UTF-32 on lsx and lasx; the dynamic margin of
-§3) and convert one more block with the 12-byte loop if it admits it; fewer
-than 64 bytes then remain, and the tails finish.
+`safety_margin` of 16 bytes. They now use the least fixed margin.
 
-| header | target | fixed margin | extra block |
-|---|---|---|---|
-| `valid_utf8_to_utf16.h` | westmere, haswell, ppc64, lsx, lasx | 12 | `K = 3` |
-| `valid_utf8_to_utf16.h` | arm64 | 12 | `K = 2` |
-| `valid_utf8_to_utf32.h` | westmere, haswell, ppc64, arm64 | 12 | `K = 3` |
-| `valid_utf8_to_utf32.h` | lsx, lasx | 4 | `K = 2` (the loads; the stores need 1) |
+| header | target | fixed margin |
+|---|---|---|
+| `valid_utf8_to_utf16.h` | all | 12 |
+| `valid_utf8_to_utf32.h` | westmere, haswell, ppc64, arm64 | 12 |
+| `valid_utf8_to_utf32.h` | lsx, lasx | 4 |
 
-- **The loop.** `ValidHybrid.head` decides whether a block runs: the fixed
-  test in the loop, then once the test of the extra block, then nothing. `HX`
-  is the loop model `ValidExact.VX` with that test at each block head.
-  `hx_vx`: every block it runs passes the fixed or the dynamic test.
-  `ValidDynamic.scanLoop` transcribes the backward scan, and
-  `safetyMargin_eq` shows that it is `tk K` of the weights plus 1.
+- **The loop.** `HX` is the loop model `ValidExact.VX` with the loop test at
+  each block head (`hx_vx`).
 - **Stores of the 12-byte loop.** On valid input the cursor is exact and every
   call starts on a leading byte (`ValidExact.vx_inv`, `vx_after_call`). A call
   that produces `p` units stores at most `p + d`: `d = 4` on x86, POWER and
   LoongArch for UTF-16 and on x86, POWER and arm64 for UTF-32; `d = 2` on
-  arm64 for UTF-16 and on LoongArch for UTF-32. In a block the fixed margin
-  `m` admitted, the `1 + m` bytes after the call are complete characters
-  (`ValidExact.tail_expand`), one UTF-16 unit per 3 bytes and one code point
-  per 4, so the stores need `3 d ≤ m + 3` (`fixed_store16`: 9, or 3 on arm64)
-  or `4 d ≤ m + 4` (`fixed_store32`: 12 and 4). In the extra block, the
-  leading byte after the call and the `K` leading bytes after the block pay
-  one unit each, so `K ≥ d - 1` (`ValidDynamic.dyn_store`).
+  arm64 for UTF-16 and on LoongArch for UTF-32. The `1 + m` bytes after the
+  call are complete characters (`ValidExact.tail_expand`), one UTF-16 unit per
+  3 bytes and one code point per 4, so the stores need `3 d ≤ m + 3`
+  (`fixed_store16`: 9, or 3 on arm64) or `4 d ≤ m + 4` (`fixed_store32`: 12
+  and 4).
 - **Stores of a 1-byte/2-byte block (`fixed_block16`).** This sets the UTF-16
   margin to 12 on every target. The last store writes 8 units for bytes 56 to
   63; when byte 63 is a lead they hold as few as 3 leading bytes before it,
   and the 13 bytes from it give at least 5 units.
-- **Loads.** The 16-byte loads at `pos + 51` need a fixed margin of at least
-  3 or `K ≥ 2` (`hyb_load`, `ValidDynamic.dyn_load`).
-- **End to end.** `hyb_utf16_safe` and `hyb_utf32_safe`: on valid input,
-  with each target's constants, every store (calls, blocks, ASCII, the scalar
+- **Loads.** The 16-byte loads at `pos + 51` need a margin of at least 3
+  (`valid_loads`).
+- **End to end.** `valid_utf16_safe` and `valid_utf32_safe`: on valid input,
+  with each target's margin, every store (calls, blocks, ASCII, the scalar
   tail, `Scalar.valid8to16_le`, `valid8to32_le`) is within `L`, and every
   load inside the input.
 
-One less fails on a valid input, through `HX`: with the lowered constant
-`head` runs the block at 0; with the header's constants it runs no block
-there, the extra block included.
+One less fails on a valid input, through `HX`: the loop then runs the block at
+0, which it does not run with the header's margin.
 
 | control | targets | input | failure |
 |---|---|---|---|
-| `fix16_block`: fixed 11 | all, UTF-16 | `v16fix`, 75 bytes | the last store of the 1-byte/2-byte block at 0 ends one past `L` |
-| `k16_x86`: `K = 2` | westmere, haswell, ppc64 UTF-16 | `lvTight`, 67 bytes | `0xfff` at 51: 16 units for 12, one past `L` |
-| `fix32_x86`: fixed 11 | westmere, haswell, ppc64, arm64 UTF-32 | `v32fix`, 75 bytes | same |
-| `k32_x86`: `K = 2` | westmere, haswell, ppc64, arm64 UTF-32 | `lvTight` | same |
-| `k16_la`: `K = 2` | lsx, lasx UTF-16 | `la924b`, 68 bytes | `0x924` at 51: 8 units for 4 |
-| `fix32_la`: fixed 3 | lsx, lasx UTF-32 | `la32fix`, 67 bytes | `0xaaa` at 51: 8 units for 6 |
-| `k16_arm_read`: `K = 1` | arm64 UTF-16 | `laRead`, 66 bytes | the call at 51 loads byte 66 |
-| `k32_la_read`: `K = 1` | lsx, lasx UTF-32 | `laRead`, 66 bytes | same |
+| `fix16_block`: 11 | all, UTF-16 | `v16fix`, 75 bytes | the last store of the 1-byte/2-byte block at 0 ends one past `L` |
+| `fix32_x86`: 11 | westmere, haswell, ppc64, arm64 UTF-32 | `v32fix`, 75 bytes | `0xfff` at 51: 16 units for 12, one past `L` |
+| `fix32_la`: 3 | lsx, lasx UTF-32 | `la32fix`, 67 bytes | `0xaaa` at 51: 8 units for 6 |
 
-The inputs, in hex: `lvTight` is `41`×24, `C3 A9`×7, `41`×5, `C3 A9`×2,
-`41`×16, `C3 A9 41 41`; `v32fix` replaces its last 4 bytes by
-`F0 9F 98 80`×3. `v16fix` is `41`×55, `C3 A9`×4, `E3 81 82`×4. `la924b` is
-`41`×32, `E3 81 82`×4, `C3 A9`×2, `41`, `C3 A9`, `E3 81 82`×5, `41 41`.
-`la32fix` is `41`×32, `C3 A9`×7, `41`×5, `C3 A9`×6, `F0 9F 98 80`. `laRead` is
-`41`×32, `C3 A9`×7, `41`×20.
+The inputs, in hex: `v16fix` is `41`×55, `C3 A9`×4, `E3 81 82`×4. `v32fix` is
+`41`×24, `C3 A9`×7, `41`×5, `C3 A9`×2, `41`×16, `F0 9F 98 80`×3. `la32fix` is
+`41`×32, `C3 A9`×7, `41`×5, `C3 A9`×6, `F0 9F 98 80`.
+
+The validating decoders use the dynamic margin of §3 and can convert one more
+block near the end of the input. An extra block on that margin was tried here
+and removed: on haswell it made `convert_valid` slower on short ASCII inputs.
 
 These functions require valid input. On invalid input no fixed margin bounds
 them, because a tail of continuation bytes has `L = 0`. The same holds for
@@ -487,7 +470,7 @@ Every loop now uses its optimal margin, for each target.
   width `s` in `reach_count`, `reach_row`, `reach_arm_888`, `reach_lasx_888`
   and `xreach_okK`. Those theorems discharge the lead budget. The eight
   stores of the 1-byte/2-byte kernels are read from the C++ in the same way.
-- **`convert_valid`.** `ValidDynamic` and `ValidHybrid` assume the deficit `s ≤ p + d` of each
+- **`convert_valid`.** `ValidMargin` assumes the deficit `s ≤ p + d` of each
   path, read from the C++ as the other call shapes, and that a call ends by
   `pos + 63`. `valid_utf8_to_latin1.h` is covered by §3.2, under its
   contract (`LV` input). The scalar tails are proved in `Scalar.lean` (§8).
@@ -545,7 +528,7 @@ Every loop now uses its optimal margin, for each target.
   character boundary passes `check_utf8_bytes` (`checkedAt_of_valid`, through
   the exhaustive `closure`), so every call of `Exact.lean` is exact; by
   induction over the loop (`vx_inv`) the cursor is `L` of the consumed bytes
-  at a character boundary; `ValidDynamic` and `ValidHybrid` use it for the
+  at a character boundary; `ValidMargin` uses it for the
   store bounds of §4.
 - **Ice Lake (`IcelakeReal.lean`).** Both UTF-16 loops as functions of the 32
   lane values and the carry (both endiannesses). `utf16to32_hsur` and

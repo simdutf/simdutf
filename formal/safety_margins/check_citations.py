@@ -4,7 +4,8 @@
 Citations are `src/...cpp:N`, `include/...h:N`, ranges `:N-M`, lists
 `:N and :M`, `:N/M`, `lines N, M`, bare `:N` (the most recent file named before it in the
 same Lean file, a bare file name such as `implementation.cpp` resolved by the
-directory of the architecture the Lean file covers) and `line N`.
+directory of the architecture the Lean file covers) and `line N`. A bare name
+that matches several files, or none, is a failure when a line number follows.
 
 A file can be cited at a commit, `src/...cpp@0c96a1cb:N` (8 hexadecimal digits):
 the model transcribes that version of the file, not the current one, and the
@@ -40,6 +41,7 @@ for d in ('src', 'include'):
 ARCH = {'Arm64': 'arm64', 'Haswell': 'haswell', 'Icelake': 'icelake',
         'Lasx': 'lasx', 'Lsx': 'lsx', 'Ppc64': 'ppc64', 'Rvv': 'rvv',
         'Westmere': 'westmere'}
+UNRESOLVED = '?'
 
 
 def comments(txt):
@@ -100,7 +102,7 @@ def resolve_name(name, lean):
     if len(cands) == 1:
         return cands[0]
     arch = next((v for k, v in ARCH.items()
-                 if os.path.basename(lean) == k + '.lean'), None)
+                 if os.path.basename(lean).startswith(k)), None)
     for c in cands:
         if arch and c.startswith('src/%s/' % arch):
             return c
@@ -122,7 +124,8 @@ def citations(skip=()):
                           key=lambda t: t[0])
             for pos, kind, m in toks:
                 if kind == 'p':
-                    cur = m.group(1) or resolve(m.group(2), f)
+                    cur = (m.group(1) or resolve(m.group(2), f)
+                           or UNRESOLVED + m.group(2))
                     continue
                 if cur is None:
                     continue  # a number with no file named before it
@@ -147,9 +150,9 @@ def read_lines(path, rev):
     if rev:
         r = subprocess.run(['git', '-C', ROOT, 'show', rev + ':' + path],
                            capture_output=True, text=True)
-        return r.stdout.split('\n') if r.returncode == 0 else None
+        return r.stdout.splitlines() if r.returncode == 0 else None
     full = os.path.join(ROOT, path)
-    return open(full).read().split('\n') if os.path.exists(full) else None
+    return open(full).read().splitlines() if os.path.exists(full) else None
 
 
 def main():
@@ -160,6 +163,11 @@ def main():
     cache = {}
     for c in citations(skip):
         n += 1
+        if c['file'].startswith(UNRESOLVED):
+            print('UNRESOLVED %s:%d %s:%d' % (c['lean'], c['line'],
+                                              c['file'][1:], c['lo']))
+            bad += 1
+            continue
         path, _, rev = c['file'].partition('@')
         if c['file'] not in cache:
             cache[c['file']] = read_lines(path, rev)

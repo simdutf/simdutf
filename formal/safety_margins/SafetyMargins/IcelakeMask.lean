@@ -472,8 +472,8 @@ def u4 (k : SK) : Nat := if k = .u16 then 2 else 1
 theorem u4_pos (k : SK) : 1 ≤ u4 k := by unfold u4; split <;> omega
 
 /-- Units stored by a scalar decoder on `bs` (fuel: at least `bs.length`).
-utf8_to_utf16.h:46-136 and :175-275, utf8_to_utf32.h:42-111 and :147-227,
-valid_utf8_to_utf32.h:39-75, utf8_to_latin1.h:123-169. -/
+include/simdutf/scalar/utf8_to_utf16/utf8_to_utf16.h:46-136 and :175-275, include/simdutf/scalar/utf8_to_utf32/utf8_to_utf32.h:42-111 and :147-227,
+include/simdutf/scalar/utf8_to_utf32/valid_utf8_to_utf32.h:39-75, include/simdutf/scalar/utf8_to_latin1/utf8_to_latin1.h:123-169. -/
 def sc8 (k : SK) : Nat → List Nat → Nat
   | 0, _ => 0
   | _ + 1, [] => 0

@@ -1202,7 +1202,7 @@ theorem rwSearch_eq (xs : List Nat) (pos i : Nat) (h : isCont (xs.getD (pos - i)
 /-- Units stored by `rewind_and_convert_with_errors` called at `pos` with
 `how_far_back = hfb`: none if no leading byte is found or if it is ASCII and
 `i > 0`; otherwise the scalar `convert_with_errors` from `pos - i`
-(utf8_to_utf16.h:296-342: `how_far_back = prior_bytes`; utf8_to_utf32.h:247-293:
+(include/simdutf/scalar/utf8_to_utf16/utf8_to_utf16.h:296-342: `how_far_back = prior_bytes`; include/simdutf/scalar/utf8_to_utf32/utf8_to_utf32.h:247-293:
 `min(3, prior_bytes)`). -/
 def rewind (k : SK) (xs : List Nat) (pos hfb : Nat) : Nat :=
   match rwSearch xs pos 0 hfb with
@@ -1220,7 +1220,7 @@ the furthest store end. A failing block returns 0 after the stores already
 made. -/
 def conv16 (xs : List Nat) (f : Nat) : Nat := (run16 true xs f 0 0).wEnd
 
-/-- `convert_utf8_to_utf16{le,be}_with_errors` (implementation.cpp:1124-1134,
+/-- `convert_utf8_to_utf16{le,be}_with_errors` (implementation.cpp:1176-1186,
 icelake_convert_utf8_to_utf16.inl.cpp:42-84): on failure at `in`, the guard,
 then `rewind_and_convert_with_errors(in - init_in, in, final_in - in, out)`
 stores at the cursor. -/
@@ -1230,7 +1230,7 @@ def conv16err (xs : List Nat) (f : Nat) : Nat :=
   else if guard xs r.pos then r.wEnd
   else max r.wEnd (r.out + rewind .u16 xs r.pos r.pos)
 
-/-- `convert_valid_utf8_to_utf16{le,be}` (implementation.cpp:1136-1158). -/
+/-- `convert_valid_utf8_to_utf16{le,be}` (implementation.cpp:1188-1210). -/
 def conv16valid (xs : List Nat) (f : Nat) : Nat := (run16 false xs f 0 0).wEnd
 
 /-- Where a block may start for the error path to be safe (`EndOK` of the

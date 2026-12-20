@@ -71,7 +71,7 @@ theorem bigindex_exact :
 takes the four-unit path and consumes 7 bytes. -/
 theorem la_924_rows : bigIdx[0x25A]! = 101 ∧ bigConsumed[0x25A]! = 7 := by native_decide
 
-/-- The rows used by `ValidLatin1.la_read_K1` and by `ValidDynamic` on `lvTight`:
+/-- The rows used by `ValidLatin1.la_read_K1` and `ValidMargin.fix32_x86`:
 six 2-byte characters (`0xAAA`, 12 bytes), and six characters of 7 and 8
 bytes (`0xFFE`, `0xD7E`, `0xFFA`), and six ASCII bytes (`0xFFF`, `0xABF`). All are below 64, the rows of six 1- or
 2-byte characters, which every UTF-8 to UTF-32 and Latin-1 kernel converts. -/

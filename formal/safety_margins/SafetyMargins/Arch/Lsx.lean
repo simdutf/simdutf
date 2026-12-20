@@ -169,13 +169,13 @@ theorem curK_utf8to32 : okK 3 utf8to32 = true := by decide
 /-! ## `convert_valid` on valid input
 
 src/generic/utf8_to_utf32/valid_utf8_to_utf32.h:15-19 uses fixed margin 4 on
-LoongArch, then one dynamic block with `K = 2`. On `0xaaa` and `idx < 64` the lsx
+LoongArch. On `0xaaa` and `idx < 64` the lsx
 kernel stores 8 units and produces 6, a deficit of 2, so the stores need
-margin 4 (`ValidHybrid.fix32_la` for 3). UTF-16 has deficit 4, fixed margin
-12 (the 1-byte/2-byte block) and one dynamic block with `K = 3`
-(src/generic/utf8_to_utf16/valid_utf8_to_utf16.h:20, :83-115). `ValidHybrid`
-proves them (`ValidHybrid.hyb_utf32_safe`, `ValidHybrid.hyb_utf16_safe`,
-`ValidHybrid.fix16_block`, `ValidHybrid.k16_la`). -/
+margin 4 (`ValidMargin.fix32_la` for 3). UTF-16 has deficit 4 and fixed margin
+12, for the 1-byte/2-byte block
+(src/generic/utf8_to_utf16/valid_utf8_to_utf16.h:20). `ValidMargin` proves them
+(`ValidMargin.valid_utf32_safe`, `ValidMargin.valid_utf16_safe`,
+`ValidMargin.fix16_block`). -/
 
 /-! ## Per-target header constants
 

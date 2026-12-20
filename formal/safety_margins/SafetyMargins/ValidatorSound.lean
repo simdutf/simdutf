@@ -72,7 +72,7 @@ validators and kernels have their own code and are not modelled here; the
 fallback kernel is the scalar code (`vwcF`).
 
 The C++ computes the counts in `size_t` and lets the subtractions of the
-rewind wrap (utf8.h:392-399: "the unsigned wraparound cancels exactly"); the
+rewind wrap (include/simdutf/scalar/utf8.h:392-399: "the unsigned wraparound cancels exactly"); the
 model computes them in `Int`, which is the same value whenever the result
 lies in `[0, 2^64)`, as it does for any input that fits in memory.
 

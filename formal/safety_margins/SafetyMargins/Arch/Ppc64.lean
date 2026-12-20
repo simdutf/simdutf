@@ -238,11 +238,10 @@ theorem ppc_surrogate_lead :
 /-! ## `convert_valid`
 
 src/generic/utf8_to_utf16/valid_utf8_to_utf16.h:20 and
-src/generic/utf8_to_utf32/valid_utf8_to_utf32.h:15-19 use fixed margin 12 on
-POWER, then one dynamic block with `K = 3`. For valid input the overshoot of a
-call is at most 4 units, and the 1-byte/2-byte block sets the UTF-16 margin:
-`ValidHybrid.hyb_utf16_safe`, `ValidHybrid.hyb_utf32_safe`; fixed margin 11
-and `K = 2` fail (`ValidHybrid.fix16_block`, `ValidHybrid.fix32_x86`,
-`ValidHybrid.k16_x86`, `ValidHybrid.k32_x86`). -/
+src/generic/utf8_to_utf32/valid_utf8_to_utf32.h:15-19 use a fixed margin of 12
+on POWER. For valid input the overshoot of a call is at most 4 units, and the
+1-byte/2-byte block sets the UTF-16 margin: `ValidMargin.valid_utf16_safe`,
+`ValidMargin.valid_utf32_safe`; 11 fails (`ValidMargin.fix16_block`,
+`ValidMargin.fix32_x86`). -/
 
 end SafetyMargins.Arch.Ppc64
