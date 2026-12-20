@@ -34,7 +34,7 @@ open SafetyMargins SafetyMargins.Replacement SafetyMargins.ReplacementMore
   SafetyMargins.ReplacementLengths SafetyMargins.ReplacementProbe
 
 /-- **`convert_utf16_to_utf8_with_replacement_safe` on icelake**
-(src/implementation.cpp:2498-2543), both byte orders: every store and the
+(src/implementation.cpp:2501-2546), both byte orders: every store and the
 returned count inside `utf8_len`, for every input of 16-bit units. -/
 theorem replSafe_icelake_real (be be' : Bool) (xs : List Nat) (hu : U16 xs) (cap : Nat) :
     (ReplacementRest.tLoop (ReplacementRest.dSafe (IcelakeReplacement16.iceVK (realProbe be))
@@ -48,7 +48,7 @@ theorem replSafe_icelake_real (be be' : Bool) (xs : List Nat) (hu : U16 xs) (cap
   IcelakeReplacement16.replSafe_icelake _ (probeOK_real be) _ xs hu cap
 
 /-- **`convert_utf16_to_utf8_safe_with_details` on icelake**
-(src/implementation.cpp:2032-2095). -/
+(src/implementation.cpp:2035-2098). -/
 theorem dSafe_icelake_real (be be' : Bool) (xs : List Nat) (hu : U16 xs) (cap : Nat) :
     (ReplacementRest.dSafe (IcelakeReplacement16.iceVK (realProbe be)) LengthsIcelake.ice8of16
       (ReplacementRest.cwe (realProbe be')) xs cap).hi ≤ cap ∧

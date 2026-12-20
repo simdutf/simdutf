@@ -574,7 +574,7 @@ Every loop now uses its optimal margin, for each target.
   of stray continuation bytes after an error count one unit each
   (`count_stray`), the length function may stop early on a dense tail of
   errors (`cul_inv`), and then a pass that saw no error read valid UTF-8
-  (`SawError.saw_valid`), the whole entry point stays in the buffer
+  (`saw_valid`, in `SawError.lean`), the whole entry point stays in the buffer
   (`convertRepl_safe`, `tr_safe`), and the `_safe` UTF-16 → UTF-8 entry
   points never write past their capacity (`replSafe_safe`, `crs_safe`).
   `ValidatorSound`: the SIMD validator, over whole inputs with the carry
