@@ -115,7 +115,7 @@ def vchar : List Nat → Option (Nat × Nat)
     else none
 
 /-- The same acceptance in the terms of the decoder's `lo`/`hi` bounds (`lead`
-of `Replacement`, include/simdutf/scalar/utf8_to_utf16/utf8_to_utf16_with_replacement.h:129-160). -/
+of `Replacement`, include/simdutf/scalar/utf8_to_utf16/utf8_to_utf16_with_replacement.h:149-180). -/
 def dchar : List Nat → Option (Nat × Nat)
   | [] => none
   | b :: r =>
@@ -188,7 +188,7 @@ theorem vchar_eq_dchar (ys : List Nat) (h : Bytes ys) : vchar ys = dchar ys := b
     repeat' (first | rfl | omega | split)
 
 
-/-- The final U+FFFD of a pending sequence (include/simdutf/scalar/utf8_to_utf16/utf8_to_utf16_with_replacement.h:184-186). -/
+/-- The final U+FFFD of a pending sequence (include/simdutf/scalar/utf8_to_utf16/utf8_to_utf16_with_replacement.h:204-206). -/
 def pend (s : St) : Nat := if s.needed = 0 then 0 else 1
 
 /-- `count` from any decoder state. -/
@@ -205,7 +205,7 @@ theorem cnt_nil (s : St) : cnt s [] = pend s := by simp [cnt, run]
 theorem step_init (b : Nat) : step init b = lead b := rfl
 
 /-- A byte outside `[lo, hi]` in a pending sequence: one U+FFFD, then the byte
-is processed from the initial state (include/simdutf/scalar/utf8_to_utf16/utf8_to_utf16_with_replacement.h:163-171,
+is processed from the initial state (include/simdutf/scalar/utf8_to_utf16/utf8_to_utf16_with_replacement.h:183-191,
 `continue` without `i++`). -/
 theorem cnt_bad (s : St) (x : Nat) (r : List Nat) (hn : s.needed ≠ 0)
     (hx : x < s.lo ∨ s.hi < x) : cnt s (x :: r) = 1 + cnt init (x :: r) := by
@@ -753,7 +753,7 @@ structure VRes where
 
 /-- The contract a validator must meet for `lenRepl_eq`. The scalar one meets it
 (`scalarV_spec`). For the vector `validate_utf8_with_counts`
-(src/generic/utf8_validation/utf8_validator.h:114-161 for westmere, haswell,
+(src/generic/utf8_validation/utf8_validator.h:142-189 for westmere, haswell,
 ppc64, lsx, lasx; src/arm64/arm_validate_utf8_with_counts.cpp:54; icelake
 and rvv in their implementation.cpp) it is assumed. -/
 def VSpec (V : List Nat → VRes) : Prop :=
@@ -771,27 +771,119 @@ theorem scalarV_spec : VSpec scalarV := by
   obtain ⟨i1, i2⟩ := vwcF_spec ys.length ys hb (Nat.le_refl _)
   exact ⟨i1, fun h _ _ => (i2 h).2⟩
 
-/-- **`utf16_length_from_utf8_with_replacement`**, both copies:
-include/simdutf/scalar/utf8_to_utf16/utf8_to_utf16_with_replacement.h:209-256 (with `scalarV`) and
-src/utf8_to_utf16_with_replacement.inl.h:238-276 (with the active
-`validate_utf8_with_counts`). On the rest `ys`: success adds
-`utf16_length()` and returns; an error that is not a validation error or
-not inside `ys` adds `count_with_replacement` of `ys` (:250-258); otherwise
-it adds `utf16_length() + 1` and resumes after the `maximal_subpart`
-(:260-273). The fuel bounds the iterations. -/
-def lenReplF (V : List Nat → VRes) : Nat → List Nat → Nat
+/-- Length of the run of continuation bytes at the head of `ys`: what
+`replace_stray_continuations` (src/utf8_to_utf16_with_replacement.inl.h:72-87)
+replaces after an error, one U+FFFD each. -/
+def stray : List Nat → Nat
+  | [] => 0
+  | b :: r => if isCont b then 1 + stray r else 0
+
+theorem stray_le (ys : List Nat) : stray ys ≤ ys.length := by
+  induction ys with
+  | nil => simp [stray]
+  | cons b r ih => simp only [stray, List.length_cons]; split <;> omega
+
+theorem cont_head (b : Nat) (r : List Nat) (h : isCont b = true) :
+    dchar (b :: r) = none ∧ msub (b :: r) = 1 ∧ count (b :: r) = 1 + count r := by
+  simp only [isCont, decide_eq_true_eq] at h
+  refine ⟨?_, ?_, ?_⟩
+  · simp only [dchar, show ¬ b < 0x80 by omega, show b < 0xC2 by omega, ↓reduceIte]
+  · simp only [msub, show b < 0xC2 by omega, ↓reduceIte]
+  · rw [count_eq_cnt, cnt_cons, step_init, lead_one b (by omega)]; rfl
+
+theorem count_stray (ys : List Nat) : count ys = stray ys + count (ys.drop (stray ys)) := by
+  induction ys with
+  | nil => simp [stray]
+  | cons b r ih =>
+    simp only [stray]
+    cases h : isCont b
+    · simp
+    · simp only [↓reduceIte, (cont_head b r h).2.2, Nat.add_comm 1, List.drop_succ_cons]; omega
+
+/-- `dense_prefix_limit` (src/utf8_to_utf16_with_replacement.inl.h:24) and the
+update of `short_prefixes` (:162-166, :204-208, :310-314). -/
+def shortUpd (short p : Nat) : Nat := if 512 ≤ p then 0 else if p ≠ 0 then short + 1 else short
+
+/-- **`utf16_length_from_utf8_with_replacement`**
+(src/utf8_to_utf16_with_replacement.inl.h:264-330) with the active
+`validate_utf8_with_counts`. `short` is `short_prefixes`, `n` the number of
+errors seen (the C++ stops `error_count` at 16). On the rest `ys`: a dense tail
+with all 16 offsets recorded adds `count_with_replacement` of `ys` and returns;
+success adds `utf16_length()` and returns; an error that is not a validation
+error or not inside `ys` adds `count_with_replacement` of `ys`; otherwise it
+adds `utf16_length() + 1`, resumes after the `maximal_subpart`, and adds one
+per continuation byte found there. The fuel bounds the iterations. -/
+def lenReplF (V : List Nat → VRes) : Nat → List Nat → Nat → Nat → Nat
+  | 0, _, _, _ => 0
+  | f + 1, ys, short, n =>
+    if ys = [] then 0
+    else if 2 ≤ short ∧ 16 ≤ n then count ys
+    else if (V ys).ok then (V ys).u
+    else if (V ys).verr = false ∨ ys.length ≤ (V ys).p then count ys
+    else
+      let zs := ys.drop ((V ys).p + msub (ys.drop (V ys).p))
+      (V ys).u + 1 + stray zs +
+        lenReplF V f (zs.drop (stray zs)) (shortUpd short (V ys).p) (n + 1 + stray zs)
+
+def lenRepl (V : List Nat → VRes) (ys : List Nat) : Nat := lenReplF V ys.length ys 0 0
+
+/-- The scalar copy
+(include/simdutf/scalar/utf8_to_utf16/utf8_to_utf16_with_replacement.h:240-288,
+with `scalarV`) has neither the dense tail nor the runs of continuation bytes. -/
+def lenReplSF (V : List Nat → VRes) : Nat → List Nat → Nat
   | 0, _ => 0
   | f + 1, ys =>
     if ys = [] then 0
     else if (V ys).ok then (V ys).u
     else if (V ys).verr = false ∨ ys.length ≤ (V ys).p then count ys
-    else (V ys).u + 1 + lenReplF V f (ys.drop ((V ys).p + msub (ys.drop (V ys).p)))
+    else (V ys).u + 1 + lenReplSF V f (ys.drop ((V ys).p + msub (ys.drop (V ys).p)))
 
-def lenRepl (V : List Nat → VRes) (ys : List Nat) : Nat := lenReplF V ys.length ys
+/-- The loop computes `count` of what is left, whatever the counters. -/
+theorem lenReplF_eq (V : List Nat → VRes) (hV : VSpec V) : ∀ f (ys : List Nat) (short n : Nat),
+    Bytes ys → ys.length ≤ f → lenReplF V f ys short n = count ys := by
+  intro f
+  induction f with
+  | zero =>
+    intro ys _ _ _ hl
+    rw [List.eq_nil_of_length_eq_zero (by omega : ys.length = 0)]; rfl
+  | succ f ih =>
+    intro ys short n hb hl
+    by_cases hne : ys = []
+    · subst hne; rfl
+    obtain ⟨s1, s2⟩ := hV ys hb hne
+    simp only [lenReplF, hne, ite_false]
+    split
+    · rfl
+    by_cases hok : (V ys).ok = true
+    · rw [ite_eq_left hok]
+      obtain ⟨hv, hu⟩ := s1 hok
+      have := validRun_of_valid8 ys hv
+      have hc := count_valid_append ys [] _ this
+      rw [List.append_nil] at hc
+      rw [hc, hu]; rfl
+    rw [ite_eq_right hok]
+    by_cases hf : (V ys).verr = false ∨ ys.length ≤ (V ys).p
+    · rw [ite_eq_left hf]
+    rw [ite_eq_right hf]
+    have hok' : (V ys).ok = false := by simpa using hok
+    have hverr : (V ys).verr = true := by simpa using (not_or.mp hf).1
+    have hp : (V ys).p < ys.length := by have := (not_or.mp hf).2; omega
+    obtain ⟨hv, hu, hd⟩ := s2 hok' hverr hp
+    generalize (V ys).p = p at *
+    generalize (V ys).u = u at *
+    have hc := count_valid_append (ys.take p) (ys.drop p) _ (validRun_of_valid8 _ hv)
+    rw [List.take_append_drop] at hc
+    have hne' : ys.drop p ≠ [] := by
+      intro h; have := congrArg List.length h; simp at this; omega
+    obtain ⟨hs, hm1, hm2⟩ := subpart_of_none (ys.drop p) (bytes_drop hb p) hne' hd
+    rw [List.drop_drop] at hs
+    rw [ih _ _ _ (bytes_drop (bytes_drop hb _) _) (by simp; omega), hc, hs, hu]
+    have := count_stray (ys.drop (p + msub (ys.drop p)))
+    omega
 
-/-- The loop computes `count` of what is left. -/
-theorem lenReplF_eq (V : List Nat → VRes) (hV : VSpec V) : ∀ f (ys : List Nat), Bytes ys →
-    ys.length ≤ f → lenReplF V f ys = count ys := by
+/-- So does the loop of the scalar copy. -/
+theorem lenReplSF_eq (V : List Nat → VRes) (hV : VSpec V) : ∀ f (ys : List Nat),
+    Bytes ys → ys.length ≤ f → lenReplSF V f ys = count ys := by
   intro f
   induction f with
   | zero =>
@@ -802,7 +894,7 @@ theorem lenReplF_eq (V : List Nat → VRes) (hV : VSpec V) : ∀ f (ys : List Na
     by_cases hne : ys = []
     · subst hne; rfl
     obtain ⟨s1, s2⟩ := hV ys hb hne
-    simp only [lenReplF, hne, ite_false]
+    simp only [lenReplSF, hne, ite_false]
     by_cases hok : (V ys).ok = true
     · rw [ite_eq_left hok]
       obtain ⟨hv, hu⟩ := s1 hok
@@ -833,9 +925,13 @@ theorem lenReplF_eq (V : List Nat → VRes) (hV : VSpec V) : ∀ f (ys : List Na
 `utf16_length_from_utf8_with_replacement(...).count` is `count` of the input. -/
 theorem lenRepl_eq (V : List Nat → VRes) (hV : VSpec V) (ys : List Nat) (hb : Bytes ys) :
     lenRepl V ys = count ys :=
-  lenReplF_eq V hV _ ys hb (Nat.le_refl _)
+  lenReplF_eq V hV _ ys 0 0 hb (Nat.le_refl _)
 
-/-- **B1, scalar validator**, no hypothesis besides bytes. -/
+/-- **B1, scalar copy**, no hypothesis besides bytes. -/
+theorem lenReplS_eq (ys : List Nat) (hb : Bytes ys) : lenReplSF scalarV ys.length ys = count ys :=
+  lenReplSF_eq scalarV scalarV_spec _ ys hb (Nat.le_refl _)
+
+/-- The loop of src/ with the scalar validator. -/
 theorem lenRepl_scalar (ys : List Nat) (hb : Bytes ys) : lenRepl scalarV ys = count ys :=
   lenRepl_eq scalarV scalarV_spec ys hb
 
@@ -852,7 +948,7 @@ theorem subpart_at (xs : List Nat) (hb : Bytes xs) (e : Nat) (he : e < xs.length
 /-- A `Replacement.RReach.valid` step from a valid run whose units are `L` of
 its `w16` weights (what an exact `convert_valid_prefix` returns on valid
 input, `ValidExact.vx_tail`, and what `utf16_length_from_utf8` returns,
-src/utf8_to_utf16_with_replacement.inl.h:125). -/
+src/utf8_to_utf16_with_replacement.inl.h:147). -/
 theorem rreach_valid8 {xs : List Nat} {pos written w : Nat} (h : RReach xs pos written)
     (hv : ValidExact.Valid8 ((xs.drop pos).take w)) :
     RReach xs (pos + w) (written + L (((xs.drop pos).take w).map w16)) :=
@@ -867,10 +963,32 @@ theorem rreach_error8 {xs : List Nat} {pos written k : Nat} (hb : Bytes xs)
       (written + L (((xs.drop pos).take k).map w16) + 1) :=
   RReach.error _ _ _ _ _ h (validRun_of_valid8 _ hv) (subpart_at xs hb _ hk hd)
 
+/-- Each continuation byte of a run is a `Replacement.RReach.error` step of its
+own, so a whole run leads from one state to another. -/
+theorem rreach_stray {xs : List Nat} (hb : Bytes xs) : ∀ (zs : List Nat) (pos written : Nat),
+    zs = xs.drop pos → RReach xs pos written → RReach xs (pos + stray zs) (written + stray zs) := by
+  intro zs
+  induction zs with
+  | nil => intro pos written _ h; exact h
+  | cons b r ih =>
+    intro pos written hz h
+    simp only [stray]
+    cases hc : isCont b
+    · exact h
+    · simp only [↓reduceIte]
+      have hp : pos < xs.length := by
+        have := congrArg List.length hz; simp at this; omega
+      obtain ⟨c1, c2, -⟩ := cont_head b r hc
+      have h' := rreach_error8 (k := 0) hb h rfl hp (by rw [Nat.add_zero, ← hz]; exact c1)
+      rw [Nat.add_zero, ← hz, c2] at h'
+      have := ih (pos + 1) (written + 1) (by rw [← List.drop_drop, ← hz]; rfl) h'
+      rw [Nat.add_assoc, Nat.add_assoc] at this
+      exact this
+
 /-- The positions and counts of the loop of `lenReplF` on the whole input `xs`:
 the error offsets it records (`err = pos + input_count`,
-src/utf8_to_utf16_with_replacement.inl.h:264-273) and the count so far.
-`convert_using_locations` (:194-236) walks the same offsets: it converts the
+src/utf8_to_utf16_with_replacement.inl.h:301-315) and the count so far.
+`convert_using_locations` (:220-262) walks the same offsets: it converts the
 gap before each with `convert_valid_prefix`, stores one U+FFFD and skips the
 `maximal_subpart`. -/
 inductive LReach (V : List Nat → VRes) (xs : List Nat) : Nat → Nat → Prop
@@ -878,12 +996,12 @@ inductive LReach (V : List Nat → VRes) (xs : List Nat) : Nat → Nat → Prop
   | error (pos acc : Nat) (h : LReach V xs pos acc)
       (hne : xs.drop pos ≠ []) (hok : (V (xs.drop pos)).ok = false)
       (hv : (V (xs.drop pos)).verr = true)
-      (hp : (V (xs.drop pos)).p < (xs.drop pos).length) :
-      LReach V xs (pos + (V (xs.drop pos)).p + msub (xs.drop (pos + (V (xs.drop pos)).p)))
-        (acc + (V (xs.drop pos)).u + 1)
+      (hp : (V (xs.drop pos)).p < (xs.drop pos).length) (q : Nat)
+      (hq : q = pos + (V (xs.drop pos)).p + msub (xs.drop (pos + (V (xs.drop pos)).p))) :
+      LReach V xs (q + stray (xs.drop q)) (acc + (V (xs.drop pos)).u + 1 + stray (xs.drop q))
 
 /-- **B2, `convert_using_locations`.** Each gap it hands to
-`convert_valid_prefix` (:213-216) is valid UTF-8 (the contract of
+`convert_valid_prefix` (:239-242) is valid UTF-8 (the contract of
 `convert_valid`), its `utf16_length()` is `L` of its `w16`, and `dchar`
 fails at the recorded offset. -/
 theorem lreach_gap (V : List Nat → VRes) (hV : VSpec V) (xs : List Nat) (hb : Bytes xs)
@@ -903,12 +1021,14 @@ theorem lreach_rreach (V : List Nat → VRes) (hV : VSpec V) (xs : List Nat) (hb
     (pos acc : Nat) (h : LReach V xs pos acc) : RReach xs pos acc := by
   induction h with
   | start => exact RReach.start
-  | error pos acc h hne hok hv hp ih =>
+  | error pos acc h hne hok hv hp q hq ih =>
     obtain ⟨g1, g2, g3⟩ := lreach_gap V hV xs hb pos hne hok hv hp
     rw [g2]
+    refine rreach_stray hb _ q _ rfl ?_
+    subst hq
     exact rreach_error8 hb ih g1 (by simp at hp ⊢; omega) g3
 
-/-- The last gap (:226-230, `more_errors` false) is valid UTF-8 and its units
+/-- The last gap (:252-256, `more_errors` false) is valid UTF-8 and its units
 bring the count to `count xs`. -/
 theorem lreach_tail (V : List Nat → VRes) (hV : VSpec V) (xs : List Nat) (hb : Bytes xs)
     (pos acc : Nat) (h : LReach V xs pos acc) (hne : xs.drop pos ≠ [])
@@ -1165,7 +1285,7 @@ def bmLoop (N : Nat) (xs : List Nat) : Nat → BM
 
 /-- After the loop
 (src/generic/utf16/utf8_length_from_utf16_bytemask.h:165-193, and
-src/arm64/arm_convert_utf16_to_utf8.cpp:750-775), the final flush done: the
+src/arm64/arm_convert_utf16_to_utf8.cpp:779-804), the final flush done: the
 low surrogate at `pos`, `count += pos + mismatched_count`, the high
 surrogate at `pos - 1`, and the scalar
 `utf8_length_from_utf16_with_replacement` (`countRepl`) on the rest. The
@@ -1186,8 +1306,8 @@ def tailRepl (xs : List Nat) (P count1 mism1 : Nat) : Nat :=
 
 /-- **The generic `utf8_length_from_utf16_with_replacement`**
 (src/generic/utf16/utf8_length_from_utf16_bytemask.h:87-194; westmere
-`N = 8`, haswell `N = 16`, src/westmere/implementation.cpp:1231-1241,
-src/haswell/implementation.cpp:1143-1153) on the units after the byte swap.
+`N = 8`, haswell `N = 16`, src/westmere/implementation.cpp:1169-1179,
+src/haswell/implementation.cpp:1219-1229) on the units after the byte swap.
 The loop runs `(size - 1) / N` times
 (src/generic/utf16/utf8_length_from_utf16_bytemask.h:117). -/
 def bytemask (N : Nat) (xs : List Nat) : Nat :=
@@ -1391,14 +1511,14 @@ theorem bytemask_eq (N : Nat) (hN : 0 < N) (xs : List Nat) (hu : U16 xs) :
 /-! ## arm64 -/
 
 /-- The arm64 lane count on the deinterleaved bytes `msb = u / 256`,
-`lsb = u % 256` (src/arm64/arm_convert_utf16_to_utf8.cpp:689-690,
-:726-733): `c0 + c1 + is_surrogate` in 8-bit lanes. -/
+`lsb = u % 256` (src/arm64/arm_convert_utf16_to_utf8.cpp@0c96a1cb:693-694,
+:730-737): `c0 + c1 + is_surrogate` in 8-bit lanes. -/
 def armLane (u : Nat) : Nat :=
   (min ((u % 256 &&& 0x80) ||| u / 256) 1 + min (u / 256 &&& 0xF8) 1 +
     (if (u / 256 + 256 - 0xD8) % 256 ≤ 7 then 0xFF else 0)) % 256
-/-- `vcleq_u8(vsubq_u8(msb, 0xd8), 7)` (:689-690). -/
+/-- `vcleq_u8(vsubq_u8(msb, 0xd8), 7)` (:693-694). -/
 def armSur (u : Nat) : Bool := decide ((u / 256 + 256 - 0xD8) % 256 ≤ 7)
-/-- `(lb_is_high ^ block_is_low) & 1` (:703-724). -/
+/-- `(lb_is_high ^ block_is_low) & 1` (:707-728). -/
 def armIll (u v : Nat) : Nat :=
   ((if u / 256 &&& 0xFC == 0xD8 then 0xFF else 0) ^^^
     (if v / 256 &&& 0xFC == 0xDC then 0xFF else 0)) &&& 1
@@ -1427,7 +1547,7 @@ theorem armIll_eq (u v : Nat) (hu : u < 65536) (hv : v < 65536) :
   cases isHigh u <;> cases isLow v <;> decide
 
 /-- **`arm64_utf8_length_from_utf16_with_replacement`**
-(src/arm64/arm_convert_utf16_to_utf8.cpp:644-776): `vaddlvq_u8` sums each
+(src/arm64/arm_convert_utf16_to_utf8.cpp@0c96a1cb:648-780): `vaddlvq_u8` sums each
 block exactly; the loop `for (; size - pos >= N + 1; pos += N)` runs
 `(size - 1) / 16` times (`arm_iters`); the tail is the generic one. -/
 def armLen (xs : List Nat) : Nat :=
@@ -1485,12 +1605,12 @@ theorem armLen_eq (xs : List Nat) (hu : U16 xs) : armLen xs = countRepl xs := by
 /-! ## Ice Lake -/
 
 /-- Ice Lake per-unit count: `1 + c0 + c1` (`_mm512_test_epi16_mask` with
-0xff80 and 0xf800, src/icelake/icelake_utf8_length_from_utf16.inl.cpp:165-172,
-:212-215, :246-249, and `count += pos` :265); a surrogate counts 3. -/
+0xff80 and 0xf800, src/icelake/icelake_utf8_length_from_utf16.inl.cpp:162-169,
+:209-212, :243-246, and `count += pos` :262); a surrogate counts 3. -/
 def iw (u : Nat) : Nat := 1 + (if u > 0x7F then 1 else 0) + (if u > 0x7FF then 1 else 0)
 
-/-- Adjacent (high, low) pairs: Ice Lake's `matches` (:177-199, :218-230,
-:253-262). -/
+/-- Adjacent (high, low) pairs: Ice Lake's `matches` (:174-196, :215-227,
+:250-259). -/
 def prs : List Nat → Nat
   | u :: v :: r => (if isHigh u && isLow v then 1 else 0) + prs (v :: r)
   | _ => 0
@@ -1510,7 +1630,7 @@ theorem prs_low (v : Nat) (r : List Nat) (h : isLow v = true) : prs (v :: r) = p
 /-- **A3, Ice Lake, the identity.** `count - 2 * matches`, with `count` the sum
 of `iw` and `matches` the adjacent (high, low) pairs, is `countRepl`. That
 the three loops of `icelake_utf8_length_from_utf16_with_replacement`
-(:115-269: unrolled `2N` blocks with two straddle words, one `N` block with
+(:112-266: unrolled `2N` blocks with two straddle words, one `N` block with
 one straddle word, a masked tail whose low lanes are zero) count each unit
 once and each adjacent pair once is proved on their transcription:
 `ReplacementRest.iceLen_eq`, and `IcelakeReplLength.icelake_tiling`,
@@ -1703,8 +1823,8 @@ theorem via_scalar (xs : List Nat) (pos out : Nat) (h : Via xs pos out)
   exact Via.surrogate pos out _ _ h a b c
 
 /-- **A1, vector part + scalar tail.** The `_with_details` wrappers
-(src/westmere/implementation.cpp:748-767, src/haswell/implementation.cpp:720-739,
-src/arm64/implementation.cpp:705-723, src/icelake/implementation.cpp:1361-1375)
+(src/westmere/implementation.cpp:668-687, src/haswell/implementation.cpp:742-761,
+src/arm64/implementation.cpp:723-741, src/icelake/implementation.cpp:1413-1427)
 finish with the scalar `convert_with_errors` on `buf + count`. If the vector
 part stopped at `q` having converted a prefix with no unpaired surrogate,
 not ending with a high surrogate, and written its standard length, an error

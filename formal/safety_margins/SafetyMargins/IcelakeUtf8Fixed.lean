@@ -4,10 +4,10 @@ Ice Lake UTF-8 → UTF-32 and UTF-8 → Latin-1, on the bytes and the masks.
 
 **UTF-32** (src/icelake/icelake_from_utf8.inl.cpp,
 src/icelake/icelake_from_valid_utf8.inl.cpp, src/icelake/icelake_macros.inl.cpp,
-and the callers in src/icelake/implementation.cpp:1160-1295). Each 16-byte
+and the callers in src/icelake/implementation.cpp:1212-1347). Each 16-byte
 lane of a block stores, masked, `count_ones(leading_bytes)` units: the bytes
 of the lane that are not continuation bytes (`expand_and_identify`,
-src/icelake/icelake_utf8_common.inl.cpp:734-749; `SIMDUTF_ICELAKE_TRANSCODE16`,
+src/icelake/icelake_utf8_common.inl.cpp:735-750; `SIMDUTF_ICELAKE_TRANSCODE16`,
 icelake_macros.inl.cpp:42-88). That count is `utf32_length_from_utf8` of the
 lane on every input, valid or not, and does not depend on the checker. So the
 cursor is exactly `L` of the consumed bytes (`loop32_exact`), every store ends

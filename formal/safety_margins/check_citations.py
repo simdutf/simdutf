@@ -6,6 +6,10 @@ Citations are `src/...cpp:N`, `include/...h:N`, ranges `:N-M`, lists
 same Lean file, a bare file name such as `implementation.cpp` resolved by the
 directory of the architecture the Lean file covers) and `line N`.
 
+A file can be cited at a commit, `src/...cpp@0c96a1cb:N` (8 hexadecimal digits):
+the model transcribes that version of the file, not the current one, and the
+line is looked up there (the commit must be in the clone).
+
 Every citation is printed with the text of the cited line (the first and last
 line of a range). A citation of a loop test, that is one followed or preceded
 closely by the word `loop`, or followed by a quoted condition (`while (...)`,
@@ -19,6 +23,7 @@ Usage: python3 check_citations.py [--quiet] [--skip File.lean ...]\n(run from an
 import glob
 import os
 import re
+import subprocess
 import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -66,9 +71,9 @@ def comments(txt):
             i += 1
 
 
-PATH = re.compile(r'((?:src|include)/[\w/.\-]+\.(?:cpp|h))'
-                  r'|\b([\w\-]+\.(?:inl\.cpp|inl\.h|cpp|h))\b')
-NUM = re.compile(r'(?:(?:(?<=\.cpp)|(?<=\.h)|(?<![\w.]))(?<!0x):'
+PATH = re.compile(r'((?:src|include)/[\w/.\-]+\.(?:cpp|h)(?:@[0-9a-f]{8,40})?)'
+                  r'|\b([\w\-]+\.(?:inl\.cpp|inl\.h|cpp|h)\b(?:@[0-9a-f]{8,40})?)')
+NUM = re.compile(r'(?:(?:(?<=\.cpp)|(?<=\.h)|(?<=@[0-9a-f]{8})|(?<![\w.]))(?<!0x):'
                  r'|(?<=\d)(?:/|, and |, | and )|\blines? |\bline\s)'
                  r'(\d+)(?:[-–](\d+))?')
 # A list continuation counts only after a citation: `:N/M`, `:N and M`,
@@ -85,6 +90,12 @@ LOOP_BEFORE = re.compile(r'(?<!before the )(?<!after the )(?<!Before the )'
 
 
 def resolve(name, lean):
+    name, at, rev = name.partition('@')
+    found = resolve_name(name, lean)
+    return found and found + at + rev
+
+
+def resolve_name(name, lean):
     cands = BY_NAME.get(name, [])
     if len(cands) == 1:
         return cands[0]
@@ -131,6 +142,16 @@ def citations(skip=()):
                            file=cur, lo=lo, hi=hi, loop=loop)
 
 
+def read_lines(path, rev):
+    """Lines of `path` in the working tree, or at commit `rev`."""
+    if rev:
+        r = subprocess.run(['git', '-C', ROOT, 'show', rev + ':' + path],
+                           capture_output=True, text=True)
+        return r.stdout.split('\n') if r.returncode == 0 else None
+    full = os.path.join(ROOT, path)
+    return open(full).read().split('\n') if os.path.exists(full) else None
+
+
 def main():
     quiet = '--quiet' in sys.argv
     skip = [a for i, a in enumerate(sys.argv)
@@ -139,12 +160,14 @@ def main():
     cache = {}
     for c in citations(skip):
         n += 1
-        path = os.path.join(ROOT, c['file'])
-        if not os.path.exists(path):
+        path, _, rev = c['file'].partition('@')
+        if c['file'] not in cache:
+            cache[c['file']] = read_lines(path, rev)
+        lines = cache[c['file']]
+        if lines is None:
             print('MISSING FILE %s:%d %s' % (c['lean'], c['line'], c['file']))
             bad += 1
             continue
-        lines = cache.setdefault(path, open(path).read().split('\n'))
         rng = '%d' % c['lo'] + ('-%d' % c['hi'] if c['hi'] != c['lo'] else '')
         texts = []
         for k in sorted({c['lo'], c['hi']}):

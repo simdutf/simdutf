@@ -26,11 +26,11 @@ differ only in how the loaded lanes and `src[0]`, `src[1]` are swapped
   the unit at it is unpaired (`Replacement.UnpairedAt`), and `output_count`
   is the standard length of the units before it.
 * `rvvLen pickL`: the rvv `utf8_length_from_utf16`
-  (src/rvv/rvv_length_from.inl.cpp:86-103), `LengthsRvv.rvvSum`;
+  (src/rvv/rvv_length_from.inl.cpp@0c96a1cb:86-103), `LengthsRvv.rvvSum`;
   `SLSpec'_rvv` (indeed `SLSpec`, `LengthsRvv.rvv_lengths`).
 * End to end: `replSafe_rvv` (`convert_utf16_to_utf8_with_replacement_safe`,
-  src/implementation.cpp:2494-2539) and `dSafe_rvv`
-  (`convert_utf16_to_utf8_safe_with_details`, src/implementation.cpp:2028-2091),
+  src/implementation.cpp:2498-2543) and `dSafe_rvv`
+  (`convert_utf16_to_utf8_safe_with_details`, src/implementation.cpp:2032-2095),
   for every `pick` of the kernel, every `pickL` of the length function, and
   every ASCII probe of the scalar tail (`cwe`, `crs` meet `FSpec` for any
   probe, so `ProbeOK` is not needed: the rvv kernel has no scalar tail).
@@ -408,9 +408,9 @@ theorem rvvVK_spec (pick : Nat → Nat) : ReplacementLengths.VKSpec' (rvvVK pick
 
 /-! ## The length function and the `_safe` drivers -/
 
-/-- The rvv `utf8_length_from_utf16` (src/rvv/rvv_length_from.inl.cpp:86-103,
-reached through src/implementation.cpp:2422-2428 and
-src/rvv/rvv_length_from.inl.cpp:105-116), `vl = vsetvl_e16m8(len)` chosen by `pickL`. -/
+/-- The rvv `utf8_length_from_utf16` (src/rvv/rvv_length_from.inl.cpp@0c96a1cb:86-103,
+reached through src/implementation.cpp:2426-2432 and
+src/rvv/rvv_length_from.inl.cpp:127-138), `vl = vsetvl_e16m8(len)` chosen by `pickL`. -/
 def rvvLen (pickL : Nat → Nat) (ys : List Nat) : Nat :=
   LengthsRvv.rvvSum pickL LengthsRvv.rvv8of16 ys.length ys
 
@@ -421,7 +421,7 @@ theorem SLSpec'_rvv (pickL : Nat → Nat) : ReplacementLengths.SLSpec' (rvvLen p
   ReplacementLengths.SLSpec'_of _ (SLSpec_rvv pickL)
 
 /-- **`convert_utf16_to_utf8_with_replacement_safe`
-(src/implementation.cpp:2494-2539) on rvv, from the entry point, on every
+(src/implementation.cpp:2498-2543) on rvv, from the entry point, on every
 input of 16-bit units, every `utf8_len`, every `vl` of the kernel (`pick`)
 and of the length function (`pickL`), every ASCII probe of the scalar
 tail**: every store ends inside `utf8_len` and so does `output_count`. No
@@ -441,7 +441,7 @@ theorem replSafe_rvv (pick pickL : Nat → Nat) (probe : List Nat → Nat → Bo
     (by omega) (by omega) (by omega)
   exact ⟨h.1, h.2.1⟩
 
-/-- **`convert_utf16_to_utf8_safe_with_details`** (src/implementation.cpp:2028-2091)
+/-- **`convert_utf16_to_utf8_safe_with_details`** (src/implementation.cpp:2032-2095)
 on rvv: stores and `output_count` within `utf8_len`, and the full `FSpec`. No
 hypothesis. -/
 theorem dSafe_rvv (pick pickL : Nat → Nat) (probe : List Nat → Nat → Bool) :

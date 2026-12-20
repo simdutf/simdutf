@@ -10,7 +10,7 @@ the input has `16 k ≥ 32` units and ends with a high surrogate
 (`LengthsArch.arm8of16_eq`), icelake returns the count with replacement below
 33 units (`LengthsIcelake.ice8of16_eq`). The drivers only apply it to the
 units before a `SURROGATE` the kernel reported
-(src/implementation.cpp:2061-2067), and those contain no unpaired surrogate:
+(src/implementation.cpp:2065-2071), and those contain no unpaired surrogate:
 
 * **`SLSpec'`**: the length is the per-unit sum on inputs with no unpaired
   surrogate (`Replacement.unp ys = 0`). Such an input does not end with a
@@ -289,7 +289,7 @@ theorem vkspec'_of_model (N : Nat) (paths : List Iter) (hT : TableOK N paths)
 
 /-- `ReplacementRest.dLoop_safe`, with `SLSpec'` and `VKSpec'`: `SL` is only
 applied to the units before a reported `SURROGATE`
-(src/implementation.cpp:2061-2067). -/
+(src/implementation.cpp:2065-2071). -/
 theorem dLoop_safe' (VK : List Nat → ReplacementRest.KR) (SL : List Nat → Nat)
     (SK : List Nat → Nat → ReplacementRest.FR)
     (hVK : VKSpec' VK) (hSL : SLSpec' SL) (hSK : ReplacementRest.FSpec SK) (xs : List Nat)
@@ -392,7 +392,7 @@ theorem kernels16_ok : ∀ k ∈ kernels16, TableOK (need 16 12 false) k.1 ∧ S
   · exact ⟨t6, SLSpec'_bytemask 16⟩
 
 /-- **`convert_utf16_to_utf8_with_replacement_safe`
-(src/implementation.cpp:2494-2539) on westmere, haswell, arm64, ppc64, lsx and
+(src/implementation.cpp:2498-2543) on westmere, haswell, arm64, ppc64, lsx and
 lasx, with each kernel's own `utf8_length_from_utf16`, from the entry point,
 on every input of 16-bit units and every `utf8_len`**: every store ends inside
 `utf8_len` and so does `output_count`. No length hypothesis; the model
@@ -416,7 +416,7 @@ theorem replSafe_kernels (k : List Iter × (List Nat → Nat)) (hk : k ∈ kerne
     (by omega) (by omega) (by omega)
   exact ⟨h.1, h.2.1⟩
 
-/-- **`convert_utf16_to_utf8_safe_with_details`** (src/implementation.cpp:2028-2091),
+/-- **`convert_utf16_to_utf8_safe_with_details`** (src/implementation.cpp:2032-2095),
 same kernels and length functions: stores and `output_count` within
 `utf8_len`. No length hypothesis. -/
 theorem dSafe_kernels (k : List Iter × (List Nat → Nat)) (hk : k ∈ kernels16)

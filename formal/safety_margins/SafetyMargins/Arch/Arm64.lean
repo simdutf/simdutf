@@ -61,7 +61,7 @@ only the first 8 are ASCII, an 8-byte store and `in = nextin` fall-through
 into the 1/2-byte path (one 16-byte store), the 1/2/3-byte path (16-byte
 stores at `L` of 0 and 4 units), or the scalar fallback (at most 16 units).
 Same as `Kernels.utf16to8_arm64`. Also used, unchanged, by
-`convert_utf16*_to_utf8_with_replacement` (src/arm64/implementation.cpp:1183). -/
+`convert_utf16*_to_utf8_with_replacement` (src/arm64/implementation.cpp:1316). -/
 def utf16to8 : List Iter := utf16to8_arm64
 
 theorem m_utf16to8 : optimalMargin 16 false utf16to8 = 12 := by decide
@@ -129,18 +129,18 @@ theorem m_changeEndianness : optimalMargin 32 false changeEndianness = 0 := by d
 theorem cur_changeEndianness :
     changeEndianness.all (Iter.ok (need 32 0 false)) = true := by decide
 
-/-- src/arm64/arm_utf16fix.cpp:156/167, `for (i = 1; i + 64 < n; i += 64)`
-(strict): 64 units stored at `out + i`. A replacement may also be written at
-`out[i - 1]`, which is before the store and inside the buffer since `i ≥ 1`. -/
+/-- src/arm64/arm_utf16fix.cpp:227/245, `for (; i + 64 <= n; i += 64)` from
+`i = 0`: 64 units stored at `out + i`. A replacement may also be written at
+`out[i - 1]` when `i > 0` (`Utf16Fix.block64Acc`). -/
 def utf16fix64 : List Iter := [{ consumed := 64, stores := [.rel 0 64] }]
-/-- src/arm64/arm_utf16fix.cpp:160/170, `for (; i + 16 < n; i += 16)`
+/-- src/arm64/arm_utf16fix.cpp:236/254, `for (; i + 16 < n; i += 16)`
 (strict): 16 units at `out + i` (and possibly `out[i - 1]`). The final call
-at `n - 16` (:165/:174) ends exactly at `n` and needs `n ≥ 17`, which is the
-guard at :147. -/
+at `n - 16` (:242/:259) ends exactly at `n` and needs `n ≥ 17`, which is the
+guard at :218. -/
 def utf16fix16 : List Iter := [{ consumed := 16, stores := [.rel 0 16] }]
 
-theorem m_utf16fix64 : optimalMargin 64 true utf16fix64 = 0 := by decide
-theorem cur_utf16fix64 : utf16fix64.all (Iter.ok (need 64 0 true)) = true := by decide
+theorem m_utf16fix64 : optimalMargin 64 false utf16fix64 = 0 := by decide
+theorem cur_utf16fix64 : utf16fix64.all (Iter.ok (need 64 0 false)) = true := by decide
 theorem m_utf16fix16 : optimalMargin 16 true utf16fix16 = 0 := by decide
 theorem cur_utf16fix16 : utf16fix16.all (Iter.ok (need 16 0 true)) = true := by decide
 
@@ -193,17 +193,19 @@ theorem utf16to32_safe (choose : List Nat → Iter)
 
 /-! ## UTF-8 sources: dynamic margin `K`
 
-src/generic/utf8_to_utf16/utf8_to_utf16.h:174/:271,
-src/generic/utf8_to_utf32/utf8_to_utf32.h:171/:266,
-src/generic/utf8_to_latin1/utf8_to_latin1.h:157 and :255,
-src/generic/utf8_to_latin1/valid_utf8_to_latin1.h:19 (`K = 2` for UTF-16 on arm64, `K = 3` for the others), calling the
-arm64 `convert_masked_utf8_to_*`. Pairs are `(stored, produced + 1)`, see
+src/generic/utf8_to_utf16/utf8_to_utf16.h:203/:308,
+src/generic/utf8_to_utf32/utf8_to_utf32.h:172/:270,
+src/generic/utf8_to_latin1/utf8_to_latin1.h:175 and :252,
+src/generic/utf8_to_latin1/valid_utf8_to_latin1.h:13 (the header constants: 4 for UTF-16, 3 for UTF-32, 8 or 4 for Latin-1).
+1-byte/2-byte blocks go to the block kernel (`Block12`), which is all the
+Latin-1 decoder has and which sets the UTF-16 constant; the other blocks call the
+arm64 `convert_masked_utf8_to_*`, which the pairs below describe. Pairs are `(stored, produced + 1)`, see
 `Utf8.MPath`; exact paths are omitted. -/
 
-/-- src/arm64/arm_convert_utf8_to_utf16.cpp: `0xaaa` (:49, 8 stored, 6
-produced), `idx < 64` (:72, 8, 6), `0x888` (:133, 6 stored, then 6 or 0
-produced: 3 leading bytes consumed + the next). ASCII (:24, 16/16), `0x924`
-(:35, 4/4), `idx < 145` (:85, 4/4) and the 3-code-point scalar path (:294,
+/-- src/arm64/arm_convert_utf8_to_utf16.cpp: `0xaaa` (:81, 8 stored, 6
+produced), `idx < 64` (:104, 8, 6), `0x888` (:165, 6 stored, then 6 or 0
+produced: 3 leading bytes consumed + the next). ASCII (:56, 16/16), `0x924`
+(:67, 4/4), `idx < 145` (:117, 4/4) and the 3-code-point scalar path (:326,
 writes 2 units only for a 0xF0..0xF7 lead, which also weighs 2) are exact.
 These pairs are `Utf8.arm_utf16`. -/
 example : Utf8.arm_utf16 = [⟨8, 7⟩, ⟨8, 7⟩, ⟨6, 4⟩] := rfl
@@ -214,17 +216,7 @@ example : Utf8.arm_utf16 = [⟨8, 7⟩, ⟨8, 7⟩, ⟨6, 4⟩] := rfl
 `idx < 145` are exact. Same pairs as `Utf8.x86_utf32`. -/
 def arm_utf32 : List MPath := [⟨16, 13⟩, ⟨8, 7⟩, ⟨8, 7⟩, ⟨4, 4⟩, ⟨4, 4⟩]
 
-/-- src/arm64/arm_convert_utf8_to_latin1.cpp: `0xfff` (:23, 16 stored, 12
-produced), `idx < 64` (:40-68, 8 stored, 6 produced). Same as `Utf8.x86_latin1`. -/
-def arm_latin1 : List MPath := [⟨16, 13⟩, ⟨8, 7⟩]
-
-/-- The same store paths as `Utf8.x86_latin1`, so `ValidLatin1.lv_tight_K2`
-shows `K = 2` overflowing here too: this kernel also has the `0xfff` path and
-no 16-byte ASCII path. -/
-theorem arm_latin1_eq_x86 : arm_latin1 = x86_latin1 := rfl
-
 theorem K_arm_utf32 : okK 3 arm_utf32 = true ∧ okK 2 arm_utf32 = false := by decide
-theorem K_arm_latin1 : okK 3 arm_latin1 = true ∧ okK 2 arm_latin1 = false := by decide
 
 theorem curK_arm_utf16 : okK 3 Utf8.arm_utf16 = true := by decide
 
@@ -238,7 +230,7 @@ theorem arm_888_tight :
     tk 1 xs = 1 ∧ 0 + 64 + (tk 1 xs + 1) ≤ xs.length ∧
       L (xs.take 48) + 6 = L xs + 1 := by decide
 
-/-- Tightness of `K = 3` for UTF-32 and Latin-1, `K = 2`: 61 ASCII, 4
+/-- Tightness of `K = 3` for UTF-32, `K = 2`: 61 ASCII, 4
 continuation bytes, 2 ASCII (67 bytes, `L = 63`). The call at byte 48 sees
 the full mask `0xfff` (bytes 49..60 leading, 61..63 not), stores 16 units at
 48. -/
@@ -249,23 +241,22 @@ theorem arm_fff_tight :
 
 /-! ## `convert_valid` (valid input only)
 
-src/generic/utf8_to_utf16/valid_utf8_to_utf16.h:18-22 uses fixed margin 3 on
-arm64 and no dynamic block (:73); src/generic/utf8_to_utf32/valid_utf8_to_utf32.h:15-19
-uses 12, then one dynamic block with 3 leading bytes (:41-77). On valid input
-the arm64 UTF-16 paths overshoot their output by at most 2 (`0xaaa`,
+src/generic/utf8_to_utf16/valid_utf8_to_utf16.h:20 and
+src/generic/utf8_to_utf32/valid_utf8_to_utf32.h:15-19 use fixed margin 12, then
+one dynamic block with 2 leading bytes for UTF-16 and 3 for UTF-32. On valid
+input the arm64 UTF-16 paths overshoot their output by at most 2 (`0xaaa`,
 `idx < 64`; `0x888` is exact on valid input) and the UTF-32 paths by at most
-4 (`0xfff`). `ValidHybrid` proves the stores and loads
-(`ValidHybrid.hyb_utf16_safe`, `ValidHybrid.hyb_utf32_safe`), that fixed
-margin 11 and `K = 2` fail for UTF-32 (`ValidHybrid.fix32_x86`,
-`ValidHybrid.k32_x86`), and that fixed margin 2 reads past the input for
-UTF-16 (`ValidHybrid.fix16_arm_read`). -/
+4 (`0xfff`); the 1-byte/2-byte block sets the UTF-16 fixed margin.
+`ValidHybrid` proves the stores and loads (`ValidHybrid.hyb_utf16_safe`,
+`ValidHybrid.hyb_utf32_safe`), that fixed margin 11 fails for both
+(`ValidHybrid.fix16_block`, `ValidHybrid.fix32_x86`), that `K = 2` fails for
+UTF-32 (`ValidHybrid.k32_x86`) and that `K = 1` reads past the input for
+UTF-16 (`ValidHybrid.k16_arm_read`). -/
 
-/-! ## Per-target header constants
+/-! ## The 12-byte loop on arm64 -/
 
-The generic headers select their margin per target
-(`#if defined(SIMDUTF_IS_ARM64)`); these are the arm64 values. -/
-
-/-- `utf8_to_utf16.h` counts `K = 2` leading bytes on arm64: the stores fit
+/-- The UTF-16 12-byte loop alone needs `K = 2` on arm64 (the header's 4 comes
+from `Block12`; the extra block of `convert_valid` uses 2): the stores fit
 (`okK 2`), the 16-byte loads at `pos + 51` stay in the input (`read_ok`), and
 `K = 1` fails the stores (`arm_888_tight`), and its loop test does not
 guarantee the loads (`read_K1_fails`). -/

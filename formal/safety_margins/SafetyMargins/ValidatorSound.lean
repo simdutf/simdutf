@@ -8,19 +8,19 @@ src/generic/utf8_validation/utf8_lookup4_algorithm.h and
 src/generic/utf8_validation/utf8_validator.h is modelled as the C++ runs it,
 and both directions are proved for it.
 
-* **The model.** `nextInput` is `check_next_input` (src/generic/utf8_validation/utf8_lookup4_algorithm.h:215-239): an
-  ASCII block only ORs `prev_incomplete` into the error (:216-218) and keeps
+* **The model.** `nextInput` is `check_next_input` (src/generic/utf8_validation/utf8_lookup4_algorithm.h:240-248): an
+  ASCII block only ORs `prev_incomplete` into the error (:241-243) and keeps
   the carried `prev_input_block` and `prev_incomplete`, which are then stale;
   any other block runs `check_utf8_bytes` (`Validator.err`, both
   `must_be_2_3_continuation`) on every byte with the three bytes before it,
   the first ones taken from the carried block, and sets `prev_incomplete`
   (`isInc`, `is_incomplete`, :115-154) and `prev_input_block` from its last
   bytes. `loop` is the loop over full blocks of
-  `generic_validate_utf8_with_counts` (utf8_validator.h:119-135,
-  `has_full_block` is `idx + 64 < len`, src/generic/buf_block_reader.h:90);
+  `generic_validate_utf8_with_counts` (utf8_validator.h:147-163,
+  `has_full_block` is `idx + 64 < len`, src/generic/buf_block_reader.h:45);
   `checkAll` adds the padded last block
-  (src/generic/utf8_validation/utf8_validator.h:136-141, `get_remainder` pads with
-  0x20, buf_block_reader.h:102-111) and `check_eof` (src/generic/utf8_validation/utf8_lookup4_algorithm.h:207-211).
+  (src/generic/utf8_validation/utf8_validator.h:164-169, `get_remainder` pads with
+  0x20, buf_block_reader.h:57-66) and `check_eof` (src/generic/utf8_validation/utf8_lookup4_algorithm.h:207-211).
 * **Soundness (`flag_sound`).** If the checker flags nothing, the input is
   `Valid8` (Unicode Table 3-7: no overlong form, no surrogate, nothing above
   U+10FFFF, no truncated or stray continuation, also at the end).
@@ -44,7 +44,7 @@ and both directions are proved for it.
   of `ReplacementMore` hold for the vector validator with no hypothesis
   (`lenRepl_vec`, `lreach_rreach_vec`, `lreach_tail_vec`).
 * **The bulk `_with_errors` kernel (`KR`, `KOut`, `kout_spec`).**
-  `convert_with_errors` of src/generic/utf8_to_utf16/utf8_to_utf16.h:270-377
+  `convert_with_errors` of src/generic/utf8_to_utf16/utf8_to_utf16.h:307-419
   checks each non-ASCII block with `prev_input = 0` (`Exact.CheckedAt`); a
   checked block that starts on a character boundary is valid up to each of
   its leading bytes (`checked_lead`), so the kernel only ever commits a valid
@@ -248,8 +248,8 @@ def scan (xm : Bool) : Nat → Nat → Nat → List Nat → Bool × Nat × Nat �
 /-- `is_ascii(input)`. -/
 def allAscii (blk : List Nat) : Bool := blk.all fun b => decide (b < 0x80)
 
-/-- `check_next_input` (src/generic/utf8_validation/utf8_lookup4_algorithm.h:215-239; the `_with_counts` copy is
-:280-308). An ASCII block only ORs `prev_incomplete` into `error` and leaves
+/-- `check_next_input` (src/generic/utf8_validation/utf8_lookup4_algorithm.h:240-248; the `_with_counts` copy is
+:289-317). An ASCII block only ORs `prev_incomplete` into `error` and leaves
 `prev_input_block` and `prev_incomplete` as they were. -/
 def nextInput (xm : Bool) (s : CS) (blk : List Nat) : CS :=
   if allAscii blk then { s with err := s.err || s.inc }
@@ -263,14 +263,14 @@ def conts (xs : List Nat) : Nat := xs.countP fun b => decide (0x80 ≤ b ∧ b <
 def fours (xs : List Nat) : Nat := xs.countP fun b => decide (0xF0 ≤ b)
 
 /-- What `check_next_input_with_counts` adds to the counters: nothing on an
-ASCII block (src/generic/utf8_validation/utf8_lookup4_algorithm.h:281-283). -/
+ASCII block (src/generic/utf8_validation/utf8_lookup4_algorithm.h:290-292). -/
 def bc (blk : List Nat) : Nat := if allAscii blk then 0 else conts blk
 def bf (blk : List Nat) : Nat := if allAscii blk then 0 else fours blk
 
 /-- The loop over full blocks of `generic_validate_utf8_with_counts`
-(utf8_validator.h:119-135). Returns whether a block was flagged, the offset
+(utf8_validator.h:147-163). Returns whether a block was flagged, the offset
 `count` of the last block read, the checker state before it, and the counters
-before it (`c.continuation_count() - last_counts.continuations`, :128-130).
+before it (`c.continuation_count() - last_counts.continuations`, :156-158).
 On an error the C++ goes on with these only. -/
 def loop (xm : Bool) (bs : List Nat) (idx : Nat) (s : CS) (C F : Nat) :
     Bool × Nat × CS × Nat × Nat :=
@@ -282,7 +282,7 @@ def loop (xm : Bool) (bs : List Nat) (idx : Nat) (s : CS) (C F : Nat) :
 termination_by bs.length - idx
 
 /-- `reader.get_remainder(block)` into `uint8_t block[64]{}`
-(utf8_validator.h:136-137, buf_block_reader.h:102-111): nothing is copied when
+(utf8_validator.h:164-165, buf_block_reader.h:57-66): nothing is copied when
 `len == idx` (the block stays zero), otherwise 0x20 padding. -/
 def remBlock (bs : List Nat) (idx : Nat) : List Nat :=
   if bs.length ≤ idx then List.replicate 64 0
@@ -290,8 +290,8 @@ def remBlock (bs : List Nat) (idx : Nat) : List Nat :=
 
 /-- The whole check of `generic_validate_utf8_with_counts`: the full blocks,
 then the padded last block and `check_eof`
-(src/generic/utf8_validation/utf8_validator.h:136-142). Returns whether the
-checker flags an error (the C++ then rewinds, :122 or :142), the offset
+(src/generic/utf8_validation/utf8_validator.h:164-170). Returns whether the
+checker flags an error (the C++ then rewinds, :150 or :170), the offset
 `count`, and the counters (before the flagged block, or in total). -/
 def checkAll (xm : Bool) (bs : List Nat) : Bool × Nat × Nat × Nat :=
   let r := loop xm bs 0 cs0 0 0
@@ -729,7 +729,7 @@ def ext (bs : List Nat) (idx : Nat) : Nat :=
 
 /-- `rewind_and_validate_with_counts(input, input + count, length - count)`
 (include/simdutf/scalar/utf8.h:400-450) followed by the caller's additions
-(utf8_validator.h:124-131, :143-151): `C` and `F` are the counters of the
+(utf8_validator.h:152-159, :171-179): `C` and `F` are the counters of the
 blocks before `count`. A first byte that is a continuation byte gives
 `TOO_LONG` at 0 (include/simdutf/scalar/utf8.h:403-405); at `count = 0` the scalar validator runs on the
 whole input (:408-410); otherwise it runs from `count - ext`, and the counts
@@ -752,11 +752,11 @@ def rewindV (bs : List Nat) (count C F : Nat) : VRes :=
     let fc : Int := (r.2.2.2 : Int) - fours rb + F
     ⟨r.1, !r.1, ic.toNat, (ic - cc + fc).toNat⟩
 
-/-- **`generic_validate_utf8_with_counts`** (src/generic/utf8_validation/utf8_validator.h:113-162;
+/-- **`generic_validate_utf8_with_counts`** (src/generic/utf8_validation/utf8_validator.h:141-190;
 westmere, haswell, ppc64 with `xm = false`, lsx and lasx with `xm = true`),
 as `ReplacementMore.VRes`: `ok`, `verr`, `input_count`, `utf16_length()`. On
 success `utf16_length()` is `length - continuations + four_byte` over all
-blocks (:153-154, error.h:144-146). `arm_validate_utf8_with_counts`
+blocks (:181-182, error.h:144-146). `arm_validate_utf8_with_counts`
 (src/arm64/arm_validate_utf8_with_counts.cpp:54-107) runs the same
 `utf8_checker` (`xm = true`) over the same blocks and adds the same counts
 (its `neon_counter` sums the same two masks of the non-ASCII blocks, reduced
@@ -1057,7 +1057,7 @@ theorem vecV_spec (xm : Bool) : VSpec (vecV xm) := by
 /-! ### Consequences in `ReplacementMore` -/
 
 /-- **B1 for the vector validator**: `utf16_length_from_utf8_with_replacement`
-(src/utf8_to_utf16_with_replacement.inl.h:238-276) with the vector
+(src/utf8_to_utf16_with_replacement.inl.h:264-330) with the vector
 `validate_utf8_with_counts` computes `count` of the input. -/
 theorem lenRepl_vec (xm : Bool) (ys : List Nat) (hb : Bytes ys) :
     ReplacementMore.lenRepl (vecV xm) ys = Replacement.count ys :=
@@ -1080,13 +1080,13 @@ theorem lreach_tail_vec (xm : Bool) (xs : List Nat) (hb : Bytes xs) (pos acc : N
 /-! ## The bulk `_with_errors` kernel
 
 `validating_transcoder::convert_with_errors`
-(src/generic/utf8_to_utf16/utf8_to_utf16.h:270-377), the `_with_errors`
+(src/generic/utf8_to_utf16/utf8_to_utf16.h:307-419), the `_with_errors`
 kernel of westmere, haswell, ppc64, arm64, lsx and lasx
 (their implementation.cpp, `convert_utf8_to_utf16{le,be}_with_errors`), which
 `transcode_utf8_to_utf16_with_replacement` calls on a window of at least 64
-bytes (src/utf8_to_utf16_with_replacement.inl.h:110-115). Each non-ASCII
+bytes (src/utf8_to_utf16_with_replacement.inl.h:132-137). Each non-ASCII
 block is checked with `prev_input = 0`
-(src/generic/utf8_to_utf16/utf8_to_utf16.h:307-316): that is
+(src/generic/utf8_to_utf16/utf8_to_utf16.h:344-353): that is
 `Exact.CheckedAt`. -/
 
 /-- One passing byte keeps the invariant (the step of `scan_sound`). -/
@@ -1137,16 +1137,17 @@ theorem checked_lead (xm : Bool) (bs : List Nat) (pos q : Nat) (h : Exact.Checke
 
 /-- States `(in block, pos, t, o)` of `convert_with_errors` on `bs`, as
 `Exact.XReach` but on bytes and with the tests of the C++:
-* `ascii`: 64-byte ASCII blocks (src/generic/utf8_to_utf16/utf8_to_utf16.h:296-299)
-  and the ASCII tail (`convert_ascii_tail`, :140-171, :357-360), `a` ASCII
+* `ascii`: 64-byte ASCII blocks (src/generic/utf8_to_utf16/utf8_to_utf16.h:333-336)
+  and the ASCII tail (`convert_ascii_tail`, :168-200, :399-402), `a` ASCII
   bytes, `a` units;
 * `enter`: a non-ASCII block is converted only if it passed the check and its
-  first byte is not a continuation byte (:318, `errors() ||
+  first byte is not a continuation byte (:355, `errors() ||
   (utf8_continuation_mask & 1)`);
-* `call`: one `convert_masked_utf8_to_utf16` (:346-349), exact (`XStep`, which
+* `call`: one `convert_masked_utf8_to_utf16` (:388-391), exact (`XStep`, which
   `Exact.exact_utf16_145`, `exact_utf16_3`, `exact_count` and `exact_888`
   give for the calls of a checked block) and ending by `pos + 63` (`hd`, as
-  in `ValidExact`). -/
+  in `ValidExact`);
+* `block`: a checked block with only 1-byte and 2-byte characters (:367-371). -/
 inductive KR (xm : Bool) (bs : List Nat) : Bool → Nat → Nat → Nat → Prop
   | start : KR xm bs false 0 0 0
   | ascii (t o a : Nat) (h : KR xm bs false t t o) (hle : t + a ≤ bs.length)
@@ -1156,6 +1157,10 @@ inductive KR (xm : Bool) (bs : List Nat) : Bool → Nat → Nat → Nat → Prop
   | call (pos t o c p : Nat) (h : KR xm bs true pos t o) (hs : Exact.XStep (bs.map w16) t c p)
       (hd : t + c + 1 ≤ pos + 64) : KR xm bs true pos (t + c) (o + p)
   | leave (pos t o : Nat) (h : KR xm bs true pos t o) : KR xm bs false t t o
+  | block (t o c : Nat) (h : KR xm bs false t t o) (hchk : Exact.CheckedAt xm bs t)
+      (hlead : isCont (bs.getD t 0) = false) (h12 : Block12.Is12 bs t)
+      (hc : Block12.Cons bs t c) :
+      KR xm bs false (t + c) (t + c) (o + Utf8.cnt (((bs.map w16).drop t).take c))
 
 theorem take_map_w16 (bs : List Nat) (t : Nat) : (bs.map w16).take t = (bs.take t).map w16 :=
   List.map_take.symm
@@ -1210,6 +1215,15 @@ theorem kr_inv (xm : Bool) (bs : List Nat) (hb : Bytes bs) :
   | leave pos t o h ih =>
     obtain ⟨i1, i2, i3, -⟩ := ih
     exact ⟨i1, i2, i3, fun h => absurd h (by simp)⟩
+  | block t o c h hchk hlead h12 hc ih =>
+    obtain ⟨i1, i2, i3, -⟩ := ih
+    have hlen := hchk.2.1
+    refine ⟨by rw [Utf8.L_take_add, ← i1, Block12.checked_exact hchk h12 hc], ?_,
+      by rcases hc with ⟨rfl, -⟩ | ⟨rfl, -⟩ <;> omega, fun h => absurd h (by simp)⟩
+    rcases hc with ⟨rfl, h63⟩ | ⟨rfl, h63⟩
+    · exact ValidExact.block_bd hchk h12 h63 (checked_lead xm bs t 63 hchk i2 (by omega))
+        (checked_lead xm bs t 62 hchk i2 (by omega))
+    · exact checked_lead xm bs t 63 hchk i2 (by omega) (Block12.lead_ge h63)
 
 /-- The backward search of `rewind_and_convert_with_errors`
 (include/simdutf/scalar/utf8_to_utf16/utf8_to_utf16.h:306-321): the least
@@ -1256,7 +1270,7 @@ theorem findBack_spec (bs : List Nat) (t : Nat) : ∀ n i,
 
 /-- `rewind_and_convert_with_errors(pos, in + pos, size - pos, out)` with the
 caller's `res.count += pos` on an error
-(src/generic/utf8_to_utf16/utf8_to_utf16.h:326, :371): `(success, units
+(src/generic/utf8_to_utf16/utf8_to_utf16.h:363, :413): `(success, units
 written)` or `(false, absolute error offset)`. In
 include/simdutf/scalar/utf8_to_utf16/utf8_to_utf16.h:296-342, no leading
 byte back to the start gives `TOO_LONG` at `0 - pos` (:330-336); an ASCII
@@ -1393,12 +1407,12 @@ theorem rewindK_spec (bs : List Nat) (hb : Bytes bs) (t : Nat) (ht : t < bs.leng
           exact ⟨fun h => absurd h (by simp), fun _ => s2 hok⟩
 
 /-- How `convert_with_errors` returns
-(src/generic/utf8_to_utf16/utf8_to_utf16.h:270-377):
-* `done`: the blocks and the ASCII tail consumed everything (:361-363);
+(src/generic/utf8_to_utf16/utf8_to_utf16.h:307-419):
+* `done`: the blocks and the ASCII tail consumed everything (:403-405);
 * `blockErr`: a non-ASCII block failed the check or starts with a
-  continuation byte (:318-327): the rewind, then `res.count += pos` whatever
+  continuation byte (:355-364): the rewind, then `res.count += pos` whatever
   the outcome;
-* `tail`: the rest after the ASCII tail goes to the rewind (:364-376): on an
+* `tail`: the rest after the ASCII tail goes to the rewind (:406-418): on an
   error the offset, on success the units so far plus the rewind's. -/
 inductive KOut (xm : Bool) (bs : List Nat) : Bool → Nat → Prop
   | done (t o : Nat) (h : KR xm bs false t t o) (ht : t = bs.length) : KOut xm bs true o
@@ -1448,11 +1462,11 @@ theorem kout_spec (xm : Bool) (bs : List Nat) (hb : Bytes bs) (ok : Bool) (n : N
 
 /-! ## `transcode_utf8_to_utf16_with_replacement`, end to end
 
-The driver (src/utf8_to_utf16_with_replacement.inl.h:88-187) with the bulk
+The driver (src/utf8_to_utf16_with_replacement.inl.h:110-213) with the bulk
 kernel (`KOut`) and the vector validator (`vecV`) in place of the hypotheses
 of `Replacement.RReach`. The bulk kernel runs on a window that ends just
-before a byte that is not a continuation byte (`utf8_boundary_before`,
-:55-65); so an error the kernel reports inside the window is an error of
+where no character straddles it (`utf8_boundary_before`,
+:55-70); so an error the kernel reports inside the window is an error of
 the whole input (`dchar_lift`): a character cannot straddle the window's end. -/
 
 /-- `dchar` reads at most four bytes. -/
@@ -1491,10 +1505,10 @@ theorem dchar_cont (ys : List Nat) (k u : Nat) (h : dchar ys = some (k, u)) :
         (repeat' split at *) <;> omega)
 
 /-- **An error inside the window is an error of the input.** If the byte
-after the window is not a continuation byte, `dchar` fails at `n` on the
+after the window is on a `Replacement.Boundary`, `dchar` fails at `n` on the
 input as it does on the window. -/
 theorem dchar_lift (R : List Nat) (w n : Nat) (hn : n < w)
-    (hnext : isCont (R.getD w 0) = false) (h : dchar ((R.take w).drop n) = none) :
+    (hnext : Replacement.Boundary R w) (h : dchar ((R.take w).drop n) = none) :
     dchar (R.drop n) = none := by
   cases hd : dchar (R.drop n) with
   | none => rfl
@@ -1507,41 +1521,39 @@ theorem dchar_lift (R : List Nat) (w n : Nat) (hn : n < w)
     · have hk1 := (ReplacementMore.dchar_run _ _ _ hd).2.1
       have := dchar_cont _ k u hd (w - n) (by omega) (by omega)
       rw [getD_drop', show n + (w - n) = w by omega] at this
-      simp only [isCont, Bool.and_eq_false_iff, decide_eq_false_iff_not] at hnext
-      omega
+      have hk4 : k ≤ 4 := by
+        rw [dchar_take4] at hd
+        have := (ReplacementMore.dchar_run _ _ _ hd).2.2
+        simp at this; omega
+      rcases hnext with hnext | hnext
+      · simp only [Replacement.isCont, decide_eq_false_iff_not] at hnext
+        omega
+      · -- four continuation bytes end at `w`: `n` is one of them
+        have h5 := hnext (w - n) (by omega) (by omega)
+        rw [show w - (w - n) = n by omega] at h5
+        have hl := (ReplacementMore.dchar_run _ _ _ hd).2.2
+        rw [List.length_drop] at hl
+        have hx : R.drop n = R.getD n 0 :: R.drop (n + 1) := by
+          rw [List.drop_eq_getElem_cons (by omega : n < R.length), List.getD_eq_getElem?_getD,
+            List.getElem?_eq_getElem (by omega : n < R.length)]; rfl
+        rw [hx, (ReplacementMore.cont_head _ _ h5).1] at hd; cases hd
 
-/-- `utf8_boundary_before` stops at 0 or before a byte that is not a
-continuation byte. -/
-theorem boundary_spec (bs : List Nat) : ∀ l, Replacement.boundaryBefore bs l = 0 ∨
-    isCont (bs.getD (Replacement.boundaryBefore bs l) 0) = false := by
-  intro l
-  induction l with
-  | zero => left; rfl
-  | succ i ih =>
-    unfold Replacement.boundaryBefore
-    split
-    · exact ih
-    · rename_i h
-      right
-      simp only [Replacement.isCont, decide_eq_true_eq] at h
-      simp only [isCont, Bool.and_eq_false_iff, decide_eq_false_iff_not]
-      omega
-
-/-- The window of the bulk call (:109-112). -/
+/-- The window of the bulk call (:131-134). -/
 def win (xs : List Nat) (pos : Nat) : Nat :=
   Replacement.boundaryBefore (xs.drop pos) (xs.length - pos - 32)
 
 /-- States `(pos, written)` of `transcode_utf8_to_utf16_with_replacement<true>`
-(:88-187), with the kernels as they run:
-* `bulkOk`: the bulk kernel converts its window (:113-121);
-* `bulkErr`: it reports a validation error at `n < window` (:122-143); the
-  valid prefix counts `utf16_length_from_utf8` units (:125, `L` of its `w16`
+(:110-213), with the kernels as they run:
+* `bulkOk`: the bulk kernel converts its window (:135-143);
+* `bulkErr`: it reports a validation error at `n < window` (:144-167); the
+  valid prefix counts `utf16_length_from_utf8` units (:147, `L` of its `w16`
   weights), then one U+FFFD and `maximal_subpart` (`msub`);
 * `valErr`: the vector `validate_utf8_with_counts` reports a validation error
-  at `p` inside the rest (:150-185); `convert_valid_prefix` writes its
+  at `p` inside the rest (:174-209); `convert_valid_prefix` writes its
   `utf16_length()` units (exact on valid input, `ValidExact`).
-The exits are `finish_with_scalar` (`count` of the rest, :67-86), the
-validator's success (:166-169) and `pos ≥ length`. `short_prefixes` only
+* `stray`: `replace_stray_continuations` after an error (:72-87).
+The exits are `finish_with_scalar` (`count` of the rest, :89-108), the
+validator's success (:190-193) and `pos ≥ length`. `short_prefixes` only
 chooses between paths and is left free. -/
 inductive DR (xm : Bool) (xs : List Nat) : Nat → Nat → Prop
   | start : DR xm xs 0 0
@@ -1553,6 +1565,9 @@ inductive DR (xm : Bool) (xs : List Nat) : Nat → Nat → Prop
       (hn : n < win xs pos) :
       DR xm xs (pos + n + ReplacementMore.msub (xs.drop (pos + n)))
         (written + L (((xs.drop pos).take n).map w16) + 1)
+  | stray (pos written : Nat) (h : DR xm xs pos written) :
+      DR xm xs (pos + ReplacementMore.stray (xs.drop pos))
+        (written + ReplacementMore.stray (xs.drop pos))
   | valErr (pos written : Nat) (h : DR xm xs pos written) (hne : xs.drop pos ≠ [])
       (hok : (vecV xm (xs.drop pos)).ok = false) (hv : (vecV xm (xs.drop pos)).verr = true)
       (hp : (vecV xm (xs.drop pos)).p < (xs.drop pos).length) :
@@ -1583,13 +1598,11 @@ theorem dr_rreach (xm : Bool) (xs : List Nat) (hb : Bytes xs) :
       ReplacementMore.bytes_take (ReplacementMore.bytes_drop hb pos) _
     obtain ⟨hlt, hv, hd⟩ := (kout_spec xm _ hbw false n hk).2 rfl
     rw [List.take_take, Nat.min_eq_left (by omega)] at hv
-    have hnext : isCont ((xs.drop pos).getD (win xs pos) 0) = false := by
-      rcases boundary_spec (xs.drop pos) (xs.length - pos - 32) with h0 | h0
-      · unfold win at hw; omega
-      · exact h0
+    have hnext := (Replacement.boundary_spec (xs.drop pos) (xs.length - pos - 32)).2
     have hd' := dchar_lift (xs.drop pos) (win xs pos) n hn hnext hd
     rw [List.drop_drop] at hd'
     exact ReplacementMore.rreach_error8 hb ih hv (by omega) hd'
+  | stray pos written h ih => exact ReplacementMore.rreach_stray hb _ _ _ rfl ih
   | valErr pos written h hne hok hv hp ih =>
     obtain ⟨g1, g2, g3⟩ := ReplacementMore.lreach_gap (vecV xm) (vecV_spec xm) xs hb pos hne hok hv hp
     rw [g2]
@@ -1598,10 +1611,10 @@ theorem dr_rreach (xm : Bool) (xs : List Nat) (hb : Bytes xs) :
 /-- **`transcode_utf8_to_utf16_with_replacement`, end to end.** At every state,
 the units written plus `count` of the rest is the buffer size that
 `utf16_length_from_utf8_with_replacement` computes with the vector validator
-(`lenRepl_vec`); so `finish_with_scalar` (:67-86) and the validator's
-success exit (:166-169) both return exactly that size, and every store of the
-bulk kernel, at any state of `KR` on its window and ending at most 4 units
-past its committed output (`Replacement.gap_all`), ends 7 units inside the
+(`lenRepl_vec`); so `finish_with_scalar` (:89-108) and the validator's
+success exit (:190-193) both return exactly that size, and every store of the
+bulk kernel, at any state of `KR` on its window and ending at most 5 units
+past its committed output (`Replacement.gap_all`, `Block12.overshoot`), ends 6 units inside the
 buffer (`Replacement.bulk_store`). No hypothesis on the validator or on the
 kernel's error reporting is left. -/
 theorem transcode_exact (xm : Bool) (xs : List Nat) (hb : Bytes xs) (pos written : Nat)
@@ -1610,8 +1623,8 @@ theorem transcode_exact (xm : Bool) (xs : List Nat) (hb : Bytes xs) (pos written
     (xs.drop pos ≠ [] → (vecV xm (xs.drop pos)).ok = true →
       written + (vecV xm (xs.drop pos)).u = ReplacementMore.lenRepl (vecV xm) xs) ∧
     (32 + 64 < xs.length - pos → ∀ (b : Bool) (p t o se : Nat),
-      KR xm ((xs.drop pos).take (win xs pos)) b p t o → se ≤ o + 4 →
-      written + se + 7 ≤ ReplacementMore.lenRepl (vecV xm) xs) := by
+      KR xm ((xs.drop pos).take (win xs pos)) b p t o → se ≤ o + 5 →
+      written + se + 6 ≤ ReplacementMore.lenRepl (vecV xm) xs) := by
   have hr := dr_rreach xm xs hb pos written h
   have hi := Replacement.rreach_inv xs pos written hr
   rw [lenRepl_vec xm xs hb]

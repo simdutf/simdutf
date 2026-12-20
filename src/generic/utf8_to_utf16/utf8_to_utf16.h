@@ -5,15 +5,43 @@ namespace utf8_to_utf16 {
 using namespace simd;
 
 // Leading bytes counted back from the end of the input for the dynamic
-// safety margin: the least value proved in formal/safety_margins for the
-// kernels that compile this header. The arm64 stores need 2;
-// the 16-byte loads at pos + 51 need at least 2 everywhere; the other
-// kernels' stores need 3.
-#if defined(SIMDUTF_IS_ARM64)
-constexpr size_t utf16_leading_bytes = 2;
-#else
-constexpr size_t utf16_leading_bytes = 3;
-#endif
+// safety margin: the least value proved in formal/safety_margins
+// (Block12.lean). convert_1_2_byte_utf8_to_utf16_16 stores 8 code units for
+// each 8 input bytes, which hold at least 4 leading bytes. The 12-byte loop
+// needs at most 3.
+constexpr size_t utf16_leading_bytes = 4;
+
+// In valid UTF-8, a 3-byte or 4-byte character has two adjacent continuation
+// bytes unless it starts at byte 62 (a lead at byte 63 is left for the next
+// block). Invalid input is caught by the validation as usual.
+simdutf_really_inline bool
+is_1_2_byte_utf8_block(const char *in, uint64_t utf8_continuation_mask) {
+  return (utf8_continuation_mask & (utf8_continuation_mask >> 1)) == 0 &&
+         uint8_t(in[62]) < 0xe0;
+}
+
+// Converts a block with only 1-byte and 2-byte characters, 16 bytes at a
+// time. Each chunk can write up to 8 code units past its output. A lead byte
+// at position 63 is left for the next block, so blocks still start on a code
+// point.
+template <endianness endian>
+simdutf_really_inline size_t convert_1_2_byte_utf8_block_to_utf16(
+    const char *in, uint64_t utf8_leading_mask, char16_t *&utf16_output) {
+  size_t consumed = 64;
+  if (uint8_t(in[63]) >= 0xc0) {
+    utf8_leading_mask &= ~(uint64_t(1) << 63);
+    consumed = 63;
+  }
+  utf16_output += convert_1_2_byte_utf8_to_utf16_16<endian>(
+      in, uint16_t(utf8_leading_mask), utf16_output);
+  utf16_output += convert_1_2_byte_utf8_to_utf16_16<endian>(
+      in + 16, uint16_t(utf8_leading_mask >> 16), utf16_output);
+  utf16_output += convert_1_2_byte_utf8_to_utf16_16<endian>(
+      in + 32, uint16_t(utf8_leading_mask >> 32), utf16_output);
+  utf16_output += convert_1_2_byte_utf8_to_utf16_16<endian>(
+      in + 48, uint16_t(utf8_leading_mask >> 48), utf16_output);
+  return consumed;
+}
 
 simdutf_really_inline simd8<uint8_t>
 check_special_cases(const simd8<uint8_t> input, const simd8<uint8_t> prev1) {

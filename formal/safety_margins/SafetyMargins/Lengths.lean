@@ -6,7 +6,7 @@ The length functions: the shared part.
 The safety theorems size the output buffer as `L (xs.map w)`, the sum of a
 per-unit weight `w` over the input. simdutf documents the result of the
 ordinary length functions as implementation defined on invalid input
-(include/simdutf/implementation.h:2064-2065). `Lengths*.lean` prove, for the
+(include/simdutf/implementation.h@0c96a1cb:2064-2065). `Lengths*.lean` prove, for the
 scalar code and for every SIMD kernel, which value each one returns on every
 input of its type (bytes, 16-bit units, 32-bit units), valid or not.
 
@@ -25,8 +25,8 @@ files that need them:
 
 `utf16_length_from_latin1`, `utf32_length_from_latin1`,
 `latin1_length_from_utf16` and `latin1_length_from_utf32` return `length`
-(include/simdutf/implementation.h:1082-1085, :1095-1098, :3854-3857,
-:3867-3870): weight 1 per unit (`trivial_lengths`).
+(include/simdutf/implementation.h:1082-1085, :1095-1098, :3875-3878,
+:3888-3891): weight 1 per unit (`trivial_lengths`).
 
 This file holds what the other `Lengths*.lean` files share:
 
@@ -101,7 +101,7 @@ theorem g_u16 {xs : List Nat} (h : U16 xs) (j : Nat) : g xs j < 65536 := g_lt_of
 theorem g_u32 {xs : List Nat} (h : U32 xs) (j : Nat) : g xs j < 2 ^ 32 := g_lt_of h (by decide) j
 
 /-- The four length functions that return `length`
-(include/simdutf/implementation.h:1082-1085, :1095-1098, :3854-3857, :3867-3870):
+(include/simdutf/implementation.h:1082-1085, :1095-1098, :3875-3878, :3888-3891):
 the per-unit sum of the weight 1. -/
 theorem trivial_lengths (xs : List Nat) : xs.length = L (xs.map fun _ => 1) :=
   (L_map_one xs).symm
@@ -302,11 +302,11 @@ theorem scal_eq (f w : Nat → Nat) (xs : List Nat) (n : Nat) (hx : ∀ u ∈ xs
 /-- `int8_t(b)`. -/
 def i8 (b : Nat) : Int := if b < 128 then (b : Int) else (b : Int) - 256
 
-/-- include/simdutf/scalar/utf16.h:89-103 (`word` after `swap_if_needed`). -/
+/-- include/simdutf/scalar/utf16.h:206-220 (`word` after `swap_if_needed`). -/
 def sc8of16 (u : Nat) : Nat :=
   1 + ind (decide (u > 0x7F)) + ind (decide ((u > 0x7FF ∧ u ≤ 0xD7FF) ∨ u ≥ 0xE000))
 
-/-- include/simdutf/scalar/utf16.h:106-116 and :78-87 (`count_code_points`). -/
+/-- include/simdutf/scalar/utf16.h:223-233 and :195-204 (`count_code_points`). -/
 def sc32of16 (u : Nat) : Nat := ind (u &&& 0xFC00 != 0xDC00)
 
 /-- include/simdutf/scalar/utf8.h:452-467 (`count_code_points`). -/

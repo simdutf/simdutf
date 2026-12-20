@@ -4,19 +4,19 @@ import SafetyMargins.ValidatorSound
 Ice Lake `validate_utf8_with_counts` meets `ReplacementRest.VSpec2`.
 
 **The model** (`iceV misal`) transcribes
-`implementation::validate_utf8_with_counts` (src/icelake/implementation.cpp:315-419)
+`implementation::validate_utf8_with_counts` (src/icelake/implementation.cpp:351-455)
 line by line, for every address `misal` of `buf` (the code reads it only as
-`misalignment = misal % 64`, :327): the early return on `len == 0` (:317-319);
+`misalignment = misal % 64`, :363): the early return on `len == 0` (:353-355);
 for `len >= 1024` and a nonzero misalignment the masked head load at
 `buf - misalignment` (lanes below `misalignment` are zero), the rewind from
-`buf` if it fails (:333-336), its counts (:337-340), `count = 64 - misalignment`
-(:342); the 64-byte loop (:345-395) with the rewind from `count` and the
-counters before the block (:353-362), the counts of a non-ASCII block
-(:363-365) and the ASCII skip (:366-393: one block, then 256-byte steps
+`buf` if it fails (:369-372), its counts (:373-376), `count = 64 - misalignment`
+(:378); the 64-byte loop (:381-431) with the rewind from `count` and the
+counters before the block (:389-398), the counts of a non-ASCII block
+(:399-401) and the ASCII skip (:402-429: one block, then 256-byte steps
 tested by the OR of four loads, then 64-byte steps; none of these blocks goes
-through the checker); the masked tail load, zero past `end` (:399-406);
-`check_eof` (:407) and the rewind from `count` with the counters before the
-tail (:408-417), or success with the final counters (:418). The rewind is
+through the checker); the masked tail load, zero past `end` (:435-442);
+`check_eof` (:443) and the rewind from `count` with the counters before the
+tail (:444-453), or success with the final counters (:454). The rewind is
 `ValidatorSound.rewindV` (`rewind_and_validate_with_counts`,
 include/simdutf/scalar/utf8.h:400-450, and the caller's additions), and the scalar
 validator its `vwc4F`, both reused unchanged. The checker
@@ -28,7 +28,7 @@ transcribed on bytes: `check_special_cases` with the three tables as the
 (src/icelake/icelake_common.inl.cpp:5-16) as the byte selection of
 `_mm512_permutex2var_epi32` and `_mm512_alignr_epi8`; the counters
 `utf8_count_continuations` (signed compare) and `utf8_count_4_byte_leads`
-(src/icelake/icelake_utf8_common.inl.cpp:761-771); the loads `_mm512_loadu_si512`
+(src/icelake/icelake_utf8_common.inl.cpp:763-773); the loads `_mm512_loadu_si512`
 and `_mm512_maskz_loadu_epi8` with the masks `~0 << misalignment` and
 `~0 >> (64 - (end - ptr))` as 64-bit numbers.
 
@@ -359,7 +359,7 @@ structure ICS where
   prev : List Nat
   inc : Bool
 
-/-- `avx512_utf8_checker checker{}` (src/icelake/implementation.cpp:320): everything zero. -/
+/-- `avx512_utf8_checker checker{}` (src/icelake/implementation.cpp:356): everything zero. -/
 def ics0 : ICS := ⟨false, List.replicate 64 0, false⟩
 
 /-- `check_next_input` (src/icelake/icelake_utf8_validation.inl.cpp:99-111),
@@ -730,9 +730,9 @@ may lie before the buffer). -/
 def maskzLoad (k : Nat) (bs : List Nat) (base : Int) : List Nat :=
   (List.range 64).map fun j => if k.testBit j then bs.getD (base + j).toNat 0 else 0
 
-/-- `~UINT64_C(0) << misalignment` (src/icelake/implementation.cpp:330). -/
+/-- `~UINT64_C(0) << misalignment` (src/icelake/implementation.cpp:366). -/
 def headMask (m : Nat) : Nat := ((2 ^ 64 - 1) <<< m) % 2 ^ 64
-/-- `~UINT64_C(0) >> (64 - (end - ptr))` (src/icelake/implementation.cpp:401). -/
+/-- `~UINT64_C(0) >> (64 - (end - ptr))` (src/icelake/implementation.cpp:437). -/
 def tailMask (r : Nat) : Nat := (2 ^ 64 - 1) >>> (64 - r)
 
 theorem headMask_bit (m j : Nat) (hj : j < 64) : (headMask m).testBit j = decide (m ≤ j) := by
@@ -810,12 +810,12 @@ theorem tail_eq (bs : List Nat) (p : Nat) (h1 : p < bs.length) (h2 : bs.length -
 /-- `(int8_t)b`. -/
 def s8 (b : Nat) : Int := if b < 128 then b else (b : Int) - 256
 
-/-- `utf8_count_continuations` (src/icelake/icelake_utf8_common.inl.cpp:761-765):
+/-- `utf8_count_continuations` (src/icelake/icelake_utf8_common.inl.cpp:763-767):
 `count_ones` of `_mm512_cmplt_epi8_mask(input, 0xc0c0c0c0)` (signed bytes). -/
 def iceConts (input : List Nat) : Nat :=
   (List.range 64).countP fun j => decide (s8 (input.getD j 0) < s8 0xc0)
 
-/-- `utf8_count_4_byte_leads` (src/icelake/icelake_utf8_common.inl.cpp:767-771):
+/-- `utf8_count_4_byte_leads` (src/icelake/icelake_utf8_common.inl.cpp:769-773):
 `count_ones` of `_mm512_cmpge_epu8_mask(input, 0xf0f0f0f0)`. -/
 def iceFours (input : List Nat) : Nat :=
   (List.range 64).countP fun j => decide (0xf0 ≤ input.getD j 0)
@@ -847,17 +847,17 @@ theorem iceFours_eq (input : List Nat) (hl : input.length = 64) :
 /-! ## 5. The model of `validate_utf8_with_counts` -/
 
 /-- `_mm512_or_si512(_mm512_or_si512(b0, b1), _mm512_or_si512(b2, b3))`
-(src/icelake/implementation.cpp:378-379). -/
+(src/icelake/implementation.cpp:414-415). -/
 def or4 (b0 b1 b2 b3 : List Nat) : List Nat :=
   (List.range 64).map fun j => (b0.getD j 0 ||| b1.getD j 0) ||| (b2.getD j 0 ||| b3.getD j 0)
 
-/-- The last loop of the ASCII skip (src/icelake/implementation.cpp:385-389). -/
+/-- The last loop of the ASCII skip (src/icelake/implementation.cpp:421-425). -/
 def skip64 (bs : List Nat) (q : Nat) : Nat :=
   if h : 64 ≤ bs.length - q ∧ asciiV (loadu bs q) = true then skip64 bs (q + 64) else q
 termination_by bs.length - q
 decreasing_by omega
 
-/-- The 256-byte loop of the ASCII skip (src/icelake/implementation.cpp:373-384): four
+/-- The 256-byte loop of the ASCII skip (src/icelake/implementation.cpp:409-420): four
 loads, their OR, and `break` on a byte with the high bit set. -/
 def skip256 (bs : List Nat) (q : Nat) : Nat :=
   if h : 256 ≤ bs.length - q then
@@ -868,7 +868,7 @@ def skip256 (bs : List Nat) (q : Nat) : Nat :=
 termination_by bs.length - q
 decreasing_by omega
 
-/-- The ASCII skip after an ASCII block at `ptr` (src/icelake/implementation.cpp:367-390):
+/-- The ASCII skip after an ASCII block at `ptr` (src/icelake/implementation.cpp:403-426):
 the new `q`. -/
 def skipFrom (bs : List Nat) (ptr : Nat) : Nat :=
   if 64 ≤ bs.length - (ptr + 64) ∧ asciiV (loadu bs (ptr + 64)) = true then
@@ -894,9 +894,9 @@ theorem skipFrom_ge (bs : List Nat) (ptr : Nat) : ptr + 64 ≤ skipFrom bs ptr :
     omega
   · omega
 
-/-- The main loop (src/icelake/implementation.cpp:345-395) from `ptr` with `count`, the
+/-- The main loop (src/icelake/implementation.cpp:381-431) from `ptr` with `count`, the
 checker `s` and the counters `continuations`, `four_byte_leads`. Returns
-the result of an early `return` (:353-362) if there is one, and otherwise
+the result of an early `return` (:389-398) if there is one, and otherwise
 the state at the loop exit. -/
 def mainLoop (bs : List Nat) (ptr count : Nat) (s : ICS) (C F : Nat) :
     Option VRes × Nat × Nat × ICS × Nat × Nat :=
@@ -910,7 +910,7 @@ def mainLoop (bs : List Nat) (ptr count : Nat) (s : ICS) (C F : Nat) :
 termination_by bs.length - ptr
 decreasing_by all_goals (have := skipFrom_ge bs ptr; omega)
 
-/-- After the loop (src/icelake/implementation.cpp:396-417): the masked tail block,
+/-- After the loop (src/icelake/implementation.cpp:432-453): the masked tail block,
 `check_eof`, and the rewind from `count` with the counters before the tail,
 or success with the final counters. -/
 def finish (bs : List Nat) (ptr count : Nat) (s : ICS) (C F : Nat) : VRes :=
@@ -931,14 +931,14 @@ def body (bs : List Nat) (ptr count : Nat) (s : ICS) (C F : Nat) : VRes :=
   | none => finish bs r.2.1 r.2.2.1 r.2.2.2.1 r.2.2.2.2.1 r.2.2.2.2.2
 
 /-- **Ice Lake `implementation::validate_utf8_with_counts`**
-(src/icelake/implementation.cpp:315-419) as `ReplacementMore.VRes`: `ok`
+(src/icelake/implementation.cpp:351-455) as `ReplacementMore.VRes`: `ok`
 (`error == SUCCESS`), `verr` (every error comes from the scalar rewind, all of
 whose errors are validation errors), `input_count`, `utf16_length()`.
 `misal` is the address of `buf`; the code depends on it only through
-`misalignment = misal % 64` (:327). With `len >= 1024` and a nonzero
-misalignment (:326-344) the first block is the masked load at
+`misalignment = misal % 64` (:363). With `len >= 1024` and a nonzero
+misalignment (:362-380) the first block is the masked load at
 `buf - misalignment`, zero below `misalignment`; an error there rewinds from
-`buf` with no additions (:333-336). The pointer `ptr` and `count` are both
+`buf` with no additions (:369-372). The pointer `ptr` and `count` are both
 offsets from `buf`. `utf16_length()` is
 `input_count - continuation_count + four_byte_count`
 (include/simdutf/error.h:143-146). -/

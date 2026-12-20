@@ -774,6 +774,10 @@ inductive XReach (xs : List Nat) : Bool → Nat → Nat → Nat → Prop
       (hs : XStep xs t c p) : XReach xs true pos (t + c) (o + p)
   | leave (pos t o : Nat) (h : XReach xs true pos t o) (ht : pos + 52 ≤ t) :
       XReach xs false t t o
+  /-- A block of the 1-byte/2-byte kernel (`Block12.checked_exact`,
+  `Block12.w01_exact`). -/
+  | block (t o c : Nat) (h : XReach xs false t t o) :
+      XReach xs false (t + c) (t + c) (o + L ((xs.drop t).take c))
 
 theorem L_ones (xs : List Nat) (t n : Nat) (h : ∀ i, i < n → xs.getD (t + i) 0 = 1) :
     L ((xs.drop t).take n) = n := by
@@ -801,6 +805,7 @@ theorem xreach_exact (xs : List Nat) :
     obtain ⟨hc, hnext, hp⟩ := hs
     refine ⟨by rw [L_take_add, ← ih.1, hp], fun _ => ⟨by have := (ih.2 rfl).1; omega, hnext⟩⟩
   | leave pos t o h ht ih => exact ⟨ih.1, fun hb => by simp at hb⟩
+  | block t o c h ih => exact ⟨by rw [L_take_add, ← ih.1], fun hb => by simp at hb⟩
 
 /-- `convert_ascii_tail`, the full 64-byte blocks: an exact store of 64 ASCII
 units keeps the cursor at `L`. -/

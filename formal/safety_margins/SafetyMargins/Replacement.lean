@@ -27,7 +27,7 @@ open SafetyMargins SafetyMargins.Utf8
 
 /-! # Part A: UTF-16 → UTF-8 -/
 
-/-- `utf8_length_from_utf16` of one unit: include/simdutf/scalar/utf16.h:90-104
+/-- `utf8_length_from_utf16` of one unit: include/simdutf/scalar/utf16.h:207-221
 (1, plus 1 above 0x7F, plus 1 above 0x7FF outside the surrogates: a surrogate
 weighs 2). This is the weight of the existing UTF-16 → UTF-8 models. -/
 abbrev w8 : Nat → Nat := Arch.Icelake.w8
@@ -37,7 +37,7 @@ def isLow (u : Nat) : Bool := decide (0xDC00 ≤ u ∧ u ≤ 0xDFFF)
 def isSur (u : Nat) : Bool := decide (0xD800 ≤ u ∧ u ≤ 0xDFFF)
 
 /-- `utf8_length_from_utf16_with_replacement`, transcribed from
-include/simdutf/scalar/utf16.h:152-181: a high surrogate followed by a low one
+include/simdutf/scalar/utf16.h:269-298: a high surrogate followed by a low one
 is 4 bytes, any other surrogate 3 (U+FFFD), any other unit 1, 2 or 3. -/
 def countRepl : List Nat → Nat
   | [] => 0
@@ -242,7 +242,7 @@ theorem wR_unpaired (r : List Nat) (ic : Nat) (h : UnpairedAt r ic) :
 (src/generic/utf16_to_utf8/utf16_to_utf8_with_replacement.h:13-31) on input
 `xs`: `pos` units consumed, `out` bytes committed. A kernel call
 (`convert_utf16_to_utf8_with_details`, e.g.
-src/westmere/implementation.cpp:749-767) on `r = xs.drop pos` either succeeds
+src/westmere/implementation.cpp:669-687) on `r = xs.drop pos` either succeeds
 (the loop `break`s) or reports `SURROGATE` at `ic` having written
 `oc = utf8_length_from_utf16` of the units before it (`output_count`); the
 driver adds `oc`, writes the 3 bytes of U+FFFD and resumes at `ic + 1`. -/
@@ -378,9 +378,9 @@ theorem path_overshoot (ps : List MPath) (hg : gap4 ps = true) (q : MPath)
 /-! ## (ii) The scalar decoder with replacement
 
 `transcode_with_replacement`
-(include/simdutf/scalar/utf8_to_utf16/utf8_to_utf16_with_replacement.h:77-188)
+(include/simdutf/scalar/utf8_to_utf16/utf8_to_utf16_with_replacement.h:78-208)
 transcribed as an automaton over bytes (`Nat`). The 16-byte ASCII fast path
-(:110-127) stores one unit per ASCII byte and leaves the state as is, which is
+(:121-138) stores one unit per ASCII byte and leaves the state as is, which is
 what `lead` does for each of those bytes. `x & 0x3F` is `x % 64` etc. -/
 
 structure St where
@@ -393,10 +393,10 @@ deriving DecidableEq, Repr
 
 def init : St := ⟨0, 0, 0, 0x80, 0xBF⟩
 
-/-- Units stored by `store(c)` (:86-108). -/
+/-- Units stored by `store(c)` (:91-113). -/
 def units (c : Nat) : Nat := if 0x10000 ≤ c then 2 else 1
 
-/-- The `needed == 0` branch (:129-161): new state and units stored. -/
+/-- The `needed == 0` branch (:149-181): new state and units stored. -/
 def lead (b : Nat) : St × Nat :=
   if b < 0x80 then (init, 1)
   else if b ≤ 0xDF then
@@ -407,9 +407,9 @@ def lead (b : Nat) : St × Nat :=
     (⟨3, 0, b % 8, if b = 0xF0 then 0x90 else 0x80, if b = 0xF4 then 0x8F else 0xBF⟩, 0)
   else (init, 1)
 
-/-- One byte. Out of range (:163-171): store U+FFFD, reset, and process the
+/-- One byte. Out of range (:183-191): store U+FFFD, reset, and process the
 same byte again (`continue` without `i++`), which is `lead b`. Otherwise
-(:172-182) accumulate, and store when the sequence is complete. -/
+(:192-202) accumulate, and store when the sequence is complete. -/
 def step (s : St) (b : Nat) : St × Nat :=
   if s.needed = 0 then lead b
   else if b < s.lo ∨ s.hi < b then ((lead b).1, 1 + (lead b).2)
@@ -420,8 +420,8 @@ def run : St → List Nat → St × Nat
   | s, [] => (s, 0)
   | s, b :: bs => ((run (step s b).1 bs).1, (step s b).2 + (run (step s b).1 bs).2)
 
-/-- `count_with_replacement` (:203-207): the units of the loop plus the final
-U+FFFD of a pending sequence (:184-186). -/
+/-- `count_with_replacement` (:223-238): the units of the loop plus the final
+U+FFFD of a pending sequence (:204-206). -/
 def count (bs : List Nat) : Nat :=
   (run init bs).2 + (if (run init bs).1.needed = 0 then 0 else 1)
 
@@ -549,22 +549,75 @@ example : ValidRun [0x41, 0xC3, 0xA9, 0xF0, 0x9F, 0x98, 0x80] 4 := by
 /-! ## (iii) The driver
 
 src/utf8_to_utf16_with_replacement.inl.h. `utf8_boundary_before` (:55-65) and
-the window (:109-112). -/
+the window (:131-134). -/
 
 def isCont (b : Nat) : Bool := decide (0x80 ≤ b ∧ b ≤ 0xBF)
 
-/-- `utf8_boundary_before(input, limit)`: back off over continuation bytes. -/
-def boundaryBefore (bs : List Nat) : Nat → Nat
-  | 0 => 0
-  | i + 1 => if isCont (bs.getD (i + 1) 0) then boundaryBefore bs i else i + 1
+/-- The `for` of `utf8_boundary_before`: at most three bytes before `limit`. -/
+def boundaryScan (bs : List Nat) (limit : Nat) : Nat → Nat → Nat
+  | 0, _ => limit
+  | _ + 1, 0 => limit
+  | f + 1, i + 1 => if isCont (bs.getD i 0) then boundaryScan bs limit f i else i
 
-theorem boundaryBefore_le (bs : List Nat) (l : Nat) : boundaryBefore bs l ≤ l := by
-  induction l with
-  | zero => simp [boundaryBefore]
-  | succ i ih => unfold boundaryBefore; split <;> omega
+/-- `utf8_boundary_before(input, limit)`: `limit` if a character may start
+there; else the last byte among the three before it that is not a continuation
+byte; else `limit` again. -/
+def boundaryBefore (bs : List Nat) (limit : Nat) : Nat :=
+  if isCont (bs.getD limit 0) then boundaryScan bs limit 3 limit else limit
+
+/-- No character starts before byte `w` and ends after it: byte `w` is not a
+continuation byte, or it and the three bytes before it are all continuation
+bytes. -/
+def Boundary (bs : List Nat) (w : Nat) : Prop :=
+  isCont (bs.getD w 0) = false ∨ ∀ j, j ≤ 3 → j ≤ w → isCont (bs.getD (w - j) 0) = true
+
+theorem boundary_spec (bs : List Nat) (l : Nat) :
+    boundaryBefore bs l ≤ l ∧ Boundary bs (boundaryBefore bs l) := by
+  unfold boundaryBefore
+  cases h0 : isCont (bs.getD l 0)
+  · exact ⟨Nat.le_refl _, Or.inl (by simpa using h0)⟩
+  simp only [↓reduceIte]
+  rcases l with _ | l
+  · refine ⟨Nat.le_refl _, Or.inr fun j _ hj => ?_⟩
+    obtain rfl : j = 0 := Nat.le_zero.mp hj
+    exact h0
+  simp only [boundaryScan]
+  cases h1 : isCont (bs.getD l 0)
+  · exact ⟨by simp, Or.inl (by simpa using h1)⟩
+  simp only [↓reduceIte]
+  rcases l with _ | l
+  · refine ⟨Nat.le_refl _, Or.inr fun j _ hj => ?_⟩
+    have hj' : j ≤ 1 := hj
+    rcases (by omega : j = 0 ∨ j = 1) with rfl | rfl
+    · exact h0
+    · exact h1
+  simp only [boundaryScan]
+  cases h2 : isCont (bs.getD l 0)
+  · exact ⟨by simp; omega, Or.inl (by simpa using h2)⟩
+  simp only [↓reduceIte]
+  rcases l with _ | l
+  · refine ⟨Nat.le_refl _, Or.inr fun j _ hj => ?_⟩
+    have hj' : j ≤ 2 := hj
+    rcases (by omega : j = 0 ∨ j = 1 ∨ j = 2) with rfl | rfl | rfl
+    · exact h0
+    · exact h1
+    · exact h2
+  simp only [boundaryScan]
+  cases h3 : isCont (bs.getD l 0)
+  · exact ⟨by simp; omega, Or.inl (by simpa using h3)⟩
+  simp only [↓reduceIte]
+  refine ⟨Nat.le_refl _, Or.inr fun j hj _ => ?_⟩
+  rcases (by omega : j = 0 ∨ j = 1 ∨ j = 2 ∨ j = 3) with rfl | rfl | rfl | rfl
+  · exact h0
+  · exact h1
+  · exact h2
+  · exact h3
+
+theorem boundaryBefore_le (bs : List Nat) (l : Nat) : boundaryBefore bs l ≤ l :=
+  (boundary_spec bs l).1
 
 /-- The window handed to the kernel leaves at least `kernel_overflow_tail = 32`
-bytes (:53, :109-112). -/
+bytes (:53, :131-134). -/
 theorem held_back (bs : List Nat) (pos : Nat) (hr : 32 + 64 < bs.length - pos) :
     pos + boundaryBefore (bs.drop pos) (bs.length - pos - 32) + 32 ≤ bs.length := by
   have := boundaryBefore_le (bs.drop pos) (bs.length - pos - 32)
@@ -577,12 +630,12 @@ follows the same `lo`/`hi` automaton as `transcode_with_replacement`. -/
 def Subpart (ys : List Nat) (m : Nat) : Prop := count ys = 1 + count (ys.drop m)
 
 /-- States `(pos, written)` of `transcode_utf8_to_utf16_with_replacement`
-(src/utf8_to_utf16_with_replacement.inl.h:88-188) and of
-`convert_using_locations` (:194-236) on input `xs`.
-* `valid`: a valid run of `w` bytes converted (bulk success :114-120; or a
-  `convert_valid_prefix` before an error :159-166, :213-216, :227-230).
+(src/utf8_to_utf16_with_replacement.inl.h:110-214) and of
+`convert_using_locations` (:220-262) on input `xs`.
+* `valid`: a valid run of `w` bytes converted (bulk success :136-142; or a
+  `convert_valid_prefix` before an error :183-190, :239-242, :253-256).
 * `error`: a valid run of `k` bytes, then U+FFFD for the maximal subpart of
-  `m` bytes at the error (:122-143, :170-185, :217-221). -/
+  `m` bytes at the error (:144-167, :194-209, :243-247). -/
 inductive RReach (xs : List Nat) : Nat → Nat → Prop
   | start : RReach xs 0 0
   | valid (pos written w u : Nat) (h : RReach xs pos written)
@@ -612,10 +665,10 @@ theorem rreach_inv (xs : List Nat) (pos written : Nat) (h : RReach xs pos writte
     rw [List.drop_drop] at hm
     rw [← ih, this, hm]; omega
 
-/-- U+FFFD stores (:127, :174, :217), `convert_valid_prefix` stores bounded by
+/-- U+FFFD stores (:149, :198, :243), `convert_valid_prefix` stores bounded by
 the units of the valid run (`ValidDynamic.dyn_store`), and
-`finish_with_scalar` (:67-86, writing `count` of the rest one unit at a time)
-end inside the buffer. A nested `transcode` on the rest (:209, :233) whose own
+`finish_with_scalar` (:89-108, writing `count` of the rest one unit at a time)
+end inside the buffer. A nested `transcode` on the rest (:235, :259) whose own
 stores end within `count (xs.drop pos)` does too. -/
 theorem rreach_exact_store (xs : List Nat) (pos written se : Nat)
     (h : RReach xs pos written) (hse : se ≤ count (xs.drop pos)) :
@@ -625,12 +678,13 @@ theorem rreach_exact_store (xs : List Nat) (pos written se : Nat)
 /-- **The bulk `_with_errors` call.** In a reachable state at `pos`, the kernel
 runs on a window ending 32 bytes before the end of the input (`held_back`).
 Take a store of the kernel, at a moment when it has committed the output of
-a valid prefix of `c ≤ window` bytes (`u` units), ending at most 4 past it
-(part (i)). It ends inside `count xs`, with 7 units to spare. -/
+a valid prefix of `c ≤ window` bytes (`u` units), ending at most 5 past it
+(part (i); 5 for a 1-byte/2-byte block, `Block12.overshoot`). It ends inside
+`count xs`, with 6 units to spare. -/
 theorem bulk_store (xs : List Nat) (pos written window c u se : Nat)
     (h : RReach xs pos written) (hwin : pos + window + 32 ≤ xs.length)
     (hc : c ≤ window) (hv : ValidRun ((xs.drop pos).take c) u)
-    (hse : se ≤ u + 4) : written + se + 7 ≤ count xs := by
+    (hse : se ≤ u + 5) : written + se + 6 ≤ count xs := by
   have hi := rreach_inv xs pos written h
   have hsplit := count_valid_append _ (xs.drop (pos + c)) u hv
   rw [split_at] at hsplit

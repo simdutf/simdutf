@@ -169,12 +169,12 @@ theorem fixAcc_inB {W n : Nat} (h : W + 1 ≤ n) : AllInB n (fixAcc W n) := by
 /-! ## Scalar fallback -/
 
 /-- `scalar::utf16::to_well_formed_utf16`,
-include/simdutf/scalar/utf16.h:189-214. Unit `i < len` reads `input[i]`,
-writes `output[i]`, and, for `1 ≤ i`, may write `output[i - 1]` (line 199;
+include/simdutf/scalar/utf16.h:306-331. Unit `i < len` reads `input[i]`,
+writes `output[i]`, and, for `1 ≤ i`, may write `output[i - 1]` (line 316;
 `high_surrogate_prev` is false at `i = 0`); after the loop, `output[len - 1]`
-for `1 ≤ len` (line 212). Used for `n < 9` on westmere and haswell, `n < 17`
+for `1 ≤ len` (line 329). Used for `n < 9` on westmere and haswell, `n < 17`
 on arm64, `n < N + 1` on lsx and lasx, and always on fallback and ppc64
-(src/ppc64/implementation.cpp:268-278). -/
+(src/ppc64/implementation.cpp:266-276). -/
 def scalarAcc (n : Nat) : List Acc :=
   (List.range n).flatMap (fun i =>
     [⟨.inp, i, 1⟩, ⟨.out, i, 1⟩] ++
@@ -266,42 +266,53 @@ theorem icelake_inBounds (n : Nat) : AllInB n (icelakeAcc n) := by
 
 /-! ## arm64 -/
 
-/-- `utf16fix_block64` at `p`, src/arm64/arm_utf16fix.cpp:104-141: four
-`get_mismatch_copy` (lines 65-79) at `p + 16 k`, `k < 4`, each loading
-16 units (`vld2q_u8`, 32 bytes) at `in - 1` and `in` and storing 16 units at
-`out`; then for each set bit `r < 64` of the mask (lines 130-137) a read of
-`in[r - 1]` and a write of `out[r - is_high]`, `is_high ∈ {0, 1}`. -/
-def block64Acc (p : Int) : List Acc :=
-  ((List.range 4).flatMap fun k =>
-    [⟨.inp, p + 16 * k - 1, 16⟩, ⟨.inp, p + 16 * k, 16⟩,
-      ⟨.out, p + 16 * k, 16⟩]) ++
+/-- `utf16fix_block64` at `p`, src/arm64/arm_utf16fix.cpp:101-213: eight
+loads of 8 units at `in + 8 k` (:106-113) and as many stores at `out + 8 k`
+(:116-123); when more than 8 units are wrong, the eight stores again (:188-195)
+and `out[-1]` (:185); otherwise, for each set bit `r < 64` of the mask
+(:204-211), a read of `in[r]` and a write of `out[r - 1]` or `out[r]`. There is
+no lookback load: the carry is `prev_lead`, which starts at 0 (:222). So at
+`p = 0` nothing is written to `out[-1]` (`first_lane`). -/
+def block64Acc (p : Nat) : List Acc :=
+  ((List.range 8).flatMap fun k =>
+    [⟨.inp, (p : Int) + 8 * k, 8⟩, ⟨.out, (p : Int) + 8 * k, 8⟩]) ++
   ((List.range 64).flatMap fun r =>
-    [⟨.inp, p + r - 1, 1⟩, ⟨.out, p + r, 1⟩, ⟨.out, p + r - 1, 1⟩])
+    [⟨.inp, (p : Int) + r, 1⟩, ⟨.out, (p : Int) + r, 1⟩] ++
+      if p + r = 0 then [] else [⟨.out, (p : Int) + r - 1, 1⟩])
 
-theorem block64Acc_inB {n : Nat} {p : Int} (h1 : 1 ≤ p) (h2 : p + 64 ≤ n) :
-    AllInB n (block64Acc p) := by
+/-- Lane 0 of the first block, where the carry is 0: the mismatch
+`prev_lead ^ is_low` (:154) is set only on a low surrogate, so
+`after_high0` (:172) is clear, and the scalar fix writes `out[r]` (:208-209). -/
+theorem first_lane : ∀ low : Bool, xor false low = true → low = true := by decide
+
+theorem block64Acc_inB {n p : Nat} (h2 : p + 64 ≤ n) : AllInB n (block64Acc p) := by
   unfold block64Acc
   refine allInB_append (allInB_flatMap ?_) (allInB_flatMap ?_)
   · intro k hk a ha
     have hk := List.mem_range.mp hk
     simp at ha
-    rcases ha with rfl | rfl | rfl <;> simp [Acc.InB] <;> omega
+    rcases ha with rfl | rfl <;> simp [Acc.InB] <;> omega
   · intro r hr a ha
     have hr := List.mem_range.mp hr
-    simp at ha
-    rcases ha with rfl | rfl | rfl <;> simp [Acc.InB] <;> omega
+    split at ha
+    · simp at ha
+      rcases ha with rfl | rfl <;> simp [Acc.InB] <;> omega
+    · simp at ha
+      rcases ha with rfl | rfl | rfl <;> simp [Acc.InB] <;> omega
 
-/-- `utf16fix_neon_64bits`, src/arm64/arm_utf16fix.cpp:143-179: scalar for
-`n < 17` (line 147); otherwise `out[0]` (line 150), blocks of 64 at
-`i = 1, 65, ...` while `i + 64 < n` (lines 156, 167), then, from that `i`,
-blocks of 16 while `i + 16 < n` (lines 160, 170), the final 16-unit block at
-`n - 16` (lines 165, 174), and `out[n - 1]` (line 176). The 16-unit block,
-lines 17-63, loads at `in - 1` and `in` (lines 27-28), rewrites `out[-1]`
-(lines 47-48) and stores 16 units at `out` (lines 59, 61). -/
+/-- `utf16fix_neon_64bits`, src/arm64/arm_utf16fix.cpp:215-265: scalar for
+`n < 17` (:218-220); otherwise blocks of 64 at `i = 0, 64, ...` while
+`i + 64 <= n` (:227, :245, written here `i + 64 < n + 1`); if there was none,
+`out[0]` and `i = 1` (:231-235, :249-253); blocks of 16 while `i + 16 < n`
+(:236, :254); the final 16-unit block at `n - 16` when `i < n` (:241-243,
+:258-260; always listed here); and `out[n - 1]` (:262). The 16-unit block,
+:41-80, loads at `in - 1` and `in` (:46-48), rewrites `out[-1]` (:66) and
+stores 16 units at `out` (:74-75, :77-78). -/
 def arm64Acc (n : Nat) : List Acc :=
   if n < 17 then scalarAcc n else
-    headAcc ++ (loopStarts 64 n 1).flatMap (fun (p : Nat) => block64Acc p) ++
-      (loopStarts 16 n (loopEnd 64 n 1)).flatMap (fun (p : Nat) => blockAcc 16 p) ++
+    let e := loopEnd 64 (n + 1) 0
+    (loopStarts 64 (n + 1) 0).flatMap block64Acc ++ (if e = 0 then headAcc else []) ++
+      (loopStarts 16 n (if e = 0 then 1 else e)).flatMap (fun (p : Nat) => blockAcc 16 p) ++
       blockAcc 16 ((n : Int) - 16) ++ tailAcc n
 
 theorem arm64_inBounds (n : Nat) : AllInB n (arm64Acc n) := by
@@ -309,12 +320,14 @@ theorem arm64_inBounds (n : Nat) : AllInB n (arm64Acc n) := by
   split
   · exact scalar_inBounds n
   · refine allInB_append (allInB_append (allInB_append (allInB_append ?_ ?_) ?_) ?_) ?_
-    · exact headAcc_inB (by omega)
     · apply allInB_flatMap
       intro p hp
       have := mem_loopStarts hp
-      exact block64Acc_inB (by omega) (by omega)
-    · exact loopBlocks_inB (by have := le_loopEnd 64 n 1; omega)
+      exact block64Acc_inB (by omega)
+    · split
+      · exact headAcc_inB (by omega)
+      · intro a ha; simp at ha
+    · exact loopBlocks_inB (by split <;> omega)
     · exact finalBlock_inB (by omega)
     · exact tailAcc_inB (by omega)
 
@@ -322,10 +335,10 @@ theorem arm64_inBounds (n : Nat) : AllInB n (arm64Acc n) := by
 
 /-- `utf16::to_well_formed<N>`, src/generic/utf16/to_well_formed.h:53-88,
 with `N = vector_u16::ELEMENTS`: 8 on lsx (16-byte `__m128i`,
-src/simdutf/lsx/simd16-inl.h:4-6; used at src/lsx/implementation.cpp:385-393)
+src/simdutf/lsx/simd16-inl.h:4-6; used at src/lsx/implementation.cpp:368-376)
 and 16 on lasx (32-byte `__m256i`, src/simdutf/lasx/simd16-inl.h:15-18; used
-at src/lasx/implementation.cpp:385-393). Scalar for `n < N + 1` (line 58);
-otherwise `out[0]` (line 65), blocks of `N` at `i = 1, N + 1, ...` while
+at src/lasx/implementation.cpp:372-380). In src/generic/utf16/to_well_formed.h:
+scalar for `n < N + 1` (line 58); otherwise `out[0]` (line 65), blocks of `N` at `i = 1, N + 1, ...` while
 `i + N < n` (lines 71, 78), the final block at `n - N` (lines 75, 82), and
 `out[n - 1]` (line 85). The block, lines 16-51, loads at `in - 1` and `in`
 (lines 25-26), rewrites `out[-1]` (line 42) and stores `N` units at `out`

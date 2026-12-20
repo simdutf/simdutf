@@ -1371,7 +1371,7 @@ membership in `Kernels.scalar`.
 The loops, by step:
 * `fbA` (UTF-16 → UTF-8, `forward = 15`, the pair test `(diff | diff2) > 0x3FF`):
   src/westmere/sse_convert_utf16_to_utf8.cpp:233-266 and :460-495,
-  src/haswell/avx2_convert_utf16_to_utf8.cpp:282-315 and :559-594,
+  src/haswell/avx2_convert_utf16_to_utf8.cpp:292-325 and :569-604,
   src/arm64/arm_convert_utf16_to_utf8.cpp:269-303 and :536-571,
   src/lsx/lsx_convert_utf16_to_utf8.cpp:239-273 and :473-508,
   src/lasx/lasx_convert_utf16_to_utf8.cpp:255-289 and :505-540,

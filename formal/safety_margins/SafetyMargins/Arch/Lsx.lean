@@ -146,11 +146,11 @@ theorem utf16to32_safe (choose : List Nat → Iter)
 Pairs `(stored, produced + 1)`; paths storing exactly what they produce are
 listed with `f = s + 1` where kept, and need `K ≥ 0`. -/
 
-/-- src/lsx/lsx_convert_utf8_to_utf16.cpp: `0x924` (:36, 8 stored, 4 produced),
-`idx < 145` (:85, 8, 4), `0xAAAA` (:51, 8, 6), `idx < 64` (:73, 8, 6). The
-ASCII path (:24, 16, 16), `0x888` (:133, `memcpy` 12 bytes = 6, after the lead
-check, else `return 12` with no store) and `idx < 209` (:197, scalar, exact)
-are exact; `else return 12` (:289) stores nothing. Same list as
+/-- src/lsx/lsx_convert_utf8_to_utf16.cpp: `0x924` (:70, 8 stored, 4 produced),
+`idx < 145` (:119, 8, 4), `0xAAAA` (:85, 8, 6), `idx < 64` (:107, 8, 6). The
+ASCII path (:58, 16, 16), `0x888` (:167, `memcpy` 12 bytes = 6, after the lead
+check, else `return 12` with no store) and `idx < 209` (:231, scalar, exact)
+are exact; `else return 12` (:323) stores nothing. Same list as
 `Utf8.la_utf16`; `Utf8.la_924_tight` gives an input on which `K = 2`
 overflows. -/
 def utf8to16 : List MPath := [⟨8, 5⟩, ⟨8, 5⟩, ⟨8, 7⟩, ⟨8, 7⟩, ⟨16, 17⟩, ⟨6, 7⟩]
@@ -166,55 +166,26 @@ def utf8to32 : List MPath := [⟨8, 7⟩, ⟨8, 7⟩, ⟨4, 4⟩, ⟨4, 4⟩, �
 theorem K_utf8to32 : okK 1 utf8to32 = true ∧ okK 0 utf8to32 = false := by decide
 theorem curK_utf8to32 : okK 3 utf8to32 = true := by decide
 
-/-- src/lsx/lsx_convert_utf8_to_latin1.cpp: ASCII (:19, 16 stored, 16
-produced) and `idx < 64` (`memcpy` 6 bytes, 6 produced); `idx >= 64` stores
-nothing. Every store is exact: `K = 0` for the writes. -/
-def utf8toLatin1 : List MPath := [⟨16, 17⟩, ⟨6, 7⟩]
-
-theorem K_utf8toLatin1 : okK 0 utf8toLatin1 = true := by decide
-theorem curK_utf8toLatin1 : okK 3 utf8toLatin1 = true := by decide
-
 /-! ## `convert_valid` on valid input
 
 src/generic/utf8_to_utf32/valid_utf8_to_utf32.h:15-19 uses fixed margin 4 on
-LoongArch and no dynamic block (:41). On `0xaaa` and `idx < 64` the lsx
+LoongArch, then one dynamic block with `K = 2`. On `0xaaa` and `idx < 64` the lsx
 kernel stores 8 units and produces 6, a deficit of 2, so the stores need
-margin 4 (`ValidHybrid.fix32_la` for 3). UTF-16 keeps deficit 4, margin 9
-and one dynamic block with `K = 3`
-(src/generic/utf8_to_utf16/valid_utf8_to_utf16.h:73-109). `ValidHybrid`
+margin 4 (`ValidHybrid.fix32_la` for 3). UTF-16 has deficit 4, fixed margin
+12 (the 1-byte/2-byte block) and one dynamic block with `K = 3`
+(src/generic/utf8_to_utf16/valid_utf8_to_utf16.h:20, :83-115). `ValidHybrid`
 proves them (`ValidHybrid.hyb_utf32_safe`, `ValidHybrid.hyb_utf16_safe`,
-`ValidHybrid.fix16_la`, `ValidHybrid.k16_la`). -/
+`ValidHybrid.fix16_block`, `ValidHybrid.k16_la`). -/
 
 /-! ## Per-target header constants
 
 The generic headers select their margin per target
 (`#if defined(SIMDUTF_IS_LSX) || defined(SIMDUTF_IS_LASX)`); these are the
-LoongArch values. The stores alone would allow `K = 1` (UTF-32) and `K = 0`
-(Latin-1); the 16-byte loads at `pos + 51` need `K ≥ 2` (`read_ok`; with
+LoongArch values. The UTF-32 stores alone would allow `K = 1`; the 16-byte loads at `pos + 51` need `K ≥ 2` (`read_ok`; with
 `K = 1` the loop test does not guarantee them, `read_K1_fails`, and the
 kernels call at byte 51 and load past the input, `ValidLatin1.la_read_K1`). -/
 
 theorem hdr_utf8to32 : okK 2 utf8to32 = true ∧ (∀ pos xs, pos + 64 + (tk 2 xs + 1) ≤ xs.length → pos + 66 < xs.length) :=
   ⟨by decide, fun pos xs h => read_ok 2 pos xs (by decide) h⟩
-
-theorem hdr_utf8toLatin1 : okK 2 utf8toLatin1 = true ∧ (∀ pos xs, pos + 64 + (tk 2 xs + 1) ≤ xs.length → pos + 66 < xs.length) :=
-  ⟨by decide, fun pos xs h => read_ok 2 pos xs (by decide) h⟩
-
-/-- `valid_utf8_to_latin1.h` counts `K = 2` leading bytes on LoongArch. On the
-input its contract allows (`ValidLatin1.LV`), every store of a call fits with
-this kernel's Latin-1 list at `K = 2` (`ValidLatin1.valid_latin1_okK`; the list
-needs only `K = 0`), and the 16-byte loads at `pos + 51` stay in the input
-(`read_ok`). With `K = 1` the loop test no longer guarantees those loads
-(`read_K1_fails`), and on `ValidLatin1.laRead`, which the contract allows,
-the kernel calls at byte 51 and loads past the input
-(`ValidLatin1.la_read_K1`); the negative controls fault on that load. -/
-theorem hdr_valid_utf8toLatin1 (bs : List Nat) (hv : ValidLatin1.LV bs)
-    (pos t o d : Nat) (q : MPath) (h : ValidLatin1.VReach bs true pos t o)
-    (hloop : pos + 64 + (tk 2 (bs.map Exact.w01) + 1) ≤ (bs.map Exact.w01).length)
-    (hd : t + d ≤ pos + 64) (hq : q ∈ utf8toLatin1)
-    (hf : q.f ≤ cont (bs.map Exact.w01) t + cnt (((bs.map Exact.w01).drop t).take d)) :
-    o + q.s ≤ L (bs.map Exact.w01) ∧ pos + 66 < (bs.map Exact.w01).length :=
-  ⟨ValidLatin1.valid_latin1_okK hv 2 pos t o d utf8toLatin1 q h hloop hd (by decide) hq hf,
-   read_ok 2 pos _ (by decide) hloop⟩
 
 end SafetyMargins.Arch.Lsx

@@ -1,9 +1,10 @@
 import SafetyMargins.ReplacementMore
+import SafetyMargins.SawError
 /-
 The remaining pieces of the conversions "with replacement".
 
 * **(a)** Ice Lake `utf8_length_from_utf16_with_replacement`
-  (src/icelake/icelake_utf8_length_from_utf16.inl.cpp:114-269), its three
+  (src/icelake/icelake_utf8_length_from_utf16.inl.cpp:111-266), its three
   loops transcribed at the level of 16-bit lanes and 32-lane masks (the byte
   flip of the non-native endianness, the 32-bit straddle words read with
   `memcpy`, the masked tail load): `iceLen_eq` proves it equals `countRepl`
@@ -17,7 +18,7 @@ The remaining pieces of the conversions "with replacement".
   inside it (`tr_safe`); it terminates (`tr_some`).
 * **(d)** `short_prefixes` and `dense_prefix_limit` (`shortUpd`) are in `tr`:
   `tr_safe` holds for every value of the counter. `convert_using_locations`
-  (`cul`) with its guards (:208, :223) and the recording loop of
+  (`cul`) with its guards (:205, :220) and the recording loop of
   `utf16_length_from_utf8_with_replacement` (`locF`, 16 offsets,
   `more_errors`): `convertRepl_safe`, the guards never fire, the result is
   `count xs`, stores inside. `count_le_length`: the documented buffer of
@@ -54,10 +55,10 @@ set_option linter.unusedSimpArgs false
 
 Raw 16-bit words `rs` as they are in memory. With the non-native endianness
 (`sw = true`) the loaded vectors go through `_mm512_shuffle_epi8(·, byteflip)`
-(:131-134, :148-157, :204-207, :239-241; the byte indices `01 00 03 02 ...` swap the two bytes of
+(:128-131, :145-154, :201-204, :236-238; the byte indices `01 00 03 02 ...` swap the two bytes of
 every 16-bit lane), so every lane holds `bswap` of the word; the straddle
-words (:195-197, :228-229) are read raw from memory and use the swapped
-`straddle_mask`/`straddle_pair` (:136-139). x86 is little-endian, so the
+words (:192-194, :225-226) are read raw from memory and use the swapped
+`straddle_mask`/`straddle_pair` (:133-136). x86 is little-endian, so the
 `uint32_t` read at `in + k` is `word k = in[k] + 65536 * in[k + 1]`.
 
 A `__mmask32` is modelled as a predicate on lane indices (bit `i` = lane `i`,
@@ -83,34 +84,34 @@ def eqM (v : Nat → Nat) (a b : Nat) (i : Nat) : Bool := v i &&& a == b
 /-- A mask used as a condition (`if (mask)`): some lane set. -/
 def anyM (m : Nat → Bool) : Bool := (List.range 32).any m
 
-/-- `count_ones32(c0) + count_ones32(c1)` of a vector (:165-176, :212-217,
-:246-252). -/
+/-- `count_ones32(c0) + count_ones32(c1)` of a vector (:162-173, :209-214,
+:243-249). -/
 def blkCount (v : Nat → Nat) : Nat := popc (testM v 0xff80) + popc (testM v 0xf800)
-/-- `is_surrogate` (:159-164, :209-211, :243-245). -/
+/-- `is_surrogate` (:156-161, :206-208, :240-242). -/
 def surM (v : Nat → Nat) : Nat → Bool := eqM v 0xf800 0xd800
 /-- `count_ones32(_kand_mask32(_kshiftli_mask32(hi_surrogates, 1), lo_surrogates))`
-(:178-194, :219-227, :253-262). -/
+(:175-191, :216-224, :250-259). -/
 def inMatch (v : Nat → Nat) : Nat :=
   popc (fun i => shl1 (eqM v 0xfc00 0xd800) i && eqM v 0xfc00 0xdc00 i)
 
 /-- The 32-bit word read by `memcpy(&straddle, in + k, 4)`. -/
 def word (rs : List Nat) (k : Nat) : Nat := g rs k + 65536 * g rs (k + 1)
-/-- `straddle_mask` (:136-137); `sw` is `!match_system(big_endian)`. -/
+/-- `straddle_mask` (:133-134); `sw` is `!match_system(big_endian)`. -/
 def smask (sw : Bool) : Nat := if sw then 0x00fc00fc else 0xfc00fc00
-/-- `straddle_pair` (:138-139). -/
+/-- `straddle_pair` (:135-136). -/
 def spair (sw : Bool) : Nat := if sw then 0x00dc00d8 else 0xdc00d800
-/-- `(straddle & straddle_mask) == straddle_pair` as 0/1 (:198-199, :230). -/
+/-- `(straddle & straddle_mask) == straddle_pair` as 0/1 (:195-196, :227). -/
 def straddle (sw : Bool) (rs : List Nat) (k : Nat) : Nat :=
   ind (word rs k &&& smask sw == spair sw)
 
 /-- The 32 lanes of `_mm512_loadu_si512(in + p)` after the flip. -/
 def blk (sw : Bool) (rs : List Nat) (p : Nat) : Nat → Nat := fun i => unitOf sw (g rs (p + i))
 
-/-- `remaining_mask = uint32_t(0xFFFFFFFFULL << overshoot)` (:236), bit `i`. -/
+/-- `remaining_mask = uint32_t(0xFFFFFFFFULL << overshoot)` (:233), bit `i`. -/
 def remMask (ov i : Nat) : Bool := ((0xFFFFFFFF <<< ov) % 2 ^ 32).testBit i
 
 /-- The lanes of `_mm512_maskz_loadu_epi16(remaining_mask, in + pos - overshoot)`
-after the flip (:237-241): masked-off lanes are 0 (and stay 0 after the flip). -/
+after the flip (:234-238): masked-off lanes are 0 (and stay 0 after the flip). -/
 def tailLanes (sw : Bool) (rs : List Nat) (p ov : Nat) : Nat → Nat :=
   fun i => if remMask ov i then unitOf sw (g rs (p - ov + i)) else 0
 
@@ -123,7 +124,7 @@ structure IceSt where
 
 def iceInit : IceSt := ⟨0, 0, 0, false⟩
 
-/-- One iteration of the unrolled loop (:147-201) at `pos`: two vectors, the
+/-- One iteration of the unrolled loop (:144-198) at `pos`: two vectors, the
 counts, and, when either has a surrogate (`_kor_mask32`), the pairs inside each
 vector and the two straddle words at `pos + N - 1` and `pos + 2N - 1`. -/
 def iceStep2N (sw : Bool) (rs : List Nat) (st : IceSt) : IceSt :=
@@ -140,7 +141,7 @@ def iceLoop1 (sw : Bool) (rs : List Nat) : Nat → IceSt
   | 0 => iceInit
   | b + 1 => iceStep2N sw rs (iceLoop1 sw rs b)
 
-/-- The single `N` block (:202-233), taken when `pos + N + 1 <= size`. -/
+/-- The single `N` block (:199-230), taken when `pos + N + 1 <= size`. -/
 def iceStepN (sw : Bool) (rs : List Nat) (size : Nat) (st : IceSt) : IceSt :=
   if st.pos + 32 + 1 ≤ size then
     let v := blk sw rs st.pos
@@ -149,18 +150,18 @@ def iceStepN (sw : Bool) (rs : List Nat) (size : Nat) (st : IceSt) : IceSt :=
     else ⟨st.pos + 32, c, st.mt, st.anyS⟩
   else st
 
-/-- The masked tail (:235-263): `overshoot = 32 - (size - pos)`; then
-`pos = size` (:264). -/
+/-- The masked tail (:232-260): `overshoot = 32 - (size - pos)`; then
+`pos = size` (:261). -/
 def iceTail (sw : Bool) (rs : List Nat) (size : Nat) (st : IceSt) : IceSt :=
   let ov := 32 - (size - st.pos)
   let v := tailLanes sw rs st.pos ov
   let c := st.cnt8 + blkCount v
   if anyM (surM v) then ⟨size, c, st.mt + inMatch v, true⟩ else ⟨size, c, st.mt, st.anyS⟩
 
-/-- **`icelake_utf8_length_from_utf16_with_replacement`** (:114-269), the
+/-- **`icelake_utf8_length_from_utf16_with_replacement`** (:111-266), the
 `count` field: short inputs (`N + 1 > size`) go to the scalar function
-(:125-128, `countRepl` of the flipped units); otherwise the three loops, then
-`count += pos` (:265) and `count -= 2 * matches` (:267). -/
+(:122-125, `countRepl` of the flipped units); otherwise the three loops, then
+`count += pos` (:262) and `count -= 2 * matches` (:264). -/
 def iceLen (sw : Bool) (rs : List Nat) : Nat :=
   if 32 + 1 > rs.length then countRepl (rs.map (unitOf sw)) else
   let st := iceTail sw rs rs.length
@@ -561,25 +562,18 @@ theorem ice_loads (size : Nat) (hs : 33 ≤ size) :
 
 Line numbers without a file are in src/utf8_to_utf16_with_replacement.inl.h. -/
 
-theorem boundary_spec (bs : List Nat) (l : Nat) :
-    boundaryBefore bs l ≤ l ∧
-    (boundaryBefore bs l = 0 ∨ isCont (bs.getD (boundaryBefore bs l) 0) = false) := by
-  induction l with
-  | zero => simp [boundaryBefore]
-  | succ i ih =>
-    unfold boundaryBefore
-    split
-    · exact ⟨by omega, ih.2⟩
-    · rename_i h; simp only [Bool.not_eq_true] at h; exact ⟨Nat.le_refl _, Or.inr h⟩
-
-/-- `utf8_boundary_before` (src/utf8_to_utf16_with_replacement.inl.h:55-65) as
-written: the early return, then the `while` with `(b & 0xC0) == 0x80`. -/
-def backoff (bs : List Nat) : Nat → Nat
-  | 0 => 0
-  | i + 1 => if bs.getD (i + 1) 0 &&& 0xC0 == 0x80 then backoff bs i else i + 1
+/-- `utf8_boundary_before` (src/utf8_to_utf16_with_replacement.inl.h:55-70) as
+written: the early return, then the `for` with `(b & 0xC0) != 0x80` and the
+condition `i > 0 && i + 3 > limit`. -/
+def boundaryFor (bs : List Nat) (limit : Nat) : Nat → Nat → Nat
+  | 0, _ => limit
+  | f + 1, i =>
+    if 0 < i ∧ limit < i + 3 then
+      (if !(bs.getD (i - 1) 0 &&& 0xC0 == 0x80) then i - 1 else boundaryFor bs limit f (i - 1))
+    else limit
 
 def boundaryCpp (bs : List Nat) (limit : Nat) : Nat :=
-  if !(bs.getD limit 0 &&& 0xC0 == 0x80) then limit else backoff bs limit
+  if !(bs.getD limit 0 &&& 0xC0 == 0x80) then limit else boundaryFor bs limit (limit + 1) limit
 
 theorem getD_byte (bs : List Nat) (hb : Bytes bs) (j : Nat) : bs.getD j 0 < 256 := by
   rw [List.getD_eq_getElem?_getD]
@@ -592,19 +586,31 @@ theorem boundaryCpp_eq (bs : List Nat) (hb : Bytes bs) (limit : Nat) :
   have hc : ∀ j, (bs.getD j 0 &&& 0xC0 == 0x80) = isCont (bs.getD j 0) := by
     intro j
     rw [(masks _ (getD_byte bs hb j)).1]; unfold isCont; exact decide_eq_decide.mpr (by omega)
-  have hk : ∀ l, backoff bs l = boundaryBefore bs l := by
-    intro l; induction l with
-    | zero => rfl
-    | succ i ih => simp only [backoff, boundaryBefore, hc, ih]
-  unfold boundaryCpp
-  rw [hk]
-  cases limit with
-  | zero => simp [boundaryBefore]
-  | succ i =>
-    rw [hc]
-    cases h : isCont (bs.getD (i + 1) 0)
-    · simp only [h, Bool.not_false, ite_true, boundaryBefore, Bool.false_eq_true, ite_false]
+  have step : ∀ f i, 0 < i → limit < i + 3 → boundaryFor bs limit (f + 1) i =
+      if isCont (bs.getD (i - 1) 0) then boundaryFor bs limit f (i - 1) else i - 1 := by
+    intro f i h1 h2
+    simp only [boundaryFor, hc, h1, h2, and_self, ↓reduceIte]
+    cases isCont (bs.getD (i - 1) 0) <;> rfl
+  have stop : ∀ f i, ¬ (0 < i ∧ limit < i + 3) → boundaryFor bs limit f i = limit := by
+    intro f i h; cases f
     · rfl
+    · simp only [boundaryFor, h, ↓reduceIte]
+  unfold boundaryCpp boundaryBefore
+  rw [hc]
+  cases h : isCont (bs.getD limit 0)
+  · rfl
+  simp only [Bool.not_true, Bool.false_eq_true, ↓reduceIte]
+  rcases limit with _ | _ | _ | l
+  · rfl
+  · rw [step _ _ (by omega) (by omega)]; simp only [boundaryScan, Nat.add_sub_cancel]
+    rw [stop _ _ (by omega)]
+  · rw [step _ _ (by omega) (by omega)]; simp only [boundaryScan, Nat.add_sub_cancel]
+    rw [step _ _ (by omega) (by omega)]; simp only [Nat.add_sub_cancel]
+    rw [stop _ _ (by omega)]
+  · rw [step _ _ (by omega) (by omega)]; simp only [boundaryScan, Nat.add_sub_cancel]
+    rw [step _ _ (by omega) (by omega)]; simp only [Nat.add_sub_cancel]
+    rw [step _ _ (by omega) (by omega)]; simp only [Nat.add_sub_cancel]
+    rw [stop _ _ (by omega)]
 
 theorem ite_le' {p : Prop} [Decidable p] {a b x : Nat} :
     ((if p then a else b) ≤ x) ↔ ((p → a ≤ x) ∧ (¬p → b ≤ x)) := by
@@ -650,40 +656,65 @@ theorem dchar_take (zs : List Nat) (m k u : Nat) (h : dchar zs = some (k, u)) (h
     have := dchar_cont zs k u h m hm (by omega)
     rw [hc (by omega)] at this; cases this
 
+theorem dchar_le4 (zs : List Nat) (k u : Nat) (h : dchar zs = some (k, u)) : k ≤ 4 := by
+  rcases zs with _ | ⟨b, _ | ⟨b1, _ | ⟨b2, _ | ⟨b3, r⟩⟩⟩⟩ <;> simp only [dchar] at h <;>
+    repeat' (first | (simp only [reduceCtorEq] at h) | split at h)
+  all_goals
+    simp only [Option.some.injEq, Prod.mk.injEq] at h
+    omega
+
 /-- **The window ends on a boundary, so its errors are errors of the input.**
 `ys` is the rest of the input, `w` the window: either `w` is the end of `ys`
-or byte `w` is not a continuation byte. Then `dchar` failing at `e < w` in the
+or no character straddles byte `w` (`Replacement.Boundary`). Then `dchar` failing at `e < w` in the
 window fails at `e` in `ys`: no sequence is cut by the window's end. -/
 theorem window_error (ys : List Nat) (w e : Nat) (hw : w ≤ ys.length)
-    (hb : w < ys.length → isCont (ys.getD w 0) = false) (he : e < w)
+    (hb : w < ys.length → Boundary ys w) (he : e < w)
     (hd : dchar ((ys.take w).drop e) = none) : dchar (ys.drop e) = none := by
   cases h : dchar (ys.drop e) with
   | none => rfl
   | some ku =>
     obtain ⟨k, u⟩ := ku
+    have hlen := (dchar_run _ k u h).2.2
+    by_cases hcut : w < e + k ∧ w < ys.length ∧ isCont (ys.getD w 0) = true
+    · -- four continuation bytes end at `w`: `e` is one of them
+      exfalso
+      obtain ⟨h1, h2, h3⟩ := hcut
+      have hk4 := dchar_le4 _ k u h
+      rcases hb h2 with h4 | h4
+      · rw [h4] at h3; cases h3
+      · have h5 := h4 (w - e) (by omega) (by omega)
+        rw [show w - (w - e) = e by omega] at h5
+        have hx : ys.drop e = ys.getD e 0 :: ys.drop (e + 1) := by
+          rw [List.drop_eq_getElem_cons (by omega : e < ys.length), List.getD_eq_getElem?_getD,
+            List.getElem?_eq_getElem (by omega : e < ys.length)]; rfl
+        rw [hx, (cont_head _ _ h5).1] at h; cases h
+    by_cases hkw : e + k ≤ w
+    · have := dchar_prefix (ys.drop e) k u (w - e) h (by omega)
+      rw [← List.drop_take, hd] at this; cases this
     have := dchar_take (ys.drop e) (w - e) k u h (by omega) (by
       intro hl
       have : (ys.drop e).getD (w - e) 0 = ys.getD w 0 := by
         simp only [List.getD_eq_getElem?_getD, List.getElem?_drop]
         rw [show e + (w - e) = w by omega]
-      rw [this]; apply hb; simp at hl; omega)
+      rw [this]
+      simp at hl
+      cases hx : isCont (ys.getD w 0)
+      · rfl
+      · exact absurd ⟨by omega, by omega, hx⟩ hcut)
     rw [← List.drop_take] at this
     rw [this] at hd; cases hd
 
-/-- The bulk window of the driver (:109-113) when it is used (`window >= 64`):
-it ends before a non-continuation byte of the rest of the input. -/
-theorem bulk_window (ys : List Nat) (l : Nat) (hl : l < ys.length) (h64 : 64 ≤ boundaryBefore ys l) :
+/-- The bulk window of the driver (:131-135) when it is used (`window >= 64`):
+no character of the rest of the input straddles its end. -/
+theorem bulk_window (ys : List Nat) (l : Nat) (hl : l < ys.length) :
     boundaryBefore ys l ≤ ys.length ∧
-    (boundaryBefore ys l < ys.length → isCont (ys.getD (boundaryBefore ys l) 0) = false) := by
+    (boundaryBefore ys l < ys.length → Boundary ys (boundaryBefore ys l)) := by
   obtain ⟨h1, h2⟩ := boundary_spec ys l
-  refine ⟨by omega, fun _ => ?_⟩
-  rcases h2 with h | h
-  · omega
-  · exact h
+  exact ⟨by omega, fun _ => h2⟩
 
 /-! ## The driver `transcode_utf8_to_utf16_with_replacement<endian, true>` -/
 
-/-- What the driver reads from the bulk `_with_errors` call (:114-115): `ok`
+/-- What the driver reads from the bulk `_with_errors` call (:136-137): `ok`
 (`error == SUCCESS`), `verr` (`is_utf8_validation_error`), `cnt` (`count`),
 and `se`, the end of its stores relative to its output pointer. -/
 structure BRes where
@@ -696,27 +727,27 @@ structure BRes where
 `Replacement.lean` part (i) and `ReplacementMore` B2 read from the kernels).
 Success: the window is valid and `count` is its UTF-16 length. A validation
 error at `count < window`: the bytes before it are valid and `dchar` fails
-there, in the window. Stores: at most 4 units past the output of a valid
-prefix (`Replacement.gap_all`). -/
+there, in the window. Stores: at most 5 units past the output of a valid
+prefix (`Replacement.gap_all`, `Block12.overshoot`). -/
 def BSpec (K : List Nat → BRes) : Prop :=
   ∀ win : List Nat, Bytes win → win ≠ [] →
     ((K win).ok = true → ValidExact.Valid8 win ∧ (K win).cnt = L (win.map w16)) ∧
     ((K win).ok = false → (K win).verr = true → (K win).cnt < win.length →
       ValidExact.Valid8 (win.take (K win).cnt) ∧ dchar (win.drop (K win).cnt) = none) ∧
     (∃ c, c ≤ win.length ∧ ValidExact.Valid8 (win.take c) ∧
-      (K win).se ≤ L ((win.take c).map w16) + 4)
+      (K win).se ≤ L ((win.take c).map w16) + 5)
 
 /-- `convert_valid_prefix` (:27-34) returns `(units, end of stores)`: on valid
 input, exact (`ValidExact.lean`). -/
 def CVSpec (CV : List Nat → Nat × Nat) : Prop :=
   ∀ v, ValidExact.Valid8 v → (CV v).1 = L (v.map w16) ∧ (CV v).2 ≤ L (v.map w16)
 
-/-- `utf16_length_from_utf8` on valid input (:125). -/
+/-- `utf16_length_from_utf8` on valid input (:147). -/
 def ULSpec (UL : List Nat → Nat) : Prop :=
   ∀ v, ValidExact.Valid8 v → UL v = L (v.map w16)
 
 /-- `VSpec`, and `input_count` is the whole input on success (the driver
-converts `input_count` bytes, :161-163). -/
+converts `input_count` bytes, :185-187). -/
 def VSpec2 (V : List Nat → VRes) : Prop :=
   VSpec V ∧ ∀ ys, Bytes ys → ys ≠ [] → (V ys).ok = true → (V ys).p = ys.length
 
@@ -748,18 +779,15 @@ theorem vwcF_len : ∀ f (ys : List Nat), Bytes ys → ys.length ≤ f → (vwcF
 theorem scalarV_spec2 : VSpec2 scalarV :=
   ⟨scalarV_spec, fun ys hb _ h => vwcF_len ys.length ys hb (Nat.le_refl _) h⟩
 
-/-- `dense_prefix_limit` (:24) and the update of `short_prefixes`
-(:138-142, :180-184). -/
-def shortUpd (short p : Nat) : Nat := if 512 ≤ p then 0 else if p ≠ 0 then short + 1 else short
-
 section
 variable (K : List Nat → BRes) (V : List Nat → VRes) (CV : List Nat → Nat × Nat)
   (UL : List Nat → Nat) (xs : List Nat)
 
-/-- **`transcode_utf8_to_utf16_with_replacement<endian, true>`** (:88-188) on
+/-- **`transcode_utf8_to_utf16_with_replacement<endian, true>`** (:110-214) on
 `xs`, with fuel: `some (written, hi)` where `hi` bounds the end of every store
-(`none`: fuel exhausted). `finish_with_scalar` (:67-86) writes `count` of the
-rest one unit at a time (`Replacement.count`). -/
+(`none`: fuel exhausted). `finish_with_scalar` (:89-108) writes `count` of the
+rest one unit at a time (`Replacement.count`). After an error,
+`replace_stray_continuations` (:72-87) writes one U+FFFD per continuation byte. -/
 def tr : Nat → Nat → Nat → Nat → Nat → Option (Nat × Nat)
   | 0, _, _, _, _ => none
   | f + 1, pos, written, short, hi =>
@@ -774,8 +802,9 @@ def tr : Nat → Nat → Nat → Nat → Nat → Option (Nat × Nat)
         if r.ok then tr f (pos + win) (written + r.cnt) 0 hi1
         else if r.verr = true ∧ r.cnt < win then
           let w1 := written + (if r.cnt ≠ 0 then UL (ys.take r.cnt) else 0)
-          tr f (pos + r.cnt + msub (xs.drop (pos + r.cnt))) (w1 + 1) (shortUpd short r.cnt)
-            (max hi1 (w1 + 1))
+          let q := pos + r.cnt + msub (xs.drop (pos + r.cnt))
+          let s := stray (xs.drop q)
+          tr f (q + s) (w1 + 1 + s) (shortUpd short r.cnt) (max hi1 (w1 + 1 + s))
         else some (written + count ys, max hi1 (written + count ys))
       else
         let v := V ys
@@ -786,8 +815,10 @@ def tr : Nat → Nat → Nat → Nat → Nat → Option (Nat × Nat)
           let hi1 := if v.p ≠ 0 then max hi (written + (CV (ys.take v.p)).2) else hi
           if v.ok then some (written + units, hi1)
           else
-            tr f (pos + v.p + msub (xs.drop (pos + v.p))) (written + units + 1)
-              (shortUpd short v.p) (max hi1 (written + units + 1))
+            let q := pos + v.p + msub (xs.drop (pos + v.p))
+            let s := stray (xs.drop q)
+            tr f (q + s) (written + units + 1 + s) (shortUpd short v.p)
+              (max hi1 (written + units + 1 + s))
     else some (written, hi)
 end
 
@@ -861,11 +892,11 @@ theorem tr_safe (K : List Nat → BRes) (V : List Nat → VRes) (CV : List Nat �
           generalize (K ((xs.drop pos).take win)).cnt = vb at *
           rw [List.take_take, Nat.min_eq_left (by omega)] at hv8'
           obtain ⟨bw1, bw2⟩ := bulk_window (xs.drop pos) (xs.length - pos - 32)
-            (by simp; omega) (by rw [hw]; exact h64)
+            (by simp; omega)
           rw [hw] at bw1 bw2
           have hd' := window_error (xs.drop pos) win vb bw1 bw2 hlt hd
           rw [List.drop_drop] at hd'
-          have h' := rreach_error8 hb h hv8' (by omega) hd'
+          have h' := rreach_stray hb _ _ _ rfl (rreach_error8 hb h hv8' (by omega) hd')
           have hul : (if vb ≠ 0 then UL ((xs.drop pos).take vb) else 0) =
               L (((xs.drop pos).take vb).map w16) := by
             split
@@ -920,7 +951,7 @@ theorem tr_safe (K : List Nat → BRes) (V : List Nat → VRes) (CV : List Nat �
           · have := (hCV _ hv8).2; omega
           · omega
         rw [hunits] at hres
-        have h' := rreach_error8 hb h hv8 (by simp at hlt; omega) hd
+        have h' := rreach_stray hb _ _ _ rfl (rreach_error8 hb h hv8 (by simp at hlt; omega) hd)
         have hi2 := rreach_inv xs _ _ h'
         refine ih _ _ _ _ _ _ h' ?_ hres
         omega
@@ -965,29 +996,35 @@ with enough fuel (`tr_some`). -/
 def trRun (ys : List Nat) : Option (Nat × Nat) := tr K V CV UL ys (ys.length + 1) 0 0 0 0
 
 /-- The recording loop of `utf16_length_from_utf8_with_replacement`
-(src/utf8_to_utf16_with_replacement.inl.h:238-276): every error offset
-`err = pos + input_count` in order (:264), and whether it gave up on a
-non-validation error or an `input_count` past the rest (:250-258). The C++
-keeps the first `max_errors = 16` (:267-272, include/simdutf/error.h:162) and
-sets `more_errors` for the others or when it gave up. -/
-def locF : Nat → Nat → List Nat × Bool
-  | 0, _ => ([], false)
-  | f + 1, pos =>
+(src/utf8_to_utf16_with_replacement.inl.h:264-330): every error offset in
+order, the position of each U+FFFD of a run of continuation bytes included, and
+whether `more_errors` was set for another reason than a 17th offset: it gave up
+on a non-validation error or an `input_count` past the rest, or it left a dense
+tail to `count_with_replacement`, which saw an error (`ReplacementMore.saw`).
+`short` is `short_prefixes` and `n` the number of errors seen. The C++ keeps
+the first `max_errors = 16` offsets (include/simdutf/error.h:162). -/
+def locF : Nat → Nat → Nat → Nat → List Nat × Bool
+  | 0, _, _, _ => ([], false)
+  | f + 1, pos, short, n =>
     if xs.drop pos = [] then ([], false)
+    else if 2 ≤ short ∧ 16 ≤ n then ([], saw init (xs.drop pos))
     else if (V (xs.drop pos)).ok then ([], false)
     else if (V (xs.drop pos)).verr = false ∨ (xs.drop pos).length ≤ (V (xs.drop pos)).p then
       ([], true)
     else
       let err := pos + (V (xs.drop pos)).p
-      (err :: (locF f (err + msub (xs.drop err))).1, (locF f (err + msub (xs.drop err))).2)
+      let q := err + msub (xs.drop err)
+      let s := stray (xs.drop q)
+      let rest := locF f (q + s) (shortUpd short (V (xs.drop pos)).p) (n + 1 + s)
+      (err :: (List.range' q s ++ rest.1), rest.2)
 
-/-- **`convert_using_locations`** (src/utf8_to_utf16_with_replacement.inl.h:194-236), from the loop over the recorded
-offsets on: the guard `err < pos || err >= length` (:208-212) hands the rest
+/-- **`convert_using_locations`** (src/utf8_to_utf16_with_replacement.inl.h:220-262), from the loop over the recorded
+offsets on: the guard `err < pos || err >= length` (:234-238) hands the rest
 to `transcode`; the gap before `err` goes to `convert_valid_prefix`
-(:213-216); one U+FFFD (:217-218); skip the `maximal_subpart` (:219-221).
-After the offsets: the guard `pos > length` (:223-225); without
-`more_errors`, the last gap (:226-231); with it, `transcode` on the rest
-(:233-235). Returns `(returned count, end of stores)`. -/
+(:239-242); one U+FFFD (:243-244); skip the `maximal_subpart` (:245-247).
+After the offsets: the guard `pos > length` (:249-251); without
+`more_errors`, the last gap (:252-257); with it, `transcode` on the rest
+(:259-261). Returns `(returned count, end of stores)`. -/
 def cul : List Nat → Bool → Nat → Nat → Nat → Nat × Nat
   | [], more, pos, written, hi =>
     if xs.length < pos then (written, hi)
@@ -1010,12 +1047,12 @@ def cul : List Nat → Bool → Nat → Nat → Nat → Nat × Nat
       cul es more (err + msub (xs.drop err)) (w1 + 1) (max hi1 (w1 + 1))
 
 /-- `convert_utf8_to_utf16{le,be,}_with_replacement(input, length, out)`
-(src/utf8_to_utf16_with_replacement.inl.h:278-323): the locations of `utf16_length_from_utf8_with_replacement`,
-capped at 16 offsets, then `convert_using_locations`. The cap of :200-203
+(src/utf8_to_utf16_with_replacement.inl.h:332-377): the locations of `utf16_length_from_utf8_with_replacement`,
+capped at 16 offsets, then `convert_using_locations`. The cap of :226-229
 does not fire (`error_count ≤ 16`). -/
 def convertRepl : Nat × Nat :=
-  cul K V CV UL xs ((locF V xs (xs.length + 1) 0).1.take 16)
-    ((locF V xs (xs.length + 1) 0).2 || decide (16 < (locF V xs (xs.length + 1) 0).1.length)) 0 0 0
+  cul K V CV UL xs ((locF V xs (xs.length + 1) 0 0 0).1.take 16)
+    ((locF V xs (xs.length + 1) 0 0 0).2 || decide (16 < (locF V xs (xs.length + 1) 0 0 0).1.length)) 0 0 0
 end
 
 theorem trRun_safe (K : List Nat → BRes) (V : List Nat → VRes) (CV : List Nat → Nat × Nat)
@@ -1046,38 +1083,111 @@ theorem cul_rest (K : List Nat → BRes) (V : List Nat → VRes) (CV : List Nat 
   rw [e]
   exact ⟨by simp only; rw [h1, hinv], by simp only; omega⟩
 
+/-- The offsets of a run of continuation bytes in `convert_using_locations`:
+one U+FFFD each, no gap, `maximal_subpart` 1. `R`, `m`: what was recorded after
+the run. -/
+theorem cul_stray (K : List Nat → BRes) (V : List Nat → VRes) (CV : List Nat → Nat × Nat)
+    (UL : List Nat → Nat) (hK : BSpec K) (hV : VSpec2 V) (hCV : CVSpec CV) (hUL : ULSpec UL)
+    (xs : List Nat) (hb : Bytes xs) (R : List Nat) (m : Bool) :
+    ∀ (zs : List Nat) s n pos written hi, s = stray zs → zs = xs.drop pos → RReach xs pos written →
+      pos ≤ xs.length → hi ≤ count xs →
+      (∀ n hi, RReach xs (pos + s) (written + s) → hi ≤ count xs →
+        (cul K V CV UL xs (R.take n) (m || decide (n < R.length)) (pos + s) (written + s) hi).1 =
+          count xs ∧
+        (cul K V CV UL xs (R.take n) (m || decide (n < R.length)) (pos + s) (written + s) hi).2 ≤
+          count xs) →
+      (cul K V CV UL xs ((List.range' pos s ++ R).take n) (m || decide (n < s + R.length))
+        pos written hi).1 = count xs ∧
+      (cul K V CV UL xs ((List.range' pos s ++ R).take n) (m || decide (n < s + R.length))
+        pos written hi).2 ≤ count xs := by
+  intro zs
+  induction zs with
+  | nil =>
+    intro s n pos written hi hs _ h _ hhi hR
+    subst hs
+    simpa [stray] using hR n hi h hhi
+  | cons b r ih =>
+    intro s n pos written hi hs hz h hpos hhi hR
+    cases hc : isCont b
+    · simp only [stray, hc, Bool.false_eq_true, ↓reduceIte] at hs
+      subst hs
+      simpa using hR n hi h hhi
+    simp only [stray, hc, ↓reduceIte, Nat.add_comm 1] at hs
+    subst hs
+    have hinv := rreach_inv xs pos written h
+    cases n with
+    | zero =>
+      simp only [List.take_zero, show 0 < stray r + 1 + R.length by omega, decide_true,
+        Bool.or_true, cul]
+      rw [ite_eq_right (by omega), ite_eq_right (by simp)]
+      exact cul_rest K V CV UL hK hV hCV hUL xs hb pos written hi hinv hhi
+    | succ n =>
+      have hp : pos < xs.length := by
+        have := congrArg List.length hz; simp at this; omega
+      obtain ⟨c1, c2, -⟩ := cont_head b r hc
+      have h' := rreach_error8 (k := 0) hb h rfl hp (by rw [Nat.add_zero, ← hz]; exact c1)
+      rw [Nat.add_zero, ← hz, c2] at h'
+      have h'' : RReach xs (pos + 1) (written + 1) := h'
+      have hi2 := rreach_inv xs _ _ h''
+      simp only [List.range'_succ, List.cons_append, List.take_succ_cons, cul]
+      rw [ite_eq_right (by omega), ← hz, c2]
+      simp only [Nat.lt_irrefl, ↓reduceIte]
+      rw [show decide (n + 1 < stray r + 1 + R.length) = decide (n < stray r + R.length) from
+        decide_eq_decide.mpr (by omega)]
+      refine ih (stray r) n (pos + 1) (written + 1) _ rfl (by rw [← List.drop_drop, ← hz]; rfl) h''
+        (by omega) (by omega) ?_
+      intro n hi' h1 h2
+      have := hR n hi' (by simpa [Nat.add_assoc, Nat.add_comm 1] using h1) h2
+      simpa [Nat.add_assoc, Nat.add_comm 1] using this
+
 /-- Invariant of `convert_using_locations` on the offsets recorded from `pos`
 on (any prefix of `n` of them, `more_errors` set when some are left out):
 it returns `count xs` and every store ends inside it. Along the way the
-guards of src/utf8_to_utf16_with_replacement.inl.h:208 and :223 never fire (`err ≥ pos`, `err < length`,
+guards of src/utf8_to_utf16_with_replacement.inl.h:234 and :249 never fire (`err ≥ pos`, `err < length`,
 `pos ≤ length`). -/
 theorem cul_inv (K : List Nat → BRes) (V : List Nat → VRes) (CV : List Nat → Nat × Nat)
     (UL : List Nat → Nat) (hK : BSpec K) (hV : VSpec2 V) (hCV : CVSpec CV) (hUL : ULSpec UL)
     (xs : List Nat) (hb : Bytes xs) :
-    ∀ f n pos written hi, RReach xs pos written → pos ≤ xs.length → hi ≤ count xs →
+    ∀ f m short n pos written hi, RReach xs pos written → pos ≤ xs.length → hi ≤ count xs →
       xs.length - pos < f →
-      (cul K V CV UL xs ((locF V xs f pos).1.take n)
-        ((locF V xs f pos).2 || decide (n < (locF V xs f pos).1.length)) pos written hi).1 = count xs ∧
-      (cul K V CV UL xs ((locF V xs f pos).1.take n)
-        ((locF V xs f pos).2 || decide (n < (locF V xs f pos).1.length)) pos written hi).2 ≤ count xs := by
+      (cul K V CV UL xs ((locF V xs f pos short m).1.take n)
+        ((locF V xs f pos short m).2 || decide (n < (locF V xs f pos short m).1.length)) pos written hi).1 = count xs ∧
+      (cul K V CV UL xs ((locF V xs f pos short m).1.take n)
+        ((locF V xs f pos short m).2 || decide (n < (locF V xs f pos short m).1.length)) pos written hi).2 ≤ count xs := by
   intro f
   induction f with
-  | zero => intro _ _ _ _ _ _ _ h; omega
+  | zero => intro _ _ _ _ _ _ _ _ _ h; omega
   | succ f ih =>
-    intro n pos written hi h hpos hhi hf
+    intro m short n pos written hi h hpos hhi hf
     have hinv := rreach_inv xs pos written h
     have hrest := cul_rest K V CV UL hK hV hCV hUL xs hb pos written hi hinv hhi
     by_cases hne : xs.drop pos = []
-    · have e : locF V xs (f + 1) pos = ([], false) := by simp only [locF, hne, ite_true]
+    · have e : locF V xs (f + 1) pos short m = ([], false) := by simp only [locF, hne, ite_true]
       rw [e]
       have hp : xs.length ≤ pos := by simpa using hne
       rw [hne, count_nil] at hinv
       simp only [List.take_nil, List.length_nil, Bool.false_or, cul]
       simp [show ¬ xs.length < pos by omega, show ¬ pos < xs.length by omega]
       omega
+    by_cases hdense : 2 ≤ short ∧ 16 ≤ m
+    · have e : locF V xs (f + 1) pos short m = ([], saw init (xs.drop pos)) := by
+        simp only [locF, hne, hdense, and_self, ite_true, ite_false]
+      rw [e]
+      cases hs : saw init (xs.drop pos)
+      · have hv := saw_valid _ hs
+        have hp : pos < xs.length := by
+          refine Nat.lt_of_not_le fun h' => hne ?_; simpa using h'
+        simp only [List.take_nil, List.length_nil, Nat.not_lt_zero, decide_false, Bool.or_false, cul]
+        rw [ite_eq_right (by omega), ite_eq_left trivial, ite_eq_left hp]
+        have := (hCV _ hv).2
+        rw [(hCV _ hv).1, ← count_of_valid8 _ hv] at *
+        exact ⟨hinv, by simp only; omega⟩
+      · simp only [List.take_nil, Bool.true_or, cul]
+        rw [ite_eq_right (by omega), ite_eq_right (by simp)]
+        exact hrest
     obtain ⟨s1, s2⟩ := hV.1 (xs.drop pos) (bytes_drop hb pos) hne
     by_cases hok : (V (xs.drop pos)).ok = true
-    · have e : locF V xs (f + 1) pos = ([], false) := by simp only [locF, hne, hok, ite_true, ite_false]
+    · have e : locF V xs (f + 1) pos short m = ([], false) := by simp only [locF, hne, hdense, hok, ite_true, ite_false]
       rw [e]
       obtain ⟨hv, -⟩ := s1 hok
       have hp : pos < xs.length := by
@@ -1089,8 +1199,8 @@ theorem cul_inv (K : List Nat → BRes) (V : List Nat → VRes) (CV : List Nat �
       exact ⟨hinv, by simp only; omega⟩
     have hok' : (V (xs.drop pos)).ok = false := by simpa using hok
     by_cases hfb : (V (xs.drop pos)).verr = false ∨ (xs.drop pos).length ≤ (V (xs.drop pos)).p
-    · have e : locF V xs (f + 1) pos = ([], true) := by
-        simp only [locF, hne, hok', hfb, ite_true, ite_false, Bool.false_eq_true]
+    · have e : locF V xs (f + 1) pos short m = ([], true) := by
+        simp only [locF, hne, hdense, hok', hfb, ite_true, ite_false, Bool.false_eq_true]
       rw [e]
       simp only [List.take_nil, Bool.true_or, cul]
       rw [ite_eq_right (by omega), ite_eq_right (by simp)]
@@ -1103,13 +1213,15 @@ theorem cul_inv (K : List Nat → BRes) (V : List Nat → VRes) (CV : List Nat �
       have := fun hh => hfb (Or.inr hh); omega
     obtain ⟨hv8, -, hd⟩ := s2 hok' hverr hlt
     rw [List.drop_drop] at hd
-    have e : locF V xs (f + 1) pos =
-        ((pos + (V (xs.drop pos)).p) :: (locF V xs f (pos + (V (xs.drop pos)).p +
-          msub (xs.drop (pos + (V (xs.drop pos)).p)))).1,
-         (locF V xs f (pos + (V (xs.drop pos)).p + msub (xs.drop (pos + (V (xs.drop pos)).p)))).2) := by
-      simp only [locF, hne, hok', hfb, ite_false, Bool.false_eq_true]
+    have e : locF V xs (f + 1) pos short m =
+        (let q := pos + (V (xs.drop pos)).p + msub (xs.drop (pos + (V (xs.drop pos)).p))
+         let s := stray (xs.drop q)
+         let rest := locF V xs f (q + s) (shortUpd short (V (xs.drop pos)).p) (m + 1 + s)
+         ((pos + (V (xs.drop pos)).p) :: (List.range' q s ++ rest.1), rest.2)) := by
+      simp only [locF, hne, hdense, hok', hfb, ite_false, Bool.false_eq_true]
     rw [e]
     generalize hP : (V (xs.drop pos)).p = p at *
+    simp only
     have hlt' : pos + p < xs.length := by simp at hlt; omega
     have h' := rreach_error8 hb h hv8 hlt' hd
     have hsub := subpart_of_none (xs.drop (pos + p)) (bytes_drop hb _)
@@ -1134,8 +1246,14 @@ theorem cul_inv (K : List Nat → BRes) (V : List Nat → VRes) (CV : List Nat �
         · rw [show pos + p - pos = p by omega]; have := (hCV _ hv8).2; omega
         · omega
       rw [hgap]
-      exact ih n _ _ _ h' (by have := hsub.2.2; simp at this; omega)
-        (by omega) (by have := hsub.2.1; omega)
+      have hq : pos + p + msub (xs.drop (pos + p)) ≤ xs.length := by
+        have := hsub.2.2; simp at this; omega
+      have hsl := stray_le (xs.drop (pos + p + msub (xs.drop (pos + p))))
+      rw [List.length_drop] at hsl
+      rw [List.length_append, List.length_range']
+      refine cul_stray K V CV UL hK hV hCV hUL xs hb _ _ _ _ n _ _ _ rfl rfl h' hq (by omega) ?_
+      intro n hi' h1 h2
+      exact ih _ _ n _ _ _ h1 (by omega) h2 (by have := hsub.2.1; omega)
 
 /-- **(b)+(d), `convert_utf8_to_utf16_with_replacement`.** With the locations
 of `utf16_length_from_utf8_with_replacement` on the same input, the
@@ -1145,7 +1263,7 @@ theorem convertRepl_safe (K : List Nat → BRes) (V : List Nat → VRes) (CV : L
     (UL : List Nat → Nat) (hK : BSpec K) (hV : VSpec2 V) (hCV : CVSpec CV) (hUL : ULSpec UL)
     (xs : List Nat) (hb : Bytes xs) :
     (convertRepl K V CV UL xs).1 = count xs ∧ (convertRepl K V CV UL xs).2 ≤ count xs :=
-  cul_inv K V CV UL hK hV hCV hUL xs hb _ 16 0 0 0 RReach.start (Nat.zero_le _) (Nat.zero_le _)
+  cul_inv K V CV UL hK hV hCV hUL xs hb _ 0 0 16 0 0 0 RReach.start (Nat.zero_le _) (Nat.zero_le _)
     (by omega)
 
 /-! ## The buffer of `length` units -/
@@ -1209,7 +1327,7 @@ theorem run_inv2 (bs : List Nat) : ∀ (s : St) (n w : Nat), Inv2 s n w →
     rw [e1, e2]; exact h2
 
 /-- **A buffer of `length` units is always large enough**
-(include/simdutf/implementation.h:1526-1527, :2101-2102): `count ≤ length`. -/
+(include/simdutf/implementation.h:1526-1527, :2110-2111): `count ≤ length`. -/
 theorem count_le_length (bs : List Nat) : count bs ≤ bs.length := by
   have h := run_inv2 bs init 0 0 ⟨fun _ => by omega, fun h => absurd rfl h⟩
   simp only [Nat.zero_add] at h
@@ -1580,7 +1698,7 @@ theorem crs_spec (SK : List Nat → Nat → FR) (hSK : FSpec SK) : FSpec (crs SK
   exact this
 
 /-- What `convert_utf16_to_utf8_safe_with_details` reads from
-`simdutf::convert_utf16_to_utf8_with_errors` (src/implementation.cpp:2059-2060):
+`simdutf::convert_utf16_to_utf8_with_errors` (src/implementation.cpp:2063-2064):
 `e` (error code, 0 = `SUCCESS`), `cnt` (`count`), and `se`, the end of its
 stores. -/
 structure KR where
@@ -1597,7 +1715,7 @@ def VKSpec (VK : List Nat → KR) : Prop :=
   ∀ ys, U16 ys → (VK ys).se ≤ L (ys.map w8) ∧ ((VK ys).e = 0 → (VK ys).cnt ≤ L (ys.map w8)) ∧
     ((VK ys).e ≠ 0 → (VK ys).cnt < ys.length)
 
-/-- `simdutf::utf8_length_from_utf16` (src/implementation.cpp:2062-2063): the standard length. -/
+/-- `simdutf::utf8_length_from_utf16` (src/implementation.cpp:2066-2067): the standard length. -/
 def SLSpec (SL : List Nat → Nat) : Prop := ∀ ys, U16 ys → SL ys = L (ys.map w8)
 
 theorem L_w8_le (ys : List Nat) : L (ys.map w8) ≤ 3 * ys.length := by
@@ -1612,7 +1730,7 @@ section
 variable (VK : List Nat → KR) (SL : List Nat → Nat) (SK : List Nat → Nat → FR) (xs : List Nat)
 
 /-- The scalar end of `convert_utf16_to_utf8_safe_with_details`
-(src/implementation.cpp:2077-2090): done if nothing is left, else
+(src/implementation.cpp:2081-2094): done if nothing is left, else
 `convert_with_errors<…, true>` on the rest with the room left. -/
 def dTail (pos oc cap' hi : Nat) : FR :=
   if xs.length - pos = 0 then ⟨0, pos, oc, hi⟩
@@ -1620,14 +1738,14 @@ def dTail (pos oc cap' hi : Nat) : FR :=
     let r := SK (xs.drop pos) cap'
     ⟨r.err, pos + r.inp, oc + r.outp, max hi (oc + r.hi)⟩
 
-/-- **`convert_utf16_to_utf8_safe_with_details`** (src/implementation.cpp:2028-2091),
-the vector loop with fuel: `read_len = min(len, utf8_len / 3)` (:2044); stop
-at `read_len <= 16` (:2045-2047); back off one unit before a high surrogate
-that is not the last unit (:2048-2054, `high_surrogate` of
-include/simdutf/scalar/utf16.h:147-149); stop at `read_len == 0`
-(src/implementation.cpp:2055-2058); the kernel on `read_len` units; on error, return with the
-standard length of the units before the error (:2061-2067); else advance
-(:2069-2075). `cap'` is `utf8_len` as the loop decrements it. -/
+/-- **`convert_utf16_to_utf8_safe_with_details`** (src/implementation.cpp:2032-2095),
+the vector loop with fuel: `read_len = min(len, utf8_len / 3)` (:2048); stop
+at `read_len <= 16` (:2049-2051); back off one unit before a high surrogate
+that is not the last unit (:2052-2058, `high_surrogate` of
+include/simdutf/scalar/utf16.h:264-266); stop at `read_len == 0`
+(src/implementation.cpp:2059-2062); the kernel on `read_len` units; on error, return with the
+standard length of the units before the error (:2065-2071); else advance
+(:2073-2079). `cap'` is `utf8_len` as the loop decrements it. -/
 def dLoop : Nat → Nat → Nat → Nat → Nat → FR
   | 0, pos, oc, _, hi => ⟨3, pos, oc, hi⟩
   | f + 1, pos, oc, cap', hi =>
@@ -1640,7 +1758,7 @@ def dLoop : Nat → Nat → Nat → Nat → Nat → FR
     if r.e ≠ 0 then ⟨r.e, pos + r.cnt, oc + SL ((xs.drop pos).take r.cnt), hi1⟩
     else dLoop f (pos + rl) (oc + r.cnt) (cap' - r.cnt) hi1
 
-/-- With `len == 0` (src/implementation.cpp:2031-2033). -/
+/-- With `len == 0` (src/implementation.cpp:2035-2037). -/
 def dSafe (ys : List Nat) (cap : Nat) : FR :=
   if ys.length = 0 then ⟨0, 0, 0, 0⟩ else dLoop VK SL SK ys (ys.length + 1) 0 0 cap 0
 end
@@ -1712,12 +1830,12 @@ theorem dSafe_spec (VK : List Nat → KR) (SL : List Nat → Nat) (SK : List Nat
 section
 variable (D R : List Nat → Nat → FR) (xs : List Nat) (cap : Nat)
 
-/-- **`convert_utf16_to_utf8_with_replacement_safe`** (src/implementation.cpp:2494-2539),
+/-- **`convert_utf16_to_utf8_with_replacement_safe`** (src/implementation.cpp:2498-2543),
 the loop with fuel, over `D` (`convert_utf16_to_utf8_safe_with_details`,
 `dSafe`) and `R` (`scalar::…::convert_with_replacement_safe`, `crs`): on
 success return; on `OUTPUT_BUFFER_TOO_SMALL` hand the rest to `R` with the
-room left (:2508-2525); on any error but `SURROGATE` return; else check for
-3 bytes, write U+FFFD and skip one unit (:2526-2537). -/
+room left (:2512-2529); on any error but `SURROGATE` return; else check for
+3 bytes, write U+FFFD and skip one unit (:2530-2541). -/
 def tLoop : Nat → Nat → Nat → Nat → FR
   | 0, ic, oc, hi => ⟨3, ic, oc, hi⟩
   | f + 1, ic, oc, hi =>
@@ -1783,7 +1901,7 @@ theorem replSafe_safe (VK : List Nat → KR) (SL : List Nat → Nat) (hVK : VKSp
   ⟨h.1, h.2.1⟩
 
 /-- **(c) The scalar counterpart** (`scalar::utf16_to_utf8::convert_with_replacement_safe`,
-used by the `consteval` branch of include/simdutf/implementation.h:2856-2872)
+used by the `consteval` branch of include/simdutf/implementation.h:2868-2884)
 never writes past `utf8_len`. -/
 theorem crs_safe (probe : List Nat → Nat → Bool) (xs : List Nat) (hu : U16 xs) (cap : Nat) :
     (crs (cwe probe) xs cap).hi ≤ cap ∧ (crs (cwe probe) xs cap).outp ≤ cap :=

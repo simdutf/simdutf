@@ -1215,7 +1215,7 @@ def guard (xs : List Nat) (pos : Nat) : Bool :=
   decide (pos < xs.length) && isCont (xs.getD pos 0) && decide (64 ≤ pos) &&
     isCont (xs.getD (pos - 1) 0) && isCont (xs.getD (pos - 2) 0) && isCont (xs.getD (pos - 3) 0)
 
-/-- `convert_utf8_to_utf16{le,be}` (src/icelake/implementation.cpp:1103-1122):
+/-- `convert_utf8_to_utf16{le,be}` (src/icelake/implementation.cpp:1155-1174):
 the furthest store end. A failing block returns 0 after the stores already
 made. -/
 def conv16 (xs : List Nat) (f : Nat) : Nat := (run16 true xs f 0 0).wEnd

@@ -4,7 +4,7 @@ UTF-8 sources. The length functions (`utf16_length_from_utf8`,
 `utf32_length_from_utf8`, `latin1_length_from_utf8`) give 0 for a continuation
 byte and at least 1 for any other byte, so no fixed byte margin helps on
 adversarial input. The validating kernels instead walk back from the end until
-they have seen `K` leading bytes (`K = 3`):
+they have seen `K` leading bytes (the header constants, 2 to 8):
 
     size_t leading_byte = 0;
     size_t margin = size;
@@ -312,6 +312,10 @@ inductive Reach (xs : List Nat) : Bool → Nat → Nat → Nat → Prop
   /-- Leaving the inner loop: the next block starts where the calls stopped. -/
   | leave (pos t o : Nat) (h : Reach xs true pos t o) (ht : pos + 52 ≤ t) :
       Reach xs false t t o
+  /-- A block converted by the 1-byte/2-byte kernel (`Block12`), which consumes
+  `c` bytes and gives one unit per leading byte of them. -/
+  | block (t o c : Nat) (h : Reach xs false t t o) :
+      Reach xs false (t + c) (t + c) (o + cnt ((xs.drop t).take c))
 
 theorem ascii_take (xs : List Nat) (t : Nat)
     (hascii : ∀ i, i < 64 → xs.getD (t + i) 0 = 1) :
@@ -358,6 +362,12 @@ theorem reach_lag (xs : List Nat) :
     refine ⟨fun _ => ?_, fun hb => by simp at hb⟩
     have := ih.2 rfl
     unfold Lag at this
+    omega
+  | block t o c h ih =>
+    refine ⟨fun _ => ?_, fun hb => by simp at hb⟩
+    have := ih.1 rfl
+    have := cnt_le_L ((xs.drop t).take c)
+    rw [L_take_add]
     omega
 
 /-- Every store of a call in a reachable state fits: a call at `t` that
@@ -410,15 +420,12 @@ def arm_utf16 : List MPath := [⟨8, 7⟩, ⟨8, 7⟩, ⟨6, 4⟩]
 def x86_utf32 : List MPath := [⟨16, 13⟩, ⟨8, 7⟩, ⟨4, 4⟩]
 /-- utf32 on lsx, lasx. -/
 def la_utf32 : List MPath := [⟨8, 7⟩, ⟨8, 7⟩, ⟨4, 4⟩]
-/-- latin1 on westmere, haswell, arm64, ppc64: `0xfff` (16, 12), `idx < 64` (8, 6). -/
-def x86_latin1 : List MPath := [⟨16, 13⟩, ⟨8, 7⟩]
 
 theorem K_x86_utf16 : okK 3 x86_utf16 = true ∧ okK 2 x86_utf16 = false := by decide
 theorem K_la_utf16 : okK 3 la_utf16 = true ∧ okK 2 la_utf16 = false := by decide
 theorem K_arm_utf16 : okK 2 arm_utf16 = true ∧ okK 1 arm_utf16 = false := by decide
 theorem K_x86_utf32 : okK 3 x86_utf32 = true ∧ okK 2 x86_utf32 = false := by decide
 theorem K_la_utf32 : okK 1 la_utf32 = true ∧ okK 0 la_utf32 = false := by decide
-theorem K_x86_latin1 : okK 3 x86_latin1 = true ∧ okK 2 x86_latin1 = false := by decide
 
 /-- Tightness of `K = 3` for the `0xfff` path, with `K = 2`. Byte weights:
 a 51-byte prefix (any contents: only the suffix matters, here modelled as

@@ -201,7 +201,7 @@ first byte of code point `j`. -/
 def w16 (b : Nat) : Nat := if 0x80 ≤ b ∧ b < 0xC0 then 0 else if 0xF0 ≤ b then 2 else 1
 
 /-- The 32-bit value assembled per lane by the `idx < 209` path of
-westmere, haswell (src/haswell/avx2_convert_utf8_to_utf16.cpp:137-156) and
+westmere, haswell (src/haswell/avx2_convert_utf8_to_utf16.cpp:174-193) and
 ppc64. -/
 def composed (perm : Nat) : Nat :=
   let ascii := perm &&& 0x7f
@@ -491,14 +491,6 @@ theorem reach_x86_utf32_fff (pos t o : Nat) (xs : List Nat)
     (hp : 12 ≤ sumUpTo (fun k => lead xs (t + 1 + k)) 12) :
     o + 16 ≤ L xs :=
   reach_fff pos t o xs x86_utf32 h hloop hd hp K_x86_utf32.1 List.mem_cons_self
-
-theorem reach_x86_latin1_fff (pos t o : Nat) (xs : List Nat)
-    (h : Reach xs true pos t o)
-    (hloop : pos + 64 + (tk 3 xs + 1) ≤ xs.length)
-    (hd : t + 13 ≤ pos + 64)
-    (hp : 12 ≤ sumUpTo (fun k => lead xs (t + 1 + k)) 12) :
-    o + 16 ≤ L xs :=
-  reach_fff pos t o xs x86_latin1 h hloop hd hp K_x86_latin1.1 List.mem_cons_self
 
 /-- `0x924`: 4 leads, 8 units stored. This pair forces `K = 3` on the UTF-16
 lists together with `0xfff`. -/

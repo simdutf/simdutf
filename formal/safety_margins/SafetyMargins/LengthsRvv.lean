@@ -8,7 +8,7 @@ whose iteration adds, for the `vl` units it loads, `vcpop` of one or two
 masks and possibly `vl` (`rvvSum`): the sum over the input of a per-unit
 term (`rvvSum_eq`), which `rvv_terms` equates with the weight.
 
-| model | C++ (src/rvv/rvv_length_from.inl.cpp) | weight |
+| model | C++ (src/rvv/rvv_length_from.inl.cpp@0c96a1cb) | weight |
 |---|---|---|
 | `rvvSum pick rvvC8` | `utf32_length_from_utf8` (:28-38), also `count_utf8` (:14-17), `latin1_length_from_utf8` (:21-24) | `w01` |
 | `rvvSum pick rvvC16` | `rvv_utf32_length_from_utf16` (:42-56), `utf32_length_from_utf16le/be`, `count_utf16le/be` (:2-10, :58-69) | `w32` |

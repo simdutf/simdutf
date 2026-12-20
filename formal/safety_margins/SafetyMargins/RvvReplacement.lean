@@ -1504,7 +1504,7 @@ theorem rvvK_bspec (pick : Nat → Nat) (M1 : Nat) : ReplacementRest.BSpec (rvvK
 def rvvUL (pickL : Nat → Nat) (v : List Nat) : Nat := LengthsRvv.rvvSum pickL LengthsRvv.rvv16of8 v.length v
 
 /-- **`convert_utf8_to_utf16{le,be}_with_replacement` on rvv**
-(src/utf8_to_utf16_with_replacement.inl.h:278-323 with the rvv kernels), from the entry point, on every
+(src/utf8_to_utf16_with_replacement.inl.h:332-377 with the rvv kernels), from the entry point, on every
 input, for every `vl` each `vsetvl` returns (`pick` for the conversion
 kernels, `pickL` for the length) and every `M1`: it returns
 `utf16_length_from_utf8_with_replacement` (the rvv `validate_utf8_with_counts`

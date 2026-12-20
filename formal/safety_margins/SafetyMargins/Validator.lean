@@ -1,7 +1,7 @@
 import SafetyMargins.Tables
 /-
 The UTF-8 check of the generic transcoders, `check_utf8_bytes`
-(src/generic/utf8_to_utf16/utf8_to_utf16.h:129 and the utf32 and latin1
+(src/generic/utf8_to_utf16/utf8_to_utf16.h:157 and the utf32 and latin1
 copies): `check_special_cases` and `check_multibyte_lengths` of
 src/generic/utf8_validation/utf8_lookup4_algorithm.h, applied to a 64-byte
 block whose first chunk has `prev_input = 0`.

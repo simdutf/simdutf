@@ -17,7 +17,7 @@ ASCII 8 then fall-through `in = nextin` (:81-90), 1/2-byte path (:116-121),
 1/2/3-byte path (:222-227), `mask == 0` path (:195-206, second store at +12 =
 L(first 4 units)), scalar fallback consuming at most 16 units (:229-267).
 Also used by `convert_utf16*_to_utf8_with_replacement`
-(src/westmere/implementation.cpp:1245)
+(src/westmere/implementation.cpp:1183)
 through `convert_utf16_to_utf8_with_details`. Same table as `Kernels`. -/
 def utf16to8 : List Iter := Kernels.utf16to8_westmere
 
@@ -159,7 +159,7 @@ theorem m_utf32tolatin1_err : optimalMargin 16 false utf32tolatin1_err = 0 := by
 theorem cur_utf32tolatin1_err : utf32tolatin1_err.all (Iter.ok (need 16 0 false)) = true := by decide
 
 /-- src/generic/utf16/change_endianness.h:10, `pos < size / 32 * 32` (called
-from src/westmere/implementation.cpp:1102): one 32-unit store. -/
+from src/westmere/implementation.cpp:1022): one 32-unit store. -/
 def changeEndianness : List Iter := [{ consumed := 32, stores := [.rel 0 32] }]
 theorem m_changeEndianness : optimalMargin 32 false changeEndianness = 0 := by decide
 theorem cur_changeEndianness : changeEndianness.all (Iter.ok (need 32 0 false)) = true := by decide
@@ -193,16 +193,18 @@ theorem safe_utf16to32 (choose : List Nat → Iter)
 
 /-! ## UTF-8 sources (dynamic K)
 
-src/westmere/sse_convert_utf8_to_utf16.cpp, sse_convert_utf8_to_utf32.cpp and
-sse_convert_utf8_to_latin1.cpp are the `convert_masked_*` callees of
-src/generic/utf8_to_utf16/utf8_to_utf16.h (:174 and :271),
-src/generic/utf8_to_utf32/utf8_to_utf32.h (:171 and :266),
-src/generic/utf8_to_latin1/utf8_to_latin1.h (:157 and :255) and
-src/generic/utf8_to_latin1/valid_utf8_to_latin1.h (:19), all with `K = 3`.
-The store paths are `Utf8.x86_utf16`, `x86_utf32`, `x86_latin1`; the
-0xaaaa paths (src/westmere/sse_convert_utf8_to_utf16.cpp:42-57,
+src/westmere/sse_convert_utf8_to_utf16.cpp and sse_convert_utf8_to_utf32.cpp
+are the `convert_masked_*` callees, and sse_convert_utf8_to_latin1.cpp the
+1-byte/2-byte kernel, of
+src/generic/utf8_to_utf16/utf8_to_utf16.h (:203 and :308),
+src/generic/utf8_to_utf32/utf8_to_utf32.h (:172 and :270),
+src/generic/utf8_to_latin1/utf8_to_latin1.h (:175 and :252) and
+src/generic/utf8_to_latin1/valid_utf8_to_latin1.h (:13).
+The store paths of the 12-byte loop are `Utf8.x86_utf16`, `x86_utf32`; the
+0xaaaa paths (src/westmere/sse_convert_utf8_to_utf16.cpp:79-94,
 sse_convert_utf8_to_utf32.cpp:37-53) and utf32 `0x924` and `idx < 145`
 store exactly what they produce and are omitted, as in `Utf8`. `K = 3` is
-optimal for all three (`Utf8.K_x86_utf16`, `K_x86_utf32`, `K_x86_latin1`). -/
+optimal for both (`Utf8.K_x86_utf16`, `K_x86_utf32`). The 1-byte/2-byte block
+needs 4 for UTF-16, and 8 or 4 for Latin-1 (`Block12`). -/
 
 end SafetyMargins.Arch.Westmere

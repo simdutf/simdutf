@@ -1,4 +1,5 @@
 import SafetyMargins.Exact
+import SafetyMargins.Block12
 import SafetyMargins.Arch.Arm64
 import SafetyMargins.Arch.Lsx
 import SafetyMargins.Arch.Lasx
@@ -318,6 +319,12 @@ inductive VX (w : Nat → Nat) (bs : List Nat) : Bool → Nat → Nat → Nat �
       (hs : XStep (bs.map w) t c p) : VX w bs true pos (t + c) (o + p)
   | leave (pos t o : Nat) (h : VX w bs true pos t o) (ht : pos + 52 ≤ t) :
       VX w bs false t t o
+  /-- A block with only 1-byte and 2-byte characters, UTF-16 only
+  (src/generic/utf8_to_utf16/valid_utf8_to_utf16.h:37-41): the cursor advances
+  by the leading bytes consumed, `L` of them (`vx_block_cnt`). -/
+  | block (t o c : Nat) (h : VX w bs false t t o) (hlen : t + 64 ≤ bs.length)
+      (h12 : Block12.Is12 bs t) (hc : Block12.Cons bs t c) :
+      VX w bs false (t + c) (t + c) (o + L (((bs.map w).drop t).take c))
 
 /-- The weights of `utf32_length_from_utf8` and `utf16_length_from_utf8`: zero
 exactly on continuation bytes, one on ASCII. -/
@@ -328,6 +335,31 @@ theorem wok_w01 : WOK w01 :=
 
 theorem wok_w16 : WOK w16 :=
   ⟨w16_contZero, fun b hb => by unfold w16; split <;> (try split) <;> omega⟩
+
+theorem step_two {a b : Nat} (h1 : 0xC2 ≤ a) (h2 : a < 0xE0) (hb : isCont b = true) :
+    step (step 0 a) b = 0 := by
+  simp only [isCont, Bool.and_eq_true, decide_eq_true_eq] at hb
+  have : step 0 a = 1 := by unfold step; repeat (first | omega | split)
+  rw [this]; unfold step; repeat (first | omega | split)
+
+/-- A checked block of 1-byte and 2-byte characters whose byte 63 is below
+`0xC0` ends on a character boundary: its last character starts at byte 63
+(ASCII) or 62, and what comes before a leading byte is valid (`h1`, `h2`). -/
+theorem block_bd {xm : Bool} {bs : List Nat} {t : Nat} (h : CheckedAt xm bs t)
+    (h12 : Block12.Is12 bs t) (h63 : bs.getD (t + 63) 0 < 0xC0)
+    (h1 : isCont (bs.getD (t + 63) 0) = false → Bd bs (t + 63))
+    (h2 : isCont (bs.getD (t + 62) 0) = false → Bd bs (t + 62)) : Bd bs (t + 64) := by
+  have hlen := h.2.1
+  unfold Bd at *
+  rw [show t + 64 = t + 63 + 1 by omega, run_take_succ 0 bs _ (by omega)]
+  cases hc : isCont (bs.getD (t + 63) 0)
+  · rw [h1 hc]
+    have : bs.getD (t + 63) 0 < 0x80 := by
+      simp only [isCont, Bool.and_eq_false_iff, decide_eq_false_iff_not] at hc; omega
+    unfold step; repeat (first | omega | split)
+  · have he := Block12.checked_endsTwo h h12 hc
+    rw [show t + 63 = t + 62 + 1 by omega, run_take_succ 0 bs _ (by omega), h2 (Block12.lead_ge (by omega))]
+    exact step_two he.1 he.2 hc
 
 /-- **The invariant.** At every state the cursor is exactly `L` of the
 consumed bytes and the consumed bytes end on a character boundary. Inside a
@@ -366,6 +398,18 @@ theorem vx_inv {w : Nat → Nat} (hw : WOK w) {bs : List Nat} (hv : Valid8 bs) :
     refine ⟨by rw [L_take_add, ← ih.1, hp], lead_bd hv hin hl,
       fun _ => ⟨hbp, hlen, by omega, hin, hl⟩⟩
   | leave pos t o h ht ih => exact ⟨ih.1, ih.2.1, fun h => by simp at h⟩
+  | block t o c h hlen h12 hc ih =>
+    refine ⟨by rw [L_take_add, ← ih.1], ?_, fun h => by simp at h⟩
+    rcases hc with ⟨rfl, h63⟩ | ⟨rfl, h63⟩
+    · exact block_bd (checkedAt_of_valid false hv ih.2.1 hlen) h12 h63
+        (fun hl => lead_bd hv (by omega) hl) (fun hl => lead_bd hv (by omega) hl)
+    · exact lead_bd hv (by omega) (Block12.lead_ge h63)
+
+/-- The cursor advance of a block is its number of leading bytes. -/
+theorem vx_block_cnt {bs : List Nat} (hv : Valid8 bs) {t o c : Nat} (h : VX w16 bs false t t o)
+    (hlen : t + 64 ≤ bs.length) (h12 : Block12.Is12 bs t) (hc : Block12.Cons bs t c) :
+    Utf8.cnt (((bs.map w16).drop t).take c) = L (((bs.map w16).drop t).take c) :=
+  Block12.checked_exact (checkedAt_of_valid false hv (vx_inv wok_w16 hv _ _ _ _ h).2.1 hlen) h12 hc
 
 /-- Every block the loop enters passes `check_utf8_bytes`. -/
 theorem vx_checked (xm : Bool) {w : Nat → Nat} (hw : WOK w) {bs : List Nat} (hv : Valid8 bs)

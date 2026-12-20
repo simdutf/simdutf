@@ -74,7 +74,7 @@ theorem cur_utf32to1 : utf32to1.all (Iter.ok (need 32 0 false)) = true := by dec
 
 /-! ## UTF-16 to UTF-8 and UTF-32 to UTF-8 -/
 
-/-- src/haswell/avx2_convert_utf16_to_utf8.cpp:64 (plain) and :341
+/-- src/haswell/avx2_convert_utf16_to_utf8.cpp:64 (plain) and :351
 (`_with_errors`), loop `end - buf >= 16 + 12`. ASCII store (79), 1/2-byte path
 (137, 140), 1/2/3-byte path (268, 270, 272, 274: units 0-3, 4-7, 8-11, 12-15,
 from the per-lane unpack of `out0`/`out1`), scalar fallback of at most 16 units
@@ -167,9 +167,9 @@ theorem safe_utf16to32 (choose : List Nat → Iter)
 /-! ## UTF-8 sources (dynamic margin `K`)
 
 src/haswell/avx2_convert_utf8_to_utf16.cpp, `convert_masked_utf8_to_utf16`:
-`0xfff` stores 16 units (line 36), advances 12; `0xaaaa` stores 8, advances 8
-(exact); `0x924` stores 8 (line 76), advances 4; `idx < 64` stores 8 (line 100),
-advances 6; `idx < 145` stores 8 (line 121), advances 4; `idx < 209` writes
+`0xfff` stores 16 units (line 73), advances 12; `0xaaaa` stores 8, advances 8
+(exact); `0x924` stores 8 (line 113), advances 4; `idx < 64` stores 8 (line 137),
+advances 6; `idx < 145` stores 8 (line 158), advances 4; `idx < 209` writes
 exactly what it produces; `idx >= 209` writes nothing and consumes 12. -/
 def utf8to16 : List MPath := [⟨16, 13⟩, ⟨8, 5⟩, ⟨8, 7⟩, ⟨8, 5⟩]
 
@@ -178,13 +178,9 @@ def utf8to16 : List MPath := [⟨16, 13⟩, ⟨8, 5⟩, ⟨8, 7⟩, ⟨8, 5⟩]
 `idx < 209` stores 4 (line 128), advances 3; the others are exact. -/
 def utf8to32 : List MPath := [⟨16, 13⟩, ⟨8, 7⟩, ⟨4, 4⟩]
 
-/-- src/haswell/avx2_convert_utf8_to_latin1.cpp: `0xfff` stores 16 bytes
-(line 28), advances 12; `idx < 64` stores 8 (line 57), advances 6. -/
-def utf8to1 : List MPath := [⟨16, 13⟩, ⟨8, 7⟩]
-
-/-- `K = 3`, the header value, is optimal for all three. -/
+/-- `K = 3` is optimal for both 12-byte loops. The header constant is 3 for
+UTF-32 and 4 for UTF-16, which the 1-byte/2-byte block needs (`Block12`). -/
 theorem m_utf8to16 : okK 3 utf8to16 = true ∧ okK 2 utf8to16 = false := by decide
 theorem m_utf8to32 : okK 3 utf8to32 = true ∧ okK 2 utf8to32 = false := by decide
-theorem m_utf8to1 : okK 3 utf8to1 = true ∧ okK 2 utf8to1 = false := by decide
 
 end SafetyMargins.Arch.Haswell

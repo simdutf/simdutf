@@ -201,17 +201,19 @@ theorem utf16to32_safe (choose : List Nat → Iter)
 
 /-! ## UTF-8 sources: dynamic margin `K`
 
-src/generic/utf8_to_utf16/utf8_to_utf16.h:196/:294,
-src/generic/utf8_to_utf32/utf8_to_utf32.h:193/:288,
-src/generic/utf8_to_latin1/utf8_to_latin1.h:180 and :278,
-src/generic/utf8_to_latin1/valid_utf8_to_latin1.h:37 (all `K = 3`), calling the
-ppc64 `convert_masked_utf8_to_*`. Pairs are `(stored, produced + 1)`
+src/generic/utf8_to_utf16/utf8_to_utf16.h:225/:331,
+src/generic/utf8_to_utf32/utf8_to_utf32.h:194/:292,
+src/generic/utf8_to_latin1/utf8_to_latin1.h:198 and :276,
+src/generic/utf8_to_latin1/valid_utf8_to_latin1.h:31 (the header
+constants: 4 for UTF-16, 3 for UTF-32, 8 or 4 for Latin-1). 1-byte/2-byte
+blocks go to the block kernel (`Block12`), all that the Latin-1 decoder has;
+the other blocks call the ppc64 `convert_masked_utf8_to_*`. Pairs are `(stored, produced + 1)`
 (`Utf8.MPath`); exact paths are omitted. The 64-byte ASCII stores and
 `convert_ascii_tail` write 1 unit per ASCII byte. -/
 
-/-- src/ppc64/ppc64_convert_utf8_to_utf16.cpp: `0xfff` (:25-31, 16 stored, 12
-produced), `0x924` (:52-79, 8 stored by `pack(composed, composed)`, 4),
-`idx < 64` (:88-112, 8, 6), `idx < 145` (:113-135, 8, 4). `0xaaaa` (8, 8) and
+/-- src/ppc64/ppc64_convert_utf8_to_utf16.cpp: `0xfff` (:70-76, 16 stored, 12
+produced), `0x924` (:97-124, 8 stored by `pack(composed, composed)`, 4),
+`idx < 64` (:133-157, 8, 6), `idx < 145` (:158-180, 8, 4). `0xaaaa` (8, 8) and
 `idx < 209` (scalar, a pair only when the lead byte is `≥ 0xF0`, see
 `ppc_surrogate_lead`) are exact. -/
 def ppc_utf16 : List MPath := [⟨16, 13⟩, ⟨8, 5⟩, ⟨8, 7⟩, ⟨8, 5⟩]
@@ -219,22 +221,11 @@ def ppc_utf16 : List MPath := [⟨16, 13⟩, ⟨8, 5⟩, ⟨8, 7⟩, ⟨8, 5⟩]
 `idx < 64` (:87-106, 8 by `store_words_as_utf32`, 6), `idx < 209`
 (:125-148, 4, 3). `0xaaaa` (8, 8), `0x924` (4, 4), `idx < 145` (4, 4) exact. -/
 def ppc_utf32 : List MPath := [⟨16, 13⟩, ⟨8, 7⟩, ⟨4, 4⟩]
-/-- src/ppc64/ppc64_convert_utf8_to_latin1.cpp: `0xfff` (:24-29, 16, 12) and,
-GCC build only, `idx < 64` (:63-65, `memcpy` of 8 for 6; the clang build copies
-exactly 6, :58-61). `idx ≥ 64` writes nothing (:36-38). -/
-def ppc_latin1 : List MPath := [⟨16, 13⟩, ⟨8, 7⟩]
-
-/-- The same store paths as `Utf8.x86_latin1`, so `ValidLatin1.lv_tight_K2`
-shows `K = 2` overflowing here too: this kernel also has the `0xfff` path and
-no 16-byte ASCII path. -/
-theorem ppc_latin1_eq_x86 : ppc_latin1 = x86_latin1 := rfl
-
 theorem K_ppc_utf16 : okK 3 ppc_utf16 = true ∧ okK 2 ppc_utf16 = false := by decide
 theorem K_ppc_utf32 : okK 3 ppc_utf32 = true ∧ okK 2 ppc_utf32 = false := by decide
-theorem K_ppc_latin1 : okK 3 ppc_latin1 = true ∧ okK 2 ppc_latin1 = false := by decide
 
 set_option maxRecDepth 100000 in
-/-- The `idx < 209` UTF-16 path (ppc64_convert_utf8_to_utf16.cpp:136-206) emits a surrogate pair when
+/-- The `idx < 209` UTF-16 path (ppc64_convert_utf8_to_utf16.cpp:181-251) emits a surrogate pair when
 `composed > 0x3c00000`. With the lead byte in the top byte of `perm` and every
 other field at its maximum, a lead byte `< 0xF0` keeps `composed ≤ 0x3BFFFFF`:
 so a pair (weight 2) is only produced from a lead byte that
@@ -246,12 +237,12 @@ theorem ppc_surrogate_lead :
 
 /-! ## `convert_valid`
 
-src/generic/utf8_to_utf16/valid_utf8_to_utf16.h:18-22 and
-src/generic/utf8_to_utf32/valid_utf8_to_utf32.h:15-19 use fixed margins 9 and
-12 on POWER, then one dynamic block with `K = 3`. For valid input the
-overshoot is at most 4 units, which needs exactly these:
-`ValidHybrid.hyb_utf16_safe`, `ValidHybrid.hyb_utf32_safe`; fixed margins 8
-and 11 and `K = 2` fail (`ValidHybrid.fix16_x86`, `ValidHybrid.fix32_x86`,
+src/generic/utf8_to_utf16/valid_utf8_to_utf16.h:20 and
+src/generic/utf8_to_utf32/valid_utf8_to_utf32.h:15-19 use fixed margin 12 on
+POWER, then one dynamic block with `K = 3`. For valid input the overshoot of a
+call is at most 4 units, and the 1-byte/2-byte block sets the UTF-16 margin:
+`ValidHybrid.hyb_utf16_safe`, `ValidHybrid.hyb_utf32_safe`; fixed margin 11
+and `K = 2` fail (`ValidHybrid.fix16_block`, `ValidHybrid.fix32_x86`,
 `ValidHybrid.k16_x86`, `ValidHybrid.k32_x86`). -/
 
 end SafetyMargins.Arch.Ppc64

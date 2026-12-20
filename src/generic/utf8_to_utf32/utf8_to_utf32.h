@@ -188,8 +188,8 @@ struct validating_transcoder {
     for (; margin > 0 && leading_byte < utf32_leading_bytes; margin--) {
       leading_byte += (int8_t(in[margin - 1]) > -65);
     }
-    // If the input is long enough, then we have that margin is the third
-    // last leading byte.
+    // If the input is long enough, then margin is the position of the
+    // utf32_leading_bytes-th last leading byte.
     const size_t safety_margin = size - margin + 1; // to avoid overruns!
     while (pos + 64 + safety_margin <= size) {
       simd8x64<int8_t> input(reinterpret_cast<const int8_t *>(in + pos));
@@ -286,8 +286,8 @@ struct validating_transcoder {
     for (; margin > 0 && leading_byte < utf32_leading_bytes; margin--) {
       leading_byte += (int8_t(in[margin - 1]) > -65);
     }
-    // If the input is long enough, then we have that margin is the third
-    // last leading byte.
+    // If the input is long enough, then margin is the position of the
+    // utf32_leading_bytes-th last leading byte.
     const size_t safety_margin = size - margin + 1; // to avoid overruns!
     while (pos + 64 + safety_margin <= size) {
       simd8x64<int8_t> input(reinterpret_cast<const int8_t *>(in + pos));

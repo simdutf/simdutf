@@ -12,14 +12,12 @@ simdutf_warn_unused size_t convert_valid(const char *input, size_t size,
   // generic directory.
   size_t pos = 0;
   char16_t *start{utf16_output};
-  // The least margin proved in formal/safety_margins for the kernels that
-  // compile this header. The arm64 calls overshoot by at most 2
-  // units and need 3; the others overshoot by 4 and need 9.
-#if defined(SIMDUTF_IS_ARM64)
-  const size_t safety_margin = 3;
-#else
-  const size_t safety_margin = 9;
-#endif
+  // The least margin proved in formal/safety_margins (Block12.lean). The last
+  // store of a 1-byte/2-byte block writes 8 code units for the last 8 bytes of
+  // the block, which may hold only 3 leading bytes before a lead byte at
+  // position 63: 13 valid bytes from there give at least 5 code units. The
+  // 12-byte loop needs 9 (3 on arm64).
+  const size_t safety_margin = 12;
   while (pos + 64 + safety_margin <= size) {
     // this loop could be unrolled further. For example, we could process the
     // mask far more than 64 bytes.
@@ -75,14 +73,18 @@ simdutf_warn_unused size_t convert_valid(const char *input, size_t size,
       // 85% to 90% efficiency.
     }
   }
-#if !defined(SIMDUTF_IS_ARM64)
   // Near the end of the input, the dynamic margin of the validating decoders,
   // which counts leading bytes back from the end, can admit one more block
   // than the fixed margin, on text of short characters. Both are proved in
-  // formal/safety_margins (on valid input, 3 leading bytes). The block loop
-  // above keeps the fixed margin, so the backward scan runs only here, when
-  // such a block could fit; after it, fewer than 64 bytes remain.
+  // formal/safety_margins (on valid input, 3 leading bytes, 2 on arm64, for
+  // the 12-byte loop). The block loop above keeps the fixed margin, so the
+  // backward scan runs only here, when such a block could fit; after it, fewer
+  // than 64 bytes remain.
+#if defined(SIMDUTF_IS_ARM64)
+  constexpr size_t leading_bytes = 2;
+#else
   constexpr size_t leading_bytes = 3;
+#endif
   if (pos + 64 + leading_bytes + 1 <= size) {
     size_t leading_byte = 0;
     size_t margin = size;
@@ -111,7 +113,13 @@ simdutf_warn_unused size_t convert_valid(const char *input, size_t size,
       }
     }
   }
-#endif
+  const size_t ascii = validating_transcoder::convert_ascii_tail<endian>(
+      input, pos, size, utf16_output);
+  pos += ascii;
+  utf16_output += ascii;
+  if (pos == size) {
+    return utf16_output - start;
+  }
   utf16_output += scalar::utf8_to_utf16::convert_valid<endian>(
       input + pos, size - pos, utf16_output);
   return utf16_output - start;

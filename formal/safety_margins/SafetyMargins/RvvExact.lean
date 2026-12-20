@@ -523,7 +523,7 @@ theorem copy_safe (bad : Nat → Bool) (pick : Nat → Nat) (xs : List Nat) {a n
 
 /-! ## Latin-1 → UTF-8 (src/rvv/rvv_latin1_to.inl.cpp:2-31) -/
 
-/-- `utf8_length_from_latin1` per byte (src/rvv/rvv_length_from.inl.cpp:73-82:
+/-- `utf8_length_from_latin1` per byte (src/rvv/rvv_length_from.inl.cpp:84-93:
 `len` plus the bytes with `int8 < 0`). -/
 def wL8 (b : Nat) : Nat := 1 + ind (decide (0x80 ≤ b))
 
@@ -560,7 +560,7 @@ theorem latin1to8_safe (pick : Nat → Nat) (xs : List Nat) {a n : Nat}
 are this range. -/
 def isSurV (v : Nat) : Bool := decide (0xD800 ≤ v ∧ v < 0xE000)
 
-/-- `utf16_length_from_utf32` per unit (src/rvv/rvv_length_from.inl.cpp:153-163). -/
+/-- `utf16_length_from_utf32` per unit (src/rvv/rvv_length_from.inl.cpp:175-185). -/
 def w16of32 (u : Nat) : Nat := 1 + ind (decide (0xFFFF < u))
 
 /-- `validate = true`: `rvv_convert_utf32_to_utf16_with_errors` (rvv_utf32_to.inl.cpp:205-236; the
@@ -674,7 +674,7 @@ theorem utf16to32_safe (pick pick2 : Nat → Nat) (xs : List Nat) {a n : Nat}
 
 /-! ## UTF-16 → UTF-8 (src/rvv/rvv_utf16_to.inl.cpp:72-217) -/
 
-/-- `utf8_length_from_utf16` per unit (src/rvv/rvv_length_from.inl.cpp:88-103:
+/-- `utf8_length_from_utf16` per unit (src/rvv/rvv_length_from.inl.cpp@0c96a1cb:88-103:
 1, plus 1 above 0x7F, plus 1 above 0x7FF outside the surrogates). -/
 abbrev w8 : Nat → Nat := Arch.Icelake.w8
 
@@ -827,7 +827,7 @@ theorem utf16to8_safe_repl (pick : Nat → Nat) (xs : List Nat) (hx : ∀ x ∈ 
 
 /-! ## UTF-32 → UTF-8 (src/rvv/rvv_utf32_to.inl.cpp:33-193) -/
 
-/-- `utf8_length_from_utf32` per unit (src/rvv/rvv_length_from.inl.cpp:120-133). -/
+/-- `utf8_length_from_utf32` per unit (src/rvv/rvv_length_from.inl.cpp:142-155). -/
 def w8of32 (u : Nat) : Nat :=
   1 + ind (decide (0x7F < u)) + ind (decide (0x7FF < u)) + ind (decide (0xFFFF < u))
 
@@ -947,7 +947,7 @@ theorem utf32to8_safe (validate : Bool) (pick : Nat → Nat) (xs : List Nat) {a 
 
 /-! ## UTF-8 → Latin-1 (src/rvv/rvv_utf8_to.inl.cpp:272-360)
 
-The buffer holds `latin1_length_from_utf8` bytes (src/rvv/rvv_length_from.inl.cpp:21-38:
+The buffer holds `latin1_length_from_utf8` bytes (src/rvv/rvv_length_from.inl.cpp@0c96a1cb:21-38:
 one per byte that is not a continuation byte, `w01`). The kernels store the
 ASCII and continuation bytes of a block, so the cursor lags `L` of the consumed
 bytes by one when the last consumed byte is a lead byte: the lag `g last` of
@@ -1156,7 +1156,7 @@ and reads the three bytes after each block (`next0..2`, :56-58), all inside
 the input; then the reparse step and the scalar tail (:251-267).
 
 The buffer holds `utf16_length_from_utf8` units (`w16`: 0 for a continuation
-byte, 2 from 0xF0, else 1; src/rvv/rvv_length_from.inl.cpp:137-149) or
+byte, 2 from 0xF0, else 1; src/rvv/rvv_length_from.inl.cpp@0c96a1cb:137-149) or
 `utf32_length_from_utf8` units (`w01`, :28-38). Every output lane comes from a
 non-continuation byte of the block (`m`, rvv_utf8_to.inl.cpp:105-107; `vcompress`, :110-111,
 :137, :166-167), so the output of a block is a sum over those bytes. A lane

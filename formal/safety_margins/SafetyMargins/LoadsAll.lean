@@ -233,7 +233,7 @@ theorem westmere_utf32tolatin1_err_tied :
 /-- src/generic/utf16/change_endianness.h:10, `pos < size / 32 * 32`:
 `simd16x32` at `in + pos` (:11), four 16-byte loads, 32 units
 (src/simdutf/westmere/simd16-inl.h:163-167). Called by the westmere
-`change_endianness_utf16`, src/westmere/implementation.cpp:1102. -/
+`change_endianness_utf16`, src/westmere/implementation.cpp:1022. -/
 def westmere_changeEndianness : Loop :=
   { B := 32,
     m := 0,
@@ -350,10 +350,10 @@ theorem haswell_utf32to1_tied :
     haswell_utf32to1.N = need 32 0 false ∧ haswell_utf32to1.Reads (need 32 0 false) :=
   ⟨Arch.Haswell.cur_utf32to1, rfl, reads_of_fits _ _ (by decide)⟩
 
-/-- src/haswell/avx2_convert_utf16_to_utf8.cpp:64 (plain) and :341
+/-- src/haswell/avx2_convert_utf16_to_utf8.cpp:64 (plain) and :351
 (`_with_errors`), `end - buf >= 16 + 12`: `_mm256_loadu_si256(buf)` (:65,
-:342); scalar fallback `forward = 15`, `buf[k]`, `buf[k + 1]` (:282-302,
-:559-579). -/
+:352); scalar fallback `forward = 15`, `buf[k]`, `buf[k + 1]` (:292-312,
+:569-589). -/
 def haswell_utf16to8 : Loop :=
   { B := 16,
     m := 12,
@@ -474,9 +474,9 @@ theorem icelake_latin1to32_tied :
     icelake_latin1to32.N = need 16 0 false ∧ icelake_latin1to32.Reads (need 16 0 false) :=
   ⟨Arch.Icelake.cur_latin1to32, rfl, reads_of_fits _ _ (by decide)⟩
 
-/-- src/icelake/implementation.cpp:1615, `pos + 32 <= length`:
-`_mm512_loadu_si512(input + pos)` (:1616). Masked tail `length - pos < 32`
-lanes (:1621-1623). -/
+/-- src/icelake/implementation.cpp:1667, `pos + 32 <= length`:
+`_mm512_loadu_si512(input + pos)` (:1668). Masked tail `length - pos < 32`
+lanes (:1673-1675). -/
 def icelake_swap16 : Loop :=
   { B := 32,
     m := 0,
@@ -742,25 +742,22 @@ theorem arm64_changeEndianness_tied :
     arm64_changeEndianness.N = need 32 0 false ∧ arm64_changeEndianness.Reads (need 32 0 false) :=
   ⟨Arch.Arm64.cur_changeEndianness, rfl, reads_of_fits _ _ (by decide)⟩
 
-/-- src/arm64/arm_utf16fix.cpp:156 and :167, `for (i = 1; i + 64 < n; i += 64)`:
-`utf16fix_block64` (`Utf16Fix.block64Acc`): 16 units at `in + 16 k` and at
-`in + 16 k - 1`, `k < 4`, then `in[r - 1]`, `r < 64`. The `k = 0` lookback
-and `in[-1]` are behind the cursor; the rest is in `[0, 63)`. -/
+/-- src/arm64/arm_utf16fix.cpp:227 and :245, `for (; i + 64 <= n; i += 64)`:
+`utf16fix_block64` (`Utf16Fix.block64Acc`): 8 units at `in + 8 k`, `k < 8`,
+then `in[r]`, `r < 64`. -/
 def arm64_utf16fix64 : Loop :=
   { B := 64,
     m := 0,
-    strict := true,
-    loads := [(0, 16), (15, 16), (16, 16), (31, 16), (32, 16), (47, 16), (48, 16), (0, 63)],
-    back := [(1, 16), (1, 1)],
-    start := 1 }
+    strict := false,
+    loads := [(0, 8), (8, 8), (16, 8), (24, 8), (32, 8), (40, 8), (48, 8), (56, 8), (0, 64)] }
 
 theorem arm64_utf16fix64_tied :
-    Arch.Arm64.utf16fix64.all (Iter.ok (need 64 0 true)) = true ∧
+    Arch.Arm64.utf16fix64.all (Iter.ok (need 64 0 false)) = true ∧
     (∀ n, Utf16Fix.AllInB n (Utf16Fix.arm64Acc n)) ∧
-    arm64_utf16fix64.N = need 64 0 true ∧ arm64_utf16fix64.Reads (need 64 0 true) :=
+    arm64_utf16fix64.N = need 64 0 false ∧ arm64_utf16fix64.Reads (need 64 0 false) :=
   ⟨Arch.Arm64.cur_utf16fix64, Utf16Fix.arm64_inBounds, rfl, reads_of_fits _ _ (by decide)⟩
 
-/-- src/arm64/arm_utf16fix.cpp:160 and :170, `for (; i + 16 < n; i += 16)`,
+/-- src/arm64/arm_utf16fix.cpp:236 and :254, `for (; i + 16 < n; i += 16)`,
 from the `i ≥ 1` the 64-unit loop left: 16 units at `in` and `in - 1`. -/
 def arm64_utf16fix16 : Loop :=
   { B := 16,
@@ -1366,7 +1363,7 @@ theorem masked_in (r j : Nat) (h : (lowMask r).testBit j = true) : j < r := by
 * icelake_convert_utf32_to_utf16.inl.cpp:87-88, :258-259 (`(16, 32, 15)`);
 * icelake_convert_utf16_to_utf32.inl.cpp:16-17 (`(32, 32, 31)`, `_bzhi_u32`);
 * icelake_convert_utf16_to_utf8.inl.cpp:195-196 (`(32, 32, 31)`);
-* src/icelake/implementation.cpp:1621-1623, `change_endianness_utf16` (`(32, 32, 31)`);
+* src/icelake/implementation.cpp:1673-1675, `change_endianness_utf16` (`(32, 32, 31)`);
 * icelake_utf8_common.inl.cpp:48-51, `SIMDUTF_TAIL`, `gap < 64` (`(64, 64, 63)`);
 * icelake_convert_utf8_to_latin1.inl.cpp:9-11 and
   icelake_convert_valid_utf8_to_latin1.inl.cpp:9-11, `_bzhi_u64` (`(64, 64, 63)`);

@@ -32,6 +32,7 @@ of the replacement files) use `decide +kernel`, checked by the Lean kernel.
 | `SafetyMargins/Basic.lean` | the model and the two safety theorems |
 | `SafetyMargins/Kernels.lean` | path tables shared by several architectures |
 | `SafetyMargins/Utf8.lean` | the dynamic margin of the UTF-8 decoders, and `convert_valid` on valid input |
+| `SafetyMargins/Block12.lean` | the block kernel for 1-byte and 2-byte characters, which sets the UTF-16 and Latin-1 margins (§3) |
 | `SafetyMargins/Validator.lean` | the UTF-8 check `check_utf8_bytes`, and the character structure of a block that passes it |
 | `SafetyMargins/Exact.lean` | exact output on checked blocks, the in-loop store on unit weights, and the ASCII tail |
 | `SafetyMargins/ValidLatin1.lean` | `valid_utf8_to_latin1.h` on the valid, Latin-1-representable input its contract allows |
@@ -45,18 +46,19 @@ of the replacement files) use `decide +kernel`, checked by the Lean kernel.
 | `SafetyMargins/ValidExact.lean` | the `convert_valid` cursor and tail on valid UTF-8 (§7) |
 | `SafetyMargins/LoadsAll.lean` | the input loads of every other fixed-margin loop (§7) |
 | `SafetyMargins/ReplacementMore.lean` | `maximal_subpart`, the replacement length functions, the scalar validator (§7) |
+| `SafetyMargins/SawError.lean` | a run of the replacement decoder that saw no error read valid UTF-8 (§7) |
 | `SafetyMargins/ReplacementRest.lean` | the Ice Lake replacement length, the window boundary, the whole UTF-8 → UTF-16 driver, the `_safe` UTF-16 → UTF-8 entry points (§7) |
 | `SafetyMargins/ValidatorSound.lean` | the SIMD UTF-8 validator accepts exactly valid UTF-8; the replacement driver end to end (§7) |
 | `SafetyMargins/RvvExact.lean` | every rvv kernel, on its lane values (§7) |
 | `SafetyMargins/ValidDynamic.lean` | the dynamic margin of `convert_valid`: the backward scan, stores and loads in the blocks it admits (§4) |
 | `SafetyMargins/ValidHybrid.lean` | `convert_valid` as the headers run it, the fixed-margin loop then at most one dynamic block: stores and loads end to end on valid input, and valid inputs on which one less fails (§4) |
-| `check_citations.py` | checks that every C++ `file:line` cited in the Lean files exists, and that every cited loop test is a loop |
+| `check_citations.py` | checks that every C++ `file:line` cited in the Lean files exists, and that every cited loop test is a loop; `file@commit:line` cites an older version (§6) |
 | `SafetyMargins/IcelakeReal.lean` | the Ice Lake UTF-16 loops on the unit values, which discharge the data hypotheses of `safe_utf16to32_real` and `safe_utf16to8_real` (§7) |
 | `SafetyMargins/Scalar.lean` | the scalar code: every `scalar::` converter, `rewind_and_convert_with_errors` and the scalar fallbacks inside the vector loops write at most `L` of what they are given; the charge of `Basic.written` for the tail is met (§8) |
 | `SafetyMargins/ReplacementClose.lean` | the contracts of the conversions with replacement discharged for the generic kernels; the `_safe` entry points `convert_utf16_to_utf8_safe` and `convert_latin1_to_utf8_safe` (§8) |
 | `SafetyMargins/LoadsRest.lean` | the loads of the rvv kernels, the validators, the backward scans and the replacement drivers (§8) |
 | `SafetyMargins/IcelakeMask.lean`, `IcelakeUtf8.lean`, `IcelakeUtf8Fixed.lean` | the icelake UTF-8 → UTF-16 / UTF-32 / Latin-1 decoders at the level of 64-byte blocks and masks: every store within the length function, every load within the input (§8) |
-| `SafetyMargins/Lengths*.lean` | every ordinary length function, scalar and on every kernel, returns the per-unit sum on every input, except two over-estimates of `utf8_length_from_utf16` on ill-formed input (§8) |
+| `SafetyMargins/Lengths*.lean` | every ordinary length function, scalar and on every kernel, returns the per-unit sum on every input, except two over-estimates of `utf8_length_from_utf16` on ill-formed input; several model an older version of the C++ (§6, §8) |
 | `SafetyMargins/ReplacementLengths.lean` | the replacement and `_safe` entry points of the generic kernels with each kernel's own length function: no length hypothesis left (§8) |
 | `SafetyMargins/GenericUtf8.lean` | the generic validating UTF-8 decoders (UTF-16, UTF-32, Latin-1; plain and `_with_errors`) end to end: loop, error exits, rewind and tails, every store and load, on every input and every generic target (§9) |
 | `SafetyMargins/ReplacementProbe.lean` | the ASCII probe of the scalar UTF-16 → UTF-8 tail is sound (`ProbeOK`); the generic `_safe` theorems without that hypothesis (§9) |
@@ -149,7 +151,10 @@ A tail of continuation bytes has `L = 0`, so no fixed margin works. The
 validating decoders (generic `utf8_to_utf16.h`, `utf8_to_utf32.h`,
 `utf8_to_latin1.h`, `valid_utf8_to_latin1.h`) scan back from the end until
 they have seen `K` leading bytes, then loop while
-`pos + 64 + safety_margin <= size`.
+`pos + 64 + safety_margin <= size`. A block is converted by one of two
+kernels: `convert_masked_utf8_to_*`, about 12 bytes per call (UTF-16 and
+UTF-32), or the 1-byte/2-byte block kernel (UTF-16 blocks that pass
+`is_1_2_byte_utf8_block`, and every non-ASCII Latin-1 block).
 
 `tk K xs` is the length of that suffix.
 
@@ -196,7 +201,7 @@ they have seen `K` leading bytes, then loop while
   the budget `q.f` for these shapes:
   - `reach_count`: `p` leads in bytes `t + 1 .. t + c`, and `q.f ≤ p + 1`.
     `reach_fff` is `0xfff` (12 leads, 16 stored, `K = 3`), specialized as
-    `reach_x86_utf16_fff`, `reach_x86_utf32_fff`, `reach_x86_latin1_fff`.
+    `reach_x86_utf16_fff`, `reach_x86_utf32_fff`.
     `reach_924` is `0x924` (4 leads, 8 stored); `reach_x86_utf16_924` is the
     UTF-16 case.
   - `reach_row`: a unit-weight table row. The budget is `units + 1`,
@@ -219,49 +224,44 @@ they have seen `K` leading bytes, then loop while
   only; on that input the C++ takes the ASCII path, which does not load at
   `pos + 51`. `ValidLatin1.la_read_K1` gives the reachable call: on 66 bytes
   of valid Latin-1-representable UTF-8, `K = 1` admits the block and `K = 2`
-  rejects it, and the lsx and lasx UTF-32 and Latin-1 kernels call at byte
-  51 (`Reach` and `VReach` derivations, rows `TableFacts.lv_rows`), whose
-  16-byte load reads byte 66, past the input. The negative controls with
-  `K = 1` on LoongArch show the overread in the C++.
+  rejects it, and the lsx and lasx UTF-32 kernels call at byte 51 (rows
+  `TableFacts.lv_rows`), whose 16-byte load reads byte 66, past the input.
 
-| header | K before | write optimum | now (with reads) | Lean |
-|---|---|---|---|---|
-| `utf8_to_utf16.h` | 8 | 3 (x86, ppc64, lsx, lasx); 2 (arm64) | 3; arm64 2 | `K_x86_utf16`, `K_la_utf16`, `K_arm_utf16`, `Arm64.hdr_utf8to16` |
-| `utf8_to_utf32.h` | 8 | 3 (x86, ppc64, arm64); 1 (lsx, lasx) | 3; lsx, lasx 2 | `K_x86_utf32`, `K_la_utf32`, `Arm64.K_arm_utf32`, `Lsx.hdr_utf8to32`, `Lasx.hdr_utf8to32` |
-| `utf8_to_latin1.h` | 16 (`convert`), 8 (`_with_errors`) | 3 (x86, ppc64, arm64); 0 (lsx, lasx) | 3; lsx, lasx 2 | `K_x86_latin1`, `Arm64.K_arm_latin1`, `Lsx.hdr_utf8toLatin1`, `Lasx.hdr_utf8toLatin1` |
-| `valid_utf8_to_latin1.h` | 8 | 3 | 3; lsx, lasx 2 | same lists, through `ValidLatin1.vreach_reach`; `Lsx.hdr_valid_utf8toLatin1`, `Lasx.hdr_valid_utf8toLatin1` |
+**The 1-byte/2-byte block (`Block12.lean`).** The kernel makes eight stores
+of 8 units, one for each 8 input bytes; store `i` starts after the leading
+bytes of the first `8 i` bytes. It converts 64 bytes, or 63 when byte 63 is
+a lead. A store is not paid by the bytes it converts, so what matters is how
+many leading bytes 8 input bytes hold (`Budget`, `store_fits`):
+- none, when the block is converted before the errors are read. The Latin-1
+  `convert` tests them every 1024 bytes, so it needs `K = 8` (`budget8`);
+- at least 4, when no two continuation bytes are adjacent (`budget4`). That
+  is the test of `is_1_2_byte_utf8_block` for UTF-16, on any input; the check
+  that `convert_with_errors` reads before it converts a Latin-1 block; and the
+  contract of `convert_valid_utf8_to_latin1`. These need `K = 4`.
 
-The headers are compiled once per kernel, and each selects its constant for
-the build target: `#if defined(SIMDUTF_IS_ARM64)` in `utf8_to_utf16.h`,
-`#if defined(SIMDUTF_IS_LSX) || defined(SIMDUTF_IS_LASX)` in
-`utf8_to_utf32.h`, `utf8_to_latin1.h` and `valid_utf8_to_latin1.h`. On arm64 and LoongArch only those
-kernels compile the headers, so the value is the least that covers that
-target's stores and the 16-byte loads (`K ≥ 2`, `read_ok`). The x86 and
-POWER kernels keep `K = 3`. `valid_utf8_to_latin1.h` keeps `K = 3` on x86,
-POWER and arm64 and uses `K = 2` on LoongArch; its loop has no
-`continuation_mask & 1` test, so §3.2 proves it separately on the input its
-contract allows.
+| function | K before | 12-byte loop alone | 1-byte/2-byte block | now | Lean |
+|---|---|---|---|---|---|
+| UTF-16 `convert`, `_with_errors` | 8 | 3 (x86, ppc64, lsx, lasx); 2 (arm64) | 4 | 4 | `K_x86_utf16`, `K_la_utf16`, `K_arm_utf16`, `Block12.budget4` |
+| UTF-32 `convert`, `_with_errors` | 8 | 3 (x86, ppc64, arm64); 1, with the reads 2 (lsx, lasx) | not used | 3; lsx, lasx 2 | `K_x86_utf32`, `K_la_utf32`, `Arm64.K_arm_utf32`, `Lsx.hdr_utf8to32`, `Lasx.hdr_utf8to32` |
+| Latin-1 `convert` | 16 | not used | 8 | 8 | `Block12.budget8` |
+| Latin-1 `_with_errors` | 8 | not used | 4 | 4 | `Block12.budget4` |
+| Latin-1 `convert_valid` | 8 | not used | 4 | 4 | `ValidLatin1.valid_latin1_store` |
+
+`GenericUtf8` composes both kernels with the loop, on every target. Each
+value is the least: one less overflows on an explicit input.
+- `Block12.K3_fails`: 32 `C3 A9`, then `80 41 41 41` (68 bytes). With `K = 3`
+  the UTF-16 and Latin-1 `_with_errors` loops run the block at 0, and its last
+  store ends one past `L`.
+- `Block12.valid_K3_fails`, `ValidLatin1.valid_latin1_K3_fails`: the same for
+  `convert_valid` to Latin-1, on valid input (`valid68`).
+- `Block12.latin1_K7_fails`: `41`×119, `80`×10, `41`×7 (136 bytes). With
+  `K = 7` the Latin-1 `convert` converts the second block, which is invalid,
+  and ends one past `L`.
 - `fff_tight` (x86) and `Arm64.arm_fff_tight` give `K = 2` failing on the
-  `0xfff` path (x86; arm64 UTF-32 and Latin-1).
-- `Arm64.arm_888_tight` gives `K = 1` failing on arm64 UTF-16.
-- `la_924_tight` gives `K = 2` failing on LoongArch UTF-16 (lsx and lasx):
-  a valid 68-byte input, the calls of the kernel up to byte 51 as a `Reach`
-  derivation (the `bigindex` row at byte 44 is `TableFacts.la_924_rows`),
-  then the `0x924` call at 51 stores 8 units ending one past `L`. The
-  calls take the same paths on lsx and lasx.
-- `read_K1_fails` shows that with `K = 1` the loop test no longer guarantees
-  the loads, and `ValidLatin1.la_read_K1` gives an input, valid for all three
-  headers, on which the kernels call at byte 51 and load past the input with
-  `K = 1`. That read is what keeps lsx and lasx at 2; the LoongArch `K = 1`
-  controls fault.
-- `ValidLatin1.lv_tight_K2` gives `K = 2` failing for
-  `valid_utf8_to_latin1.h` on x86, arm64 and POWER, on 67 bytes the contract
-  allows: a `VReach` derivation of the kernels' calls to byte 51 (table rows
-  of six ASCII bytes, then rows of 12, 7 and 8 bytes) with the output at `L`
-  of the consumed bytes, then the `0xfff` path, which stores 16 bytes and
-  ends one past `L`. The kernels compare the whole remaining mask with
-  `0xfff`, so that path runs only on the last 12 bits of a block. The three kernels have the same store paths
-  (`Arm64.arm_latin1_eq_x86`, `Ppc64.ppc_latin1_eq_x86`).
+  `0xfff` path of UTF-32. `la_924_tight` gives `K = 2` failing in the 12-byte
+  loop of LoongArch UTF-16, and `Arm64.arm_888_tight` `K = 1` in that of arm64.
+- For lsx and lasx UTF-32, `read_K1_fails` and `ValidLatin1.la_read_K1`: with
+  `K = 1` the kernels load past the input. That read sets 2.
 
 ### 3.1 The ASCII tail (`Validator.lean`, `Exact.lean`)
 
@@ -279,10 +279,13 @@ For example, `E0 80 80 80 80` followed by ASCII hits an error row (mask
   passed, a lead of length `n` is followed by exactly `n - 1` continuation
   bytes, a 4-byte lead is at most `0xF4`, and `0xF0` is followed by at
   least `0x90`. `no4`: four consecutive continuation bytes never pass.
+- **1-byte/2-byte blocks.** `Block12.checked_exact`: on a checked block that
+  passes `is_1_2_byte_utf8_block`, the kernel advances by exactly `L` of the
+  bytes it consumes.
 - **Exact calls.** Every call in a checked block consumes `c` bytes ending
   just before a lead, never takes an error row, and advances by exactly `L`
   of the consumed bytes (`XStep`):
-  - `exact_w01`: UTF-32 and Latin-1, table rows (`well_noerr`).
+  - `exact_w01`: UTF-32, table rows (`well_noerr`).
   - `exact_utf16_145`: UTF-16 rows below 145, which never hold a 4-byte
     character (`well_145`).
   - `exact_utf16_3`: UTF-16 rows with three code points, for both pair
@@ -318,18 +321,12 @@ that starts on a continuation byte, and the tail is scalar.
   `Reach`, because every block head is a leading byte: the input starts with
   one (`LV.first`), an ASCII byte is never followed by a continuation byte
   (`LV.after_ascii`), and every call ends just before a leading byte.
-- **`table_conv`.** On `LV` input no table call takes an error row: two
-  continuation bytes are never adjacent (`LV.no2`), so the 12-bit mask is well
-  shaped and `well_noerr` applies; the call then ends just before a leading
-  byte (`row_conv`). The fast paths are `count_step`. The `0x888` path needs
-  three adjacent continuation bytes and cannot occur.
-- **Stores.** `valid_latin1_okK`, `valid_latin1_row` and `valid_latin1_fff`
-  are `reach_okK`, `reach_row` and `reach_x86_latin1_fff` through
-  `vreach_reach`, with the same Latin-1 lists and `K = 3`
-  (`Utf8.K_x86_latin1`, `Arm64.K_arm_latin1`, `Ppc64.K_ppc_latin1`). The lsx
-  and lasx lists need `K = 0`, and the 16-byte loads need `K ≥ 2`
-  (`read_ok`), so LoongArch uses `K = 2`: `Lsx.hdr_valid_utf8toLatin1` and
-  `Lasx.hdr_valid_utf8toLatin1` give the stores and the loads at `K = 2`.
+- **Stores (`valid_latin1_store`).** Every non-ASCII block is converted by the
+  1-byte/2-byte kernel. Two continuation bytes are never adjacent (`LV.no2`),
+  so 8 bytes hold at least 4 leading bytes and `K = 4` suffices
+  (`Block12.budget4`). `valid_latin1_K3_fails`: `K = 3` does not.
+- **`valid_latin1_ascii_tail`.** `convert_ascii_tail` ends at the cursor after
+  the ASCII bytes it converts.
 - **`valid_latin1_tail`.** The scalar tail writes one byte per leading byte,
   `L` of the rest, after a cursor at most `L` of the consumed bytes.
 
@@ -337,75 +334,67 @@ that starts on a continuation byte, and the tail is scalar.
 
 `valid_utf8_to_utf16.h` and `valid_utf8_to_utf32.h` used a fixed
 `safety_margin` of 16 bytes. They now run their block loop on a smaller fixed
-margin. After the loop, except on arm64 for UTF-16, they scan back once
-from the end for 3 leading bytes (2 for UTF-32 on lsx and lasx; the dynamic
-margin of §3) and convert one more block if it admits it; fewer than 64
-bytes then remain, and the scalar tail finishes. Both loops advance through
-the same blocks, so `convert_valid` runs a vector block wherever the
-validating decoder does (an argument from the code, not a theorem).
+margin. After the loop they scan back once from the end for 3 leading bytes
+(2 for UTF-16 on arm64 and for UTF-32 on lsx and lasx; the dynamic margin of
+§3) and convert one more block with the 12-byte loop if it admits it; fewer
+than 64 bytes then remain, and the tails finish.
 
 | header | target | fixed margin | extra block |
 |---|---|---|---|
-| `valid_utf8_to_utf16.h` | westmere, haswell, ppc64, lsx, lasx | 9 | `K = 3` |
-| `valid_utf8_to_utf16.h` | arm64 | 3 | none |
+| `valid_utf8_to_utf16.h` | westmere, haswell, ppc64, lsx, lasx | 12 | `K = 3` |
+| `valid_utf8_to_utf16.h` | arm64 | 12 | `K = 2` |
 | `valid_utf8_to_utf32.h` | westmere, haswell, ppc64, arm64 | 12 | `K = 3` |
 | `valid_utf8_to_utf32.h` | lsx, lasx | 4 | `K = 2` (the loads; the stores need 1) |
 
 - **The loop.** `ValidHybrid.head` decides whether a block runs: the fixed
-  test in the loop, then once the test of the extra block
-  (`pos + 64 + 4 <= size`, the scan, the dynamic test), then nothing. `HX`
+  test in the loop, then once the test of the extra block, then nothing. `HX`
   is the loop model `ValidExact.VX` with that test at each block head.
   `hx_vx`: every block it runs passes the fixed or the dynamic test.
   `ValidDynamic.scanLoop` transcribes the backward scan, and
   `safetyMargin_eq` shows that it is `tk K` of the weights plus 1.
-- **Stores.** On valid input the cursor is exact and every call starts on a
-  leading byte (`ValidExact.vx_inv`, `vx_after_call`). A call that produces
-  `p` units stores at most `p + d`: `d = 4` on x86, POWER and LoongArch for
-  UTF-16 and on x86, POWER and arm64 for UTF-32; `d = 2` on arm64 for UTF-16
-  and on LoongArch for UTF-32. In a block the fixed margin `m` admitted, the
-  `1 + m` bytes after the call are complete characters
+- **Stores of the 12-byte loop.** On valid input the cursor is exact and every
+  call starts on a leading byte (`ValidExact.vx_inv`, `vx_after_call`). A call
+  that produces `p` units stores at most `p + d`: `d = 4` on x86, POWER and
+  LoongArch for UTF-16 and on x86, POWER and arm64 for UTF-32; `d = 2` on
+  arm64 for UTF-16 and on LoongArch for UTF-32. In a block the fixed margin
+  `m` admitted, the `1 + m` bytes after the call are complete characters
   (`ValidExact.tail_expand`), one UTF-16 unit per 3 bytes and one code point
-  per 4, so the stores need `3 d ≤ m + 3` (`fixed_store16`: 9 and 3) or
-  `4 d ≤ m + 4` (`fixed_store32`: 12 and 4). In the extra block, the leading
-  byte after the call and the `K` leading bytes after the block pay one unit
-  each, so `K ≥ d - 1 = 3` (`ValidDynamic.dyn_store`).
+  per 4, so the stores need `3 d ≤ m + 3` (`fixed_store16`: 9, or 3 on arm64)
+  or `4 d ≤ m + 4` (`fixed_store32`: 12 and 4). In the extra block, the
+  leading byte after the call and the `K` leading bytes after the block pay
+  one unit each, so `K ≥ d - 1` (`ValidDynamic.dyn_store`).
+- **Stores of a 1-byte/2-byte block (`fixed_block16`).** This sets the UTF-16
+  margin to 12 on every target. The last store writes 8 units for bytes 56 to
+  63; when byte 63 is a lead they hold as few as 3 leading bytes before it,
+  and the 13 bytes from it give at least 5 units.
 - **Loads.** The 16-byte loads at `pos + 51` need a fixed margin of at least
   3 or `K ≥ 2` (`hyb_load`, `ValidDynamic.dyn_load`).
 - **End to end.** `hyb_utf16_safe` and `hyb_utf32_safe`: on valid input,
-  with each target's constants, every store (calls, ASCII blocks, the scalar
+  with each target's constants, every store (calls, blocks, ASCII, the scalar
   tail, `Scalar.valid8to16_le`, `valid8to32_le`) is within `L`, and every
-  load inside the input. `constants` checks that each value is the least the
-  stores and loads allow.
+  load inside the input.
 
 One less fails on a valid input, through `HX`: with the lowered constant
 `head` runs the block at 0; with the header's constants it runs no block
-there, the extra block included. A block that a lowered fixed margin runs and
-that overflows necessarily fails the dynamic test with `K = 3`
-(`dyn_store`), so the extra block cannot hide those failures; the fixed
-witnesses state it. The calls of each kernel to byte 51 are those of
-`ValidDynamic`.
+there, the extra block included.
 
 | control | targets | input | failure |
 |---|---|---|---|
-| `fix16_x86`: fixed 8 | westmere, haswell, ppc64 UTF-16 | `v16fix`, 72 bytes | `0xfff` at 51: 16 units for 12, one past `L` |
-| `k16_x86`: `K = 2` | westmere, haswell, ppc64 UTF-16 | `lvTight`, 67 bytes | same |
+| `fix16_block`: fixed 11 | all, UTF-16 | `v16fix`, 75 bytes | the last store of the 1-byte/2-byte block at 0 ends one past `L` |
+| `k16_x86`: `K = 2` | westmere, haswell, ppc64 UTF-16 | `lvTight`, 67 bytes | `0xfff` at 51: 16 units for 12, one past `L` |
 | `fix32_x86`: fixed 11 | westmere, haswell, ppc64, arm64 UTF-32 | `v32fix`, 75 bytes | same |
 | `k32_x86`: `K = 2` | westmere, haswell, ppc64, arm64 UTF-32 | `lvTight` | same |
-| `fix16_la`: fixed 8 | lsx, lasx UTF-16 | `la16fix`, 72 bytes | `0x924` at 51: 8 units for 4 |
-| `k16_la`: `K = 2` | lsx, lasx UTF-16 | `la924b`, 68 bytes | same |
+| `k16_la`: `K = 2` | lsx, lasx UTF-16 | `la924b`, 68 bytes | `0x924` at 51: 8 units for 4 |
 | `fix32_la`: fixed 3 | lsx, lasx UTF-32 | `la32fix`, 67 bytes | `0xaaa` at 51: 8 units for 6 |
-| `fix16_arm_read`: fixed 2 | arm64 UTF-16 | `laRead`, 66 bytes | the call at 51 loads byte 66 |
+| `k16_arm_read`: `K = 1` | arm64 UTF-16 | `laRead`, 66 bytes | the call at 51 loads byte 66 |
 | `k32_la_read`: `K = 1` | lsx, lasx UTF-32 | `laRead`, 66 bytes | same |
 
 The inputs, in hex: `lvTight` is `41`×24, `C3 A9`×7, `41`×5, `C3 A9`×2,
-`41`×16, `C3 A9 41 41`; `v16fix` and `v32fix` replace its last 4 bytes by
-`E3 81 82`×3 and `F0 9F 98 80`×3. `la924b` is `41`×32, `E3 81 82`×4,
-`C3 A9`×2, `41`, `C3 A9`, `E3 81 82`×5, `41 41`; `la16fix` replaces its
-last 5 bytes by `E3 81 82`×3. `la32fix` is `41`×32, `C3 A9`×7, `41`×5,
-`C3 A9`×6, `F0 9F 98 80`. `laRead` is `41`×32, `C3 A9`×7, `41`×20.
-`ValidDynamic` also has the dynamic test alone, for any `K`: `utf16_x86_K2`,
-`utf32_x86_K2`, `utf16_la_K2`, and `read_K1` (`K = 1` loads past the input
-with the arm64 UTF-16 and LoongArch UTF-32 kernels).
+`41`×16, `C3 A9 41 41`; `v32fix` replaces its last 4 bytes by
+`F0 9F 98 80`×3. `v16fix` is `41`×55, `C3 A9`×4, `E3 81 82`×4. `la924b` is
+`41`×32, `E3 81 82`×4, `C3 A9`×2, `41`, `C3 A9`, `E3 81 82`×5, `41 41`.
+`la32fix` is `41`×32, `C3 A9`×7, `41`×5, `C3 A9`×6, `F0 9F 98 80`. `laRead` is
+`41`×32, `C3 A9`×7, `41`×20.
 
 These functions require valid input. On invalid input no fixed margin bounds
 them, because a tail of continuation bytes has `L = 0`. The same holds for
@@ -469,6 +458,24 @@ Every loop now uses its optimal margin, for each target.
 
 ## 6. What is assumed
 
+- **What the proofs describe.** The models transcribe the C++ of this
+  repository after the merge of v9.6.0, except the length functions listed
+  next. Nothing checks this automatically when the C++ changes: see
+  `AGENTS.md` at the root of the repository.
+- **Length functions not re-transcribed.** Several length functions were
+  rewritten after their models were made: in src/arm64/implementation.cpp,
+  src/arm64/arm_convert_utf16_to_utf8.cpp, src/generic/utf8.h,
+  src/rvv/rvv_length_from.inl.cpp,
+  src/icelake/icelake_utf8_length_from_utf16.inl.cpp, and the icelake, haswell
+  and westmere implementation.cpp. `Lengths*.lean` (and the parts of `ReplacementMore`,
+  `RvvExact` and `RvvReplacement16` about these functions) then cite the version
+  they model as `file@0c96a1cb:line`. Those theorems say nothing about the
+  current code. The loop theorems do not use them: they bound the stores by
+  `L`, the per-unit sum. The theorems that put each kernel's own length
+  function in the conversions with replacement and the `_safe` entry points
+  (`ReplacementLengths`, `RvvReplacement16`, and the icelake ones that use
+  `ice8of16`) do use them, so for a rewritten length function they hold only
+  if it still returns the same sum. The test suite checks that; Lean does not.
 - **Path tables.** Lean does not parse C++. Every table is a transcription,
   as is the reading that the kernels index the lookup tables the way
   `TableFacts` and `table_step` describe. A missed path would be a missed
@@ -478,7 +485,8 @@ Every loop now uses its optimal margin, for each target.
   lookup, a fast path, or the `0x888` path, and which pair test it uses, is
   read from the C++. So is the shape of its stores: the `okK` pairs, and the
   width `s` in `reach_count`, `reach_row`, `reach_arm_888`, `reach_lasx_888`
-  and `xreach_okK`. Those theorems discharge the lead budget.
+  and `xreach_okK`. Those theorems discharge the lead budget. The eight
+  stores of the 1-byte/2-byte kernels are read from the C++ in the same way.
 - **`convert_valid`.** `ValidDynamic` and `ValidHybrid` assume the deficit `s ≤ p + d` of each
   path, read from the C++ as the other call shapes, and that a call ends by
   `pos + 63`. `valid_utf8_to_latin1.h` is covered by §3.2, under its
@@ -491,7 +499,8 @@ Every loop now uses its optimal margin, for each target.
 - **Control flow around the check.** The ASCII tail is reached only after
   every converted non-ASCII block passed `check_utf8_bytes`: plain `convert`
   returns 0 on `errors()` first, and `convert_with_errors` tests `errors()`
-  before converting each block. This is read from the C++.
+  before converting each block. `convert` converts blocks before it tests
+  `errors()`, and its store bounds do not assume the check. This is read from the C++.
 - **Witnesses.** A `wit_*` is a weight list and one iteration. It shows that
   the arithmetic is tight, not that the C++ reaches that iteration on a
   concrete input. The UTF-32/UTF-16/Latin-1 witnesses and `arm_fff_tight`,
@@ -523,8 +532,9 @@ Every loop now uses its optimal margin, for each target.
   unpaired surrogate; `via_inv` and `via_paths` bound every store by the
   replacement length (`countRepl`, a transcription of
   `utf8_length_from_utf16_with_replacement`). UTF-8 → UTF-16: every store
-  path overshoots its output by at most 4 units (`gap_all`, tight:
-  `gap_tight`); a byte-level transcription of the scalar decoder with
+  path of the 12-byte loop overshoots its output by at most 4 units
+  (`gap_all`, tight: `gap_tight`), a 1-byte/2-byte block by at most 5
+  (`Block12.overshoot`); a byte-level transcription of the scalar decoder with
   replacement gives at least `⌈len/3⌉` units (`count_ge`), so the 32
   held-back bytes give at least 11 (`count_ge_11`, attained by
   `tight32_count`), and `bulk_store` bounds every store of the vector part.
@@ -560,7 +570,11 @@ Every loop now uses its optimal margin, for each target.
   surrogate (`sc8_spec`). `ReplacementRest`: the icelake length function
   (`iceLen_eq`), the window of the UTF-8 → UTF-16 driver ends before a
   leading byte, so an error inside it is an error of the whole input
-  (`window_error`), the whole entry point stays in the buffer
+  (`window_error`; `utf8_boundary_before` looks back at most 3 bytes), the runs
+  of stray continuation bytes after an error count one unit each
+  (`count_stray`), the length function may stop early on a dense tail of
+  errors (`cul_inv`), and then a pass that saw no error read valid UTF-8
+  (`SawError.saw_valid`), the whole entry point stays in the buffer
   (`convertRepl_safe`, `tr_safe`), and the `_safe` UTF-16 → UTF-8 entry
   points never write past their capacity (`replSafe_safe`, `crs_safe`).
   `ValidatorSound`: the SIMD validator, over whole inputs with the carry
@@ -579,7 +593,7 @@ Every loop now uses its optimal margin, for each target.
   functions, `Replacement*`, `IcelakeReal`, the icelake UTF-8 decoders and
   UTF-8 validity are compared with the C++ on 406,360 inputs on arm64,
   haswell, westmere, icelake and the fallback kernel (the article's
-  `bench/difftest`, at 811cd8a5).
+  `bench/difftest`, at 811cd8a5). This was not rerun after the merge of v9.6.0.
 
 What remains read from the C++ after §7: the transcriptions themselves
 (path tables, call shapes, load offsets, lane arithmetic), the RVV
@@ -629,23 +643,25 @@ drivers on the generic kernels, and the remaining loads.
 - **Loads (`LoadsRest.lean`).** The rvv loops (`rvv_all`, with the
   look-ahead of the UTF-8 loops tight, `rvv_utf8_tight`), the backward scans
   (`walk_errors`, `walk_counts`, `rewind_convert_in`), the validators
-  (`validators_fit`, the AVX-512 masked heads and tails) and the replacement
+  (`validators_fit`, `utf16_blocks_head`, `arm_last_block`, the AVX-512 masked
+  heads and tails, `ice_fast`, `ice_fast_back`) and the replacement
   drivers (`culCalls_in` for every list of offsets, `tr_calls_in`,
   `chunk_in`, `latin1_safe_in`) read only inside the input.
 - **Length functions (`Lengths.lean`, `LengthsGeneric.lean`,
   `LengthsArch.lean`, `LengthsIcelake.lean`, `LengthsRvv.lean`,
   `LengthsNeon.lean`, `LengthsSpec.lean`).** The documentation calls the
   result of a length function on ill-formed input implementation defined.
+  These theorems are about the versions their files cite (§6).
   Every ordinary length function, scalar, generic and per-kernel (westmere,
   haswell, icelake, arm64, ppc64, lsx, lasx, rvv for every `vl`), returns the
   per-unit sum `L (xs.map w)` on every input (`LengthsSpec.lengths_all`,
   `Lengths.scalar_lengths`, `LengthsRvv.rvv_lengths`), with the lane counters
   at their real widths and their flushes (no overflow), and arm64's
   `neon_counter` sums the generic counts (`LengthsNeon.neon_counts`). Two
-  exceptions, both over-estimates on ill-formed input (`exceptions_ge`):
-  arm64 `utf8_length_from_utf16` adds 2 when the length is a multiple of 16,
+  exceptions, both over-estimates on ill-formed input (`exceptions_ge`): the
+  modelled arm64 `utf8_length_from_utf16` (since rewritten) adds 2 when the length is a multiple of 16,
   at least 32, and the last unit is a high surrogate (`arm8of16_eq`,
-  src/arm64/arm_convert_utf16_to_utf8.cpp:631-633); icelake below 33 units
+  src/arm64/arm_convert_utf16_to_utf8.cpp at 0c96a1cb, :635-637); icelake below 33 units
   counts an unpaired surrogate as 3 (`ice8of16_eq`,
   src/icelake/icelake_utf8_length_from_utf16.inl.cpp:7-12). A larger buffer is
   safe, so the store theorems hold for buffers sized by any of them.

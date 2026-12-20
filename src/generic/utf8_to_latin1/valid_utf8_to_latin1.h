@@ -6,15 +6,9 @@ using namespace simd;
 
 // Leading bytes counted back from the end of the input for the dynamic
 // safety margin of convert_valid: the least value proved in
-// formal/safety_margins (ValidLatin1.lean) for the valid,
-// Latin-1-representable input this function requires. The LoongArch stores
-// need 0, but the 16-byte loads at pos + 51 need at least 2; the other
-// kernels' stores need 3.
-#if defined(SIMDUTF_IS_LSX) || defined(SIMDUTF_IS_LASX)
-constexpr size_t valid_latin1_leading_bytes = 2;
-#else
-constexpr size_t valid_latin1_leading_bytes = 3;
-#endif
+// formal/safety_margins (Block12.lean) for the valid, Latin-1-representable
+// input this function requires.
+constexpr size_t valid_latin1_leading_bytes = 4;
 
 simdutf_really_inline size_t convert_valid(const char *in, size_t size,
                                            char *latin1_output) {

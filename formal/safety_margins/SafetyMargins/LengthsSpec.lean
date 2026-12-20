@@ -15,10 +15,10 @@ hypotheses of `ReplacementRest` discharged.
 | `utf8_length_from_latin1` | `swarLatin1` | `latin1X 16` | `latin1X 32` | `iceLatin1` | `armLatin1` | `ppcLatin1` | `laLatin1` | `laLatin1` | `rvvLatin1` |
 
 Sources of the dispatch: src/fallback/implementation.cpp:418-534,
-src/westmere/implementation.cpp:1107-1298, src/haswell/implementation.cpp:1082-1268,
-src/icelake/implementation.cpp:1629-2043, src/arm64/implementation.cpp:1083-1275,
-src/ppc64/implementation.cpp:717-846, src/lsx/implementation.cpp:1097-1241,
-src/lasx/implementation.cpp:1195-1355, src/rvv/rvv_length_from.inl.cpp:1-164.
+src/westmere/implementation.cpp@0c96a1cb:1107-1298, src/haswell/implementation.cpp@0c96a1cb:1082-1268,
+src/icelake/implementation.cpp@0c96a1cb:1629-2043, src/arm64/implementation.cpp@0c96a1cb:1083-1275,
+src/ppc64/implementation.cpp:715-844, src/lsx/implementation.cpp:1080-1224,
+src/lasx/implementation.cpp:1182-1342, src/rvv/rvv_length_from.inl.cpp@0c96a1cb:1-164.
 
 Every entry returns the per-unit sum of its weight on every input of its
 unit type (`lengths_all`), except the two marked ≠:

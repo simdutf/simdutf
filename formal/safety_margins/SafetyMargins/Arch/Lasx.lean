@@ -179,62 +179,37 @@ paths including the exact ones. `available` is the number of leading bytes in
 the consumed bytes plus the next one (`e + 1` for a call that produced `e`
 units from an aligned start). -/
 
-/-- src/lasx/lasx_convert_utf8_to_utf16.cpp: ASCII :24 (16, 16 + 1), `0x924`
-:43 (8, 4 + 1), `0xAAAA` :58 (8, 8 + 1: 8 two-byte characters), `idx < 64` :80 (8, 6 + 1), `idx < 145` :92
-(8, 4 + 1), `0x888` :140 (8, 7): the three lead bytes are checked to be
+/-- src/lasx/lasx_convert_utf8_to_utf16.cpp: ASCII :58 (16, 16 + 1), `0x924`
+:77 (8, 4 + 1), `0xAAAA` :92 (8, 8 + 1: 8 two-byte characters), `idx < 64` :114 (8, 6 + 1), `idx < 145` :126
+(8, 4 + 1), `0x888` :174 (8, 7): the three lead bytes are checked to be
 F0..F7, which the length function counts 2 each, so the 6 units produced equal
 L of the 12 consumed bytes and the byte at 12 is leading (6 + 1). The generic
-3-code-point path :201-291 stores to a stack buffer and writes the output one
+3-code-point path :235-325 stores to a stack buffer and writes the output one
 unit at a time (exact). -/
 def lasx_utf16 : List MPath := [⟨16, 17⟩, ⟨8, 5⟩, ⟨8, 9⟩, ⟨8, 7⟩, ⟨8, 5⟩, ⟨8, 7⟩]
 /-- src/lasx/lasx_convert_utf8_to_utf32.cpp: ASCII :23 (16, 17), `0x924` :44
 (4, 5), `0xaaa` :55 (8, 6 + 1), `idx < 64` :75 (8, 7), `idx < 145` :86 (4, 5),
 `0x888` :121 (4, 3 + 1), 3-code-point :155 (4, 4). -/
 def lasx_utf32 : List MPath := [⟨16, 17⟩, ⟨4, 5⟩, ⟨8, 7⟩, ⟨8, 7⟩, ⟨4, 5⟩, ⟨4, 4⟩, ⟨4, 4⟩]
-/-- src/lasx/lasx_convert_utf8_to_latin1.cpp: ASCII :19 (16, 17), `idx < 64`
-:43-74 (`memcpy` of 6 bytes, 6 + 1). Every other index returns without writing. -/
-def lasx_latin1 : List MPath := [⟨16, 17⟩, ⟨6, 7⟩]
-
 /-- `Utf8.la_924_tight` gives an input on which `K = 2` overflows. -/
 theorem K_lasx_utf16 : okK 3 lasx_utf16 = true ∧ okK 2 lasx_utf16 = false := by decide
 theorem K_lasx_utf32 : okK 1 lasx_utf32 = true ∧ okK 0 lasx_utf32 = false := by decide
-theorem K_lasx_latin1 : okK 0 lasx_latin1 = true := by decide
 
-/-- The headers' `K = 3` is sufficient for the write paths. -/
-theorem curK : okK 3 lasx_utf32 = true ∧ okK 3 lasx_latin1 = true := by decide
+/-- `K = 3`, the value of the other targets, is also sufficient. -/
+theorem curK : okK 3 lasx_utf32 = true := by decide
 
 /-! ## `convert_valid` on valid input
 
-UTF-16 (src/generic/utf8_to_utf16/valid_utf8_to_utf16.h:18-22, fixed margin
-9, then one dynamic block with `K = 3`): the worst lasx deficit is 8 - 4 = 4
+UTF-16 (src/generic/utf8_to_utf16/valid_utf8_to_utf16.h:20, fixed margin
+12, then one dynamic block with `K = 3`): the worst lasx deficit is 8 - 4 = 4
 (`0x924`, `idx < 145`).
 UTF-32 (src/generic/utf8_to_utf32/valid_utf8_to_utf32.h:15-19, fixed margin
-4, no dynamic block): `0xaaa` and `idx < 64` store 8 units and produce 6,
+4, then one dynamic block with `K = 2`): `0xaaa` and `idx < 64` store 8 units and produce 6,
 deficit 2, so the stores need margin 4. See `ValidHybrid`. -/
 
 /-! ## Per-target header constants (same as lsx; see `Lsx.hdr_utf8to32`) -/
 
 theorem hdr_utf8to32 : okK 2 lasx_utf32 = true ∧ (∀ pos xs, pos + 64 + (tk 2 xs + 1) ≤ xs.length → pos + 66 < xs.length) :=
   ⟨by decide, fun pos xs h => read_ok 2 pos xs (by decide) h⟩
-
-theorem hdr_utf8toLatin1 : okK 2 lasx_latin1 = true ∧ (∀ pos xs, pos + 64 + (tk 2 xs + 1) ≤ xs.length → pos + 66 < xs.length) :=
-  ⟨by decide, fun pos xs h => read_ok 2 pos xs (by decide) h⟩
-
-/-- `valid_utf8_to_latin1.h` counts `K = 2` leading bytes on LoongArch. On the
-input its contract allows (`ValidLatin1.LV`), every store of a call fits with
-this kernel's Latin-1 list at `K = 2` (`ValidLatin1.valid_latin1_okK`; the list
-needs only `K = 0`), and the 16-byte loads at `pos + 51` stay in the input
-(`read_ok`). With `K = 1` the loop test no longer guarantees those loads
-(`read_K1_fails`), and on `ValidLatin1.laRead`, which the contract allows,
-the kernel calls at byte 51 and loads past the input
-(`ValidLatin1.la_read_K1`); the negative controls fault on that load. -/
-theorem hdr_valid_utf8toLatin1 (bs : List Nat) (hv : ValidLatin1.LV bs)
-    (pos t o d : Nat) (q : MPath) (h : ValidLatin1.VReach bs true pos t o)
-    (hloop : pos + 64 + (tk 2 (bs.map Exact.w01) + 1) ≤ (bs.map Exact.w01).length)
-    (hd : t + d ≤ pos + 64) (hq : q ∈ lasx_latin1)
-    (hf : q.f ≤ cont (bs.map Exact.w01) t + cnt (((bs.map Exact.w01).drop t).take d)) :
-    o + q.s ≤ L (bs.map Exact.w01) ∧ pos + 66 < (bs.map Exact.w01).length :=
-  ⟨ValidLatin1.valid_latin1_okK hv 2 pos t o d lasx_latin1 q h hloop hd (by decide) hq hf,
-   read_ok 2 pos _ (by decide) hloop⟩
 
 end SafetyMargins.Arch.Lasx

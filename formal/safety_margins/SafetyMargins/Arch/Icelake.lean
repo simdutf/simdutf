@@ -51,8 +51,8 @@ def latin1to32 : List Iter := [{ consumed := 16, stores := [.rel 0 16] }]
 theorem m_latin1to32 : optimalMargin 16 false latin1to32 = 0 := by decide
 theorem cur_latin1to32 : latin1to32.all (Iter.ok (need 16 0 false)) = true := by decide
 
-/-- src/icelake/implementation.cpp:1615 (`change_endianness_utf16`),
-`pos + 32 <= length`: one store of 32 units (line 1618); masked tail. -/
+/-- src/icelake/implementation.cpp:1667 (`change_endianness_utf16`),
+`pos + 32 <= length`: one store of 32 units (line 1670); masked tail. -/
 def swap16 : List Iter := [{ consumed := 32, stores := [.rel 0 32] }]
 theorem m_swap16 : optimalMargin 32 false swap16 = 0 := by decide
 theorem cur_swap16 : swap16.all (Iter.ok (need 32 0 false)) = true := by decide
@@ -611,7 +611,7 @@ number of code units it produces.
   `_with_constant_checks` (:137) and `valid_utf8_to_fixed_length`
   (src/icelake/icelake_from_valid_utf8.inl.cpp:22): each 16-byte lane emits
   `count_ones(leading_bytes)`, the number of non-continuation bytes of that
-  lane (`expand_and_identify`, icelake_utf8_common.inl.cpp:734), stored masked
+  lane (`expand_and_identify`, icelake_utf8_common.inl.cpp:735), stored masked
   (`SIMDUTF_ICELAKE_WRITE_UTF16_OR_UTF32(..., true)`). That is exactly
   `utf32_length_from_utf8` of the lane, for every input, valid or not, and
   even though the validating version only checks errors after the loop.

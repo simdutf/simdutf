@@ -6,11 +6,10 @@ import SafetyMargins.Scalar
 dynamic margin, on the input their contract allows: valid UTF-8
 (`ValidExact.Valid8`).
 
-The headers run their blocks on a fixed margin. After that loop, except on
-arm64 for UTF-16 and on LoongArch for UTF-32, they scan back from the end
-until they have seen `K = leading_bytes = 3` leading bytes and run one more
-block if `pos + 64 + (size - margin + 1) <= size`
-(src/generic/utf8_to_utf16/valid_utf8_to_utf16.h:80-89,
+The headers run their blocks on a fixed margin. After that loop they scan
+back from the end until they have seen `K = leading_bytes` leading bytes (3;
+2 on arm64 for UTF-16 and on LoongArch for UTF-32) and run one more block if `pos + 64 + (size - margin + 1) <= size`
+(src/generic/utf8_to_utf16/valid_utf8_to_utf16.h:86-96,
 src/generic/utf8_to_utf32/valid_utf8_to_utf32.h:48-61). This file proves the
 blocks such a dynamic test admits, for any `K`; `ValidHybrid` combines it
 with the fixed margin into the code of the headers.
@@ -45,8 +44,7 @@ with the fixed margin into the code of the headers.
   block whose call at 51 takes the lsx/lasx `0x924` path, 8 units ending one
   past `L`. `read_K1`: on `ValidLatin1.laRead` (66 bytes) `K = 1` admits a
   block whose call at 51 loads 16 bytes, one past the input (with the kernels
-  of arm64 UTF-16 and lsx/lasx UTF-32; those targets have no dynamic block in
-  the headers, so this bounds the dynamic test only).
+  of arm64 UTF-16 and lsx/lasx UTF-32, whose extra block uses `K = 2`).
 
 Read from the C++, as in `ValidExact`: per path, the deficit `s ≤ p + d`; that a
 call ends by `pos + 63` (`hd`; the end-of-code-point mask has bit 63 clear and
@@ -60,7 +58,7 @@ open SafetyMargins SafetyMargins.Utf8 SafetyMargins.Validator SafetyMargins.Exac
 
 /-! ## The loop test -/
 
-/-- `int8_t(b) > -65` (src/generic/utf8_to_utf16/valid_utf8_to_utf16.h:85,
+/-- `int8_t(b) > -65` (src/generic/utf8_to_utf16/valid_utf8_to_utf16.h:92,
 src/generic/utf8_to_utf32/valid_utf8_to_utf32.h:57): `b` read as a signed byte. -/
 def leadTest (b : Nat) : Bool :=
   decide ((if b < 128 then (b : Int) else (b : Int) - 256) > -65)
@@ -69,7 +67,7 @@ def leadTest (b : Nat) : Bool :=
 theorem leadTest_w01 : ∀ b, b < 256 → (if leadTest b then 1 else 0) = w01 b := by
   decide +kernel
 
-/-- The `for` loop of src/generic/utf8_to_utf16/valid_utf8_to_utf16.h:84-86
+/-- The `for` loop of src/generic/utf8_to_utf16/valid_utf8_to_utf16.h:91-93
 (src/generic/utf8_to_utf32/valid_utf8_to_utf32.h:56-58): `scanLoop bs K margin
 leading_byte` is the final `margin`. -/
 def scanLoop (bs : List Nat) (K : Nat) : Nat → Nat → Nat
@@ -79,7 +77,7 @@ def scanLoop (bs : List Nat) (K : Nat) : Nat → Nat → Nat
     else m + 1
 
 /-- `safety_margin = size - margin + 1`
-(src/generic/utf8_to_utf16/valid_utf8_to_utf16.h:89,
+(src/generic/utf8_to_utf16/valid_utf8_to_utf16.h:96,
 src/generic/utf8_to_utf32/valid_utf8_to_utf32.h:61), in the test of the extra block. -/
 def safetyMargin (K : Nat) (bs : List Nat) : Nat :=
   bs.length - scanLoop bs K bs.length 0 + 1
@@ -243,7 +241,7 @@ theorem dyn_store {w : Nat → Nat} (hw : WOK w) {bs : List Nat} (hv : Valid8 bs
   omega
 
 /-- **Loads, on every byte string.** With `K ≥ 2` the 64-byte load of the
-block at `pos` (src/generic/utf8_to_utf16/valid_utf8_to_utf16.h:90,
+block at `pos` (src/generic/utf8_to_utf16/valid_utf8_to_utf16.h:97,
 src/generic/utf8_to_utf32/valid_utf8_to_utf32.h:62) and the 16-byte load of a
 call at `t < pos + 52` (`vld1q_u8`, `__lsx_vld`, `_mm_loadu_si128`,
 `vector_u8::load` at `input + pos`) stay in the input. -/
@@ -258,9 +256,8 @@ theorem dyn_load {K pos t : Nat} {bs : List Nat} (hK : 2 ≤ K) (hb : ∀ b ∈ 
 /-! ## The model, end to end -/
 
 /-- The least `K` for a UTF-16 dynamic block on each target (stores and
-loads): 2 on arm64, 3 elsewhere. The header uses `K = 3`
-(src/generic/utf8_to_utf16/valid_utf8_to_utf16.h:80) and has no dynamic block
-on arm64 (`ValidHybrid.kd16`). -/
+loads): 2 on arm64, 3 elsewhere, which the header uses
+(src/generic/utf8_to_utf16/valid_utf8_to_utf16.h:83-87, `ValidHybrid.kd16`). -/
 def k16 (arm64 : Bool) : Nat := if arm64 then 2 else 3
 
 /-- The least `K` for a UTF-32 dynamic block on each target: 2 on lsx and
@@ -278,9 +275,9 @@ def d16 (arm64 : Bool) : Nat := if arm64 then 2 else 4
 def d32 (la : Bool) : Nat := if la then 2 else 4
 
 /-- The stores of a `convert_valid` loop whose blocks pass the dynamic test
-with `K` (src/generic/utf8_to_utf16/valid_utf8_to_utf16.h:89): a call
-(:100-105, the call at :101), storing `s ≤ p + d` units; an ASCII block of 64
-units (:91-94); the scalar tail `tail` on the rest (:110-111).
+with `K` (src/generic/utf8_to_utf16/valid_utf8_to_utf16.h:96): a call
+(:107-112, the call at :108), storing `s ≤ p + d` units; an ASCII block of 64
+units (:98-101); the scalar tail `tail` on the rest (:123-124).
 `ValidHybrid.HStore` is the loop of the headers. -/
 inductive DStore (w : Nat → Nat) (K d : Nat) (tail : List Nat → Nat) (bs : List Nat) :
     Nat → Prop
@@ -396,7 +393,7 @@ theorem k_values :
 /-! ## One less fails, on inputs of the contract
 
 The calls of each kernel are derived through `VX` up to byte 51, as in
-`ValidLatin1.lv_tight_K2` and `Utf8.la_924_tight`; the dynamic test is computed
+`Utf8.la_924_tight`; the dynamic test is computed
 from the bytes with `safetyMargin`. `ValidHybrid` shows which of these the
 loop of the headers reaches. -/
 
@@ -410,24 +407,21 @@ theorem vx_congr {w w' : Nat → Nat} {bs : List Nat} (hm : bs.map w = bs.map w'
   | enter t o h hlen ih => exact VX.enter t o ih hlen
   | call pos t o c p h ht hs ih => exact VX.call pos t o c p ih ht (hm ▸ hs)
   | leave pos t o h ht ih => exact VX.leave pos t o ih ht
+  | block t o c h hlen h12 hc ih => rw [hm]; exact VX.block t o c ih hlen h12 hc
 
 /-- The calls of the westmere, haswell, ppc64 (UTF-16 and UTF-32) and arm64
-(UTF-32) kernels on `lvTight`, up to byte 51, in the loop model: rows of six
-ASCII bytes at 0, 6, 12, 18 (masks `0xFFF`, `0xABF`; these kernels take their
-`0xfff` path only when the whole remaining mask is `0xfff`), then the rows of
-masks `0xAAA` at 24 (12 bytes; arm64 UTF-32 takes its `0xaaa` path, also 12),
-`0xD7E` at 36 (7 bytes) and `0xFFA` at 43 (8 bytes), 6 units each
-(`TableFacts.lv_rows`). The weights are the same under both length
-functions (no 4-byte character). -/
+(UTF-32) kernels on `lvTight`, up to byte 51, in the loop model: the `0xfff`
+path (12 ASCII bytes) at 0 and 12, then the rows of masks `0xAAA` at 24 (12
+bytes; arm64 UTF-32 takes its `0xaaa` path, also 12), `0xD7E` at 36 (7 bytes)
+and `0xFFA` at 43 (8 bytes), 6 units each (`TableFacts.lv_rows`). The weights
+are the same under both length functions (no 4-byte character). -/
 theorem lv_calls :
     lvTight.map w16 = lvTight.map w01 ∧ VX w01 lvTight true 0 51 42 ∧
       VX w16 lvTight true 0 51 42 := by
   have hm : lvTight.map w16 = lvTight.map w01 := by decide
   have h1 : VX w01 lvTight true 0 0 0 := VX.enter 0 0 VX.start (by decide)
-  have h2 : VX w01 lvTight true 0 6 6 := VX.call 0 0 0 6 6 h1 (by decide) (by unfold XStep; decide)
-  have h3 : VX w01 lvTight true 0 12 12 := VX.call 0 6 6 6 6 h2 (by decide) (by unfold XStep; decide)
-  have h4 : VX w01 lvTight true 0 18 18 := VX.call 0 12 12 6 6 h3 (by decide) (by unfold XStep; decide)
-  have h5 : VX w01 lvTight true 0 24 24 := VX.call 0 18 18 6 6 h4 (by decide) (by unfold XStep; decide)
+  have h3 : VX w01 lvTight true 0 12 12 := VX.call 0 0 0 12 12 h1 (by decide) (by unfold XStep; decide)
+  have h5 : VX w01 lvTight true 0 24 24 := VX.call 0 12 12 12 12 h3 (by decide) (by unfold XStep; decide)
   have h6 : VX w01 lvTight true 0 36 30 := VX.call 0 24 24 12 6 h5 (by decide) (by unfold XStep; decide)
   have h7 : VX w01 lvTight true 0 43 36 := VX.call 0 36 30 7 6 h6 (by decide) (by unfold XStep; decide)
   have h8 : VX w01 lvTight true 0 51 42 := VX.call 0 43 36 8 6 h7 (by decide) (by unfold XStep; decide)
@@ -439,16 +433,15 @@ input.** `lvTight` (hex: `41`×24, `C3 A9`×7, `41`×5, `C3 A9`×2, `41`×16,
 with `K = 2` and rejects it with `K = 3`. The kernels
 (src/westmere/sse_convert_utf8_to_utf16.cpp, src/haswell/avx2_convert_utf8_to_utf16.cpp,
 src/ppc64/ppc64_convert_utf8_to_utf16.cpp) reach byte 51 with 42 units out
-(`lv_calls`). At 51 the 12 bits of the mask are `0xFFF` and are the last of
-the block, so the whole mask is `0xfff`: the kernel stores 16 units for 12
-(src/westmere/sse_convert_utf8_to_utf16.cpp:27-40), a call of `DStore` with
+(`lv_calls`). At 51 the 12 bits of the mask are `0xFFF`: the kernel stores 16
+units for 12
+(src/westmere/sse_convert_utf8_to_utf16.cpp:64-77), a call of `DStore` with
 deficit 4, and the store ends at 58, one past `L = 57`. -/
 theorem utf16_x86_K2 (tail : List Nat → Nat) :
     let bs := lvTight
     let xs := bs.map w16
     Valid8 bs ∧ bs.length = 67 ∧
-      emask xs 0 12 = 0xFFF ∧ emask xs 6 12 = 0xFFF ∧ emask xs 12 12 = 0xFFF ∧
-      emask xs 18 12 = 0xABF ∧ emask xs 24 12 = 0xAAA ∧ emask xs 36 12 = 0xD7E ∧
+      emask xs 0 12 = 0xFFF ∧ emask xs 12 12 = 0xFFF ∧ emask xs 24 12 = 0xAAA ∧ emask xs 36 12 = 0xD7E ∧
       emask xs 43 12 = 0xFFA ∧ emask xs 51 12 = 0xFFF ∧
       VX w16 bs true 0 51 42 ∧ 42 = L (xs.take 51) ∧
       0 + 64 + safetyMargin 2 bs ≤ bs.length ∧ ¬ (0 + 64 + safetyMargin 3 bs ≤ bs.length) ∧
@@ -458,7 +451,7 @@ theorem utf16_x86_K2 (tail : List Nat → Nat) :
   have hv := lv_calls.2.2
   have hL : 42 + 16 = L xs + 1 := by decide
   refine ⟨by unfold Valid8; decide +kernel, by decide, by decide, by decide, by decide, by decide,
-    by decide, by decide, by decide, by decide, hv, by decide, by decide, by decide, hx, ?_⟩
+    by decide, by decide, hv, by decide, by decide, by decide, hx, ?_⟩
   rw [← hL]
   exact DStore.call 0 51 42 12 12 16 hv (by decide) hx (by decide) (by decide) (by decide)
 
@@ -466,7 +459,7 @@ theorem utf16_x86_K2 (tail : List Nat → Nat) :
 valid input**, on the same `lvTight` and the same calls
 (src/westmere/sse_convert_utf8_to_utf32.cpp, src/haswell/avx2_convert_utf8_to_utf32.cpp,
 src/ppc64/ppc64_convert_utf8_to_utf32.cpp, src/arm64/arm_convert_utf8_to_utf32.cpp).
-At 51 the whole mask is `0xfff`, and the kernel stores 16 units for 12
+At 51 the mask is `0xfff`, and the kernel stores 16 units for 12
 (src/westmere/sse_convert_utf8_to_utf32.cpp:24-35,
 src/arm64/arm_convert_utf8_to_utf32.cpp:23-30), ending one past `L = 57`. -/
 theorem utf32_x86_K2 (tail : List Nat → Nat) :
@@ -499,7 +492,7 @@ src/lasx/lasx_convert_utf8_to_utf16.cpp: 16 ASCII bytes at 0 and 16
 (`(mask & 0xFFFF) == 0xFFFF`), `0x924` at 32 (12 bytes, 4 units), the row
 of mask `0x25A` at 44 (7 bytes, 4 units, `TableFacts.la_924_rows`), so 40
 units at byte 51. There the 12-bit mask is `0x924`
-(src/lsx/lsx_convert_utf8_to_utf16.cpp:36-47): 8 units stored for 4, ending
+(src/lsx/lsx_convert_utf8_to_utf16.cpp:70-81): 8 units stored for 4, ending
 at 48, one past `L = 47`. -/
 theorem utf16_la_K2 (tail : List Nat → Nat) :
     let bs := la924b
@@ -528,9 +521,8 @@ theorem utf16_la_K2 (tail : List Nat → Nat) :
   exact DStore.call 0 51 40 12 4 8 hv (by decide) hx (by decide) (by decide) (by decide)
 
 /-- **The kernels of arm64 UTF-16 and LoongArch UTF-32: `K = 1` reads past
-the input** (a bound on the dynamic test: these targets have no dynamic block
-in the headers, where the fixed margins 3 and 4 decide;
-`ValidHybrid.fix16_arm_read`).
+the input** (through the headers' loop: `ValidHybrid.k16_arm_read`,
+`ValidHybrid.k32_la_read`).
 `ValidLatin1.laRead` (hex: `41`×32, `C3 A9`×7, `41`×20; 66 bytes) is valid
 UTF-8. The dynamic test admits the block at 0 with `K = 1` and rejects it with
 `K = 2`. The calls of src/arm64/arm_convert_utf8_to_utf16.cpp and
@@ -539,7 +531,7 @@ src/lsx/lsx_convert_utf8_to_utf32.cpp, src/lasx/lasx_convert_utf8_to_utf32.cpp:
 at 32 (12 bytes, 6 units), the row of mask `0xFFE` at 44 (7 bytes, 6 units,
 `TableFacts.lv_rows`). At 51, below `pos + 52`, the inner loop calls again,
 and the call begins with a 16-byte load of bytes 51 to 66
-(src/arm64/arm_convert_utf8_to_utf16.cpp:13, src/lsx/lsx_convert_utf8_to_utf32.cpp:13):
+(src/arm64/arm_convert_utf8_to_utf16.cpp:45, src/lsx/lsx_convert_utf8_to_utf32.cpp:13):
 byte 66 is past the input. The stores alone would be safe with `K = 1`
 (`dyn_store`, `d = 2`). -/
 theorem read_K1 :

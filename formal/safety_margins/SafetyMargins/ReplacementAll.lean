@@ -19,7 +19,7 @@ in their own files:
   `trRun_rvv`.
 
 The icelake validator depends on the address of its input
-(`misalignment`, src/icelake/implementation.cpp:327), which changes from call
+(`misalignment`, src/icelake/implementation.cpp:363), which changes from call
 to call of the driver (`input + pos`). `iceVA addr` is the validator called
 with any misalignment chosen as a function of the remaining input; its
 contract holds pointwise (`iceVA_spec2`), so the theorems below hold for
@@ -34,7 +34,7 @@ open SafetyMargins SafetyMargins.Replacement SafetyMargins.ReplacementMore
   SafetyMargins.ReplacementLengths SafetyMargins.ReplacementProbe
 
 /-- **`convert_utf16_to_utf8_with_replacement_safe` on icelake**
-(src/implementation.cpp:2494-2539), both byte orders: every store and the
+(src/implementation.cpp:2498-2543), both byte orders: every store and the
 returned count inside `utf8_len`, for every input of 16-bit units. -/
 theorem replSafe_icelake_real (be be' : Bool) (xs : List Nat) (hu : U16 xs) (cap : Nat) :
     (ReplacementRest.tLoop (ReplacementRest.dSafe (IcelakeReplacement16.iceVK (realProbe be))
@@ -48,7 +48,7 @@ theorem replSafe_icelake_real (be be' : Bool) (xs : List Nat) (hu : U16 xs) (cap
   IcelakeReplacement16.replSafe_icelake _ (probeOK_real be) _ xs hu cap
 
 /-- **`convert_utf16_to_utf8_safe_with_details` on icelake**
-(src/implementation.cpp:2028-2091). -/
+(src/implementation.cpp:2032-2095). -/
 theorem dSafe_icelake_real (be be' : Bool) (xs : List Nat) (hu : U16 xs) (cap : Nat) :
     (ReplacementRest.dSafe (IcelakeReplacement16.iceVK (realProbe be)) LengthsIcelake.ice8of16
       (ReplacementRest.cwe (realProbe be')) xs cap).hi ≤ cap ∧
@@ -67,7 +67,7 @@ theorem iceVA_spec2 (addr : List Nat → Nat) : ReplacementRest.VSpec2 (iceVA ad
   exact ⟨fun h => ⟨(g1 h).1, (g1 h).2.1⟩, g2⟩
 
 /-- **`convert_utf8_to_utf16*_with_replacement` on icelake**
-(src/utf8_to_utf16_with_replacement.inl.h:278-323), sized by
+(src/utf8_to_utf16_with_replacement.inl.h:332-377), sized by
 `utf16_length_from_utf8_with_replacement`: the returned count is that
 length and every store is inside it, on every byte input, for every buffer
 address. -/
@@ -81,7 +81,7 @@ theorem convertRepl_icelake (addr : List Nat → Nat) (xs : List Nat) (hb : Byte
     IcelakeReplacement.iceCV_cvspec LengthsSpec.ULSpec_icelake xs hb
 
 /-- **`transcode_utf8_to_utf16_with_replacement<endian, true>` on icelake**
-(src/utf8_to_utf16_with_replacement.inl.h:88-188). -/
+(src/utf8_to_utf16_with_replacement.inl.h:110-214). -/
 theorem trRun_icelake (addr : List Nat → Nat) (xs : List Nat) (hb : Bytes xs) :
     ∃ w h, ReplacementRest.trRun IcelakeReplacement.iceK (iceVA addr) IcelakeReplacement.iceCV
       LengthsIcelake.ice16of8 xs = some (w, h) ∧ w = count xs ∧ h ≤ count xs :=

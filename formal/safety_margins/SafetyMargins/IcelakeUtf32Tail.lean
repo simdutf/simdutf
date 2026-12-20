@@ -33,11 +33,11 @@ hypothesis:
   with a low surrogate at the cursor, which `V == 0` guarantees).
   `conv32_loads`: every vector load is inside the input.
 * `safe_utf16to32_full`: the three entry points of
-  src/icelake/implementation.cpp (plain :1532-1541 and :1543-1551,
-  `_with_errors` :1553-1567 and :1569-1582, `convert_valid` :1584-1593 and
-  :1595-1603) store within `utf32_length_from_utf16` of the input; for
+  src/icelake/implementation.cpp (plain :1584-1593 and :1595-1603,
+  `_with_errors` :1605-1619 and :1621-1634, `convert_valid` :1636-1645 and
+  :1647-1655) store within `utf32_length_from_utf16` of the input; for
   `_with_errors`, after a failure, the scalar `convert_with_errors` restarts
-  at the returned cursors (:1559-1563).
+  at the returned cursors (:1611-1615).
 
 Read from the C++: the transcription (cited lines). Stores and loads of
 masked intrinsics touch only the lanes their mask selects (the AVX-512 fault
@@ -535,16 +535,16 @@ theorem conv32_loads : ∀ n c us, us.length = n → loadEnd32 c us ≤ us.lengt
 
 /-! ## The entry points of src/icelake/implementation.cpp -/
 
-/-- `convert_utf16le_to_utf32` / `convert_utf16be_to_utf32` (src/icelake/implementation.cpp:1532-1541,
-:1543-1551) and `convert_valid_utf16le_to_utf32` / `..be..` (:1584-1593,
-:1595-1603), which are the same code: 0 on failure, else
+/-- `convert_utf16le_to_utf32` / `convert_utf16be_to_utf32` (src/icelake/implementation.cpp:1584-1593,
+:1595-1603) and `convert_valid_utf16le_to_utf32` / `..be..` (:1636-1645,
+:1647-1655), which are the same code: 0 on failure, else
 `std::get<1>(ret) - utf32_output`. -/
 def plain32 (us : List Nat) : Nat :=
   let r := conv32 false us
   if r.ok then r.outPos else 0
 
 /-- Furthest store of `convert_utf16le_to_utf32_with_errors` /
-`..be..` (:1553-1567, :1569-1582): the vector function, then on failure the
+`..be..` (:1605-1619, :1621-1634): the vector function, then on failure the
 scalar `convert_with_errors` from `std::get<0>(ret)` on
 `len - (std::get<0>(ret) - buf)` units, writing at `std::get<1>(ret)`
 (`Scalar.u16to32`, the same step as `convert`). -/

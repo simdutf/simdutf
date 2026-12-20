@@ -5,7 +5,7 @@ Ice Lake `utf8_length_from_utf16_with_replacement`, the whole `result`.
 `ReplacementMore.icelake_identity` proves `L (xs.map iw) = countRepl xs +
 2 * prs xs` and says that the three loops of
 `icelake_utf8_length_from_utf16_with_replacement`
-(src/icelake/icelake_utf8_length_from_utf16.inl.cpp:114-269) count each unit
+(src/icelake/icelake_utf8_length_from_utf16.inl.cpp:111-266) count each unit
 once and each adjacent (high, low) pair once "is read from the C++, not
 proved". That statement is stale: `ReplacementRest` transcribes the function
 (`iceLen`, with `iceLoop1`, `iceStepN`, `iceTail` for the three loops, the
@@ -19,8 +19,8 @@ as a hypothesis. This file
   `matches` is `prs`, for every input of 33 units or more, both
   endiannesses;
 * transcribes the other field of the `result`, `any_surrogates ? SURROGATE :
-  SUCCESS` (:142, :178, :219, :254, :268), which `iceLen` drops, and the
-  flag of the scalar function (include/simdutf/scalar/utf16.h:153-181,
+  SUCCESS` (:139, :175, :216, :251, :265), which `iceLen` drops, and the
+  flag of the scalar function (include/simdutf/scalar/utf16.h:270-298,
   `scAny`), and proves that the Ice Lake function returns exactly the
   scalar `result` (error and count) on every input (`iceRes_eq`), so the
   replacement length on Ice Lake is `countRepl` with no hypothesis left.
@@ -36,7 +36,7 @@ set_option linter.unusedSimpArgs false
 
 /-! ## The tiling -/
 
-/-- The state after the three loops (src/icelake/icelake_utf8_length_from_utf16.inl.cpp:147-263), for an input of 33 units or
+/-- The state after the three loops (src/icelake/icelake_utf8_length_from_utf16.inl.cpp:144-260), for an input of 33 units or
 more. -/
 def iceFinal (sw : Bool) (rs : List Nat) : IceSt :=
   iceTail sw rs rs.length (iceStepN sw rs rs.length (iceLoop1 sw rs ((rs.length - 1) / 64)))
@@ -57,10 +57,10 @@ theorem iceFinal_inv (sw : Bool) (rs : List Nat) (hu : U16 rs) (hlen : 33 ≤ rs
 
 /-- **The tiling, proved.** The three loops of
 `icelake_utf8_length_from_utf16_with_replacement` count every unit once
-(`count + pos` is the sum of `iw`, :173-176, :216-217, :251-252, :265) and
+(`count + pos` is the sum of `iw`, :170-173, :213-214, :248-249, :262) and
 every adjacent (high, low) pair once (`matches` is `prs`: the pairs inside a
-vector, :191-194, :226-227, :261-262, and across vectors through the straddle
-words, :196-199, :229-230), on every input of 33 units or more, both
+vector, :188-191, :223-224, :258-259, and across vectors through the straddle
+words, :193-196, :226-227), on every input of 33 units or more, both
 endiannesses (`unitOf sw`). This is the claim the docstring of
 `ReplacementMore.icelake_identity` leaves to the C++. -/
 theorem icelake_tiling (sw : Bool) (rs : List Nat) (hu : U16 rs) (hlen : 33 ≤ rs.length) :
@@ -83,7 +83,7 @@ theorem AS_add (sw : Bool) (rs : List Nat) (p m : Nat) :
   rw [List.range_add, List.any_append, List.any_map]
   rfl
 
-/-- `is_surrogate` tested as a condition (:177, :218, :253): some lane is a
+/-- `is_surrogate` tested as a condition (:174, :215, :250): some lane is a
 surrogate. -/
 theorem anyM_surM (v : Nat → Nat) (hv : ∀ i, i < 32 → v i < 65536) :
     anyM (surM v) = (List.range 32).any (fun i => isSur (v i)) := by
@@ -195,9 +195,9 @@ theorem AS_length (sw : Bool) (rs : List Nat) :
     exact ⟨j, hj, by simpa [gx, g, List.getD_eq_getElem?_getD, List.getElem?_eq_getElem hj] using hs⟩
 
 /-- The `any_surrogates` flag of the scalar
-`utf8_length_from_utf16_with_replacement` (include/simdutf/scalar/utf16.h:153-181):
-set by a high surrogate (:158-159, its low partner skipped, :161-163) or by
-a low surrogate (:168-169), never cleared. -/
+`utf8_length_from_utf16_with_replacement` (include/simdutf/scalar/utf16.h:270-298):
+set by a high surrogate (:275-276, its low partner skipped, :278-280) or by
+a low surrogate (:285-286), never cleared. -/
 def scAny : Bool → List Nat → Bool
   | a, [] => a
   | a, u :: r =>
@@ -242,16 +242,16 @@ theorem scAny_eq : ∀ (xs : List Nat) (a : Bool), scAny a xs = (a || xs.any isS
         simp
 
 /-- `result.error` as a Boolean (`SURROGATE` when true, `SUCCESS` when false,
-include/simdutf/scalar/utf16.h:179) and `result.count`. -/
+include/simdutf/scalar/utf16.h:296) and `result.count`. -/
 abbrev Res := Bool × Nat
 
-/-- The scalar `utf8_length_from_utf16_with_replacement` (include/simdutf/scalar/utf16.h:153-181)
+/-- The scalar `utf8_length_from_utf16_with_replacement` (include/simdutf/scalar/utf16.h:270-298)
 on the flipped units: `countRepl` (transcribed in `Replacement`) and `scAny`. -/
 def scRes (xs : List Nat) : Res := (scAny false xs, countRepl xs)
 
-/-- **`icelake_utf8_length_from_utf16_with_replacement`** (src/icelake/icelake_utf8_length_from_utf16.inl.cpp:114-269), the whole
-`result`: short inputs return the scalar result (:125-128); otherwise
-`any_surrogates` (:142, set at :178, :219, :254) and `count` (:265, :267). -/
+/-- **`icelake_utf8_length_from_utf16_with_replacement`** (src/icelake/icelake_utf8_length_from_utf16.inl.cpp:111-266), the whole
+`result`: short inputs return the scalar result (:122-125); otherwise
+`any_surrogates` (:139, set at :175, :216, :251) and `count` (:262, :264). -/
 def iceRes (sw : Bool) (rs : List Nat) : Res :=
   if 32 + 1 > rs.length then scRes (rs.map (unitOf sw)) else
   let st := iceFinal sw rs

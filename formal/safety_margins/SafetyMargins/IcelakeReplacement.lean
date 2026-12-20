@@ -3,8 +3,8 @@ import SafetyMargins.ReplacementRest
 /-
 The contracts of the conversions with replacement for Ice Lake:
 `ReplacementRest.BSpec` for `convert_utf8_to_utf16{le,be}_with_errors`
-(src/icelake/implementation.cpp:1124-1134) and `ReplacementRest.CVSpec` for
-`convert_valid_utf8_to_utf16{le,be}` (src/icelake/implementation.cpp:1136-1158).
+(src/icelake/implementation.cpp:1176-1186) and `ReplacementRest.CVSpec` for
+`convert_valid_utf8_to_utf16{le,be}` (src/icelake/implementation.cpp:1188-1210).
 
 The models reuse the transcriptions of `IcelakeUtf8.lean`: the loop `run16`
 (src/icelake/icelake_convert_utf8_to_utf16.inl.cpp:16-60) over the block
@@ -134,7 +134,7 @@ theorem sc8_vwcF : ∀ f (ys : List Nat), Bytes ys → ys.length ≤ f → ∀ g
 /-! ## The model of `convert_utf8_to_utf16{le,be}_with_errors` -/
 
 /-- **`convert_utf8_to_utf16{le,be}_with_errors` on Ice Lake**, as
-`ReplacementRest` reads it (src/icelake/implementation.cpp:1124-1134,
+`ReplacementRest` reads it (src/icelake/implementation.cpp:1176-1186,
 src/icelake/icelake_convert_utf8_to_utf16.inl.cpp:42-84), with `f` blocks of
 fuel. The loop is `IcelakeUtf8.run16 true` (lines 49-60). On success the count
 is `out - init_out` (line 82). On a failing block at `in`: the fourth-
@@ -161,7 +161,7 @@ least one byte (`block_sound`), so `length + 1` blocks end the loop
 (`run16_fuel`: any larger fuel gives the same result). -/
 def iceK (win : List Nat) : ReplacementRest.BRes := iceKF (win.length + 1) win
 
-/-- `convert_valid_utf8_to_utf16{le,be}` (src/icelake/implementation.cpp:1136-1158):
+/-- `convert_valid_utf8_to_utf16{le,be}` (src/icelake/implementation.cpp:1188-1210):
 `(returned count, end of stores)`; the count is 0 when the loop returns a null
 output (icelake_convert_utf8_to_utf16.inl.cpp:32-38). -/
 def iceCVF (f : Nat) (v : List Nat) : Nat × Nat :=
