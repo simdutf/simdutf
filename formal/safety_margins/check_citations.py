@@ -76,14 +76,15 @@ def comments(txt):
 PATH = re.compile(r'((?:src|include)/[\w/.\-]+\.(?:cpp|h)(?:@[0-9a-f]{8,40})?)'
                   r'|\b([\w\-]+\.(?:inl\.cpp|inl\.h|cpp|h)\b(?:@[0-9a-f]{8,40})?)')
 NUM = re.compile(r'(?:(?:(?<=\.cpp)|(?<=\.h)|(?<=@[0-9a-f]{8})|(?<![\w.]))(?<!0x):'
-                 r'|(?<=\d)(?:/|, and |, | and )|\blines? |\bline\s)'
-                 r'(\d+)(?:[-–](\d+))?')
+                 r'|(?<=\d)(?:/|,\s+and\s+|,\s+|\s+and\s+)|\blines?\s+)'
+                 r'(\d+)(?!\d|-[a-zA-Z])(?:[-–](\d+))?')
 # A list continuation counts only after a citation: `:N/M`, `:N and M`,
 # `lines N, M` (`:N, 8, 6` is a line and two counts, so `, M` needs `lines`).
-CHAIN = re.compile(r'(?::\d+(?:-\d+)?(?:(?:/| and )\d+(?:-\d+)?)*'
-                   r'|\blines? \d+(?:-\d+)?'
-                   r'(?:(?:/|, and |, | and )\d+(?:-\d+)?)*)$')
-LINES = re.compile(r'\blines? \d+(?:-\d+)?(?:(?:/|, and |, | and )\d+(?:-\d+)?)*$')
+CHAIN = re.compile(r'(?::\d+(?:-\d+)?(?:(?:/|\s+and\s+)\d+(?:-\d+)?)*'
+                   r'|\blines?\s+\d+(?:-\d+)?'
+                   r'(?:(?:/|,\s+and\s+|,\s+|\s+and\s+)\d+(?:-\d+)?)*)$')
+LINES = re.compile(r'\blines?\s+\d+(?:-\d+)?'
+                   r'(?:(?:/|,\s+and\s+|,\s+|\s+and\s+)\d+(?:-\d+)?)*$')
 COND = re.compile(r'^[\s,)]*(?:loop\b|`(?:while|for)\b'
                   r'|`[^`\n]*(?:<=|>=|<|>|!=)[^`\n]*`)')
 # `loop (:N)`, `loop at :N`, but not `before the loop (:N)` / `after the loop`.
@@ -122,22 +123,26 @@ def citations(skip=()):
             toks = sorted([(m.start(), 'p', m) for m in PATH.finditer(seg)] +
                           [(m.start(), 'n', m) for m in NUM.finditer(seg)],
                           key=lambda t: t[0])
+            path = None
             for pos, kind, m in toks:
                 if kind == 'p':
+                    path = m
                     cur = (m.group(1) or resolve(m.group(2), f)
                            or UNRESOLVED + m.group(2))
                     continue
                 if cur is None:
                     continue  # a number with no file named before it
                 sep = m.group(0)[0]
-                if sep in '/, ' and not CHAIN.search(seg[:pos]):
+                if (sep == '/' or sep == ',' or sep.isspace()) and not CHAIN.search(seg[:pos]):
                     continue  # `0/1`: not a list of lines
                 if sep == ',' and not LINES.search(seg[:pos]):
                     continue  # `(:72, 8, 6)`: a line, then two counts
                 lo = int(m.group(1))
                 hi = int(m.group(2)) if m.group(2) else lo
                 after = seg[m.end():m.end() + 60]
-                before = seg[max(0, pos - 40):pos]
+                # `loop (src/...cpp:N)`: look before the path, not inside it.
+                at = path.start() if path and path.end() == pos else pos
+                before = seg[max(0, at - 40):at].rstrip('`')
                 loop = bool(COND.match(after) or LOOP_BEFORE.search(before)
                             or re.match(r'^[\s(]*`(?:while|for)\b', after))
                 yield dict(lean=os.path.relpath(f, HERE),

@@ -45,7 +45,7 @@ This file holds what the other `Lengths*.lean` files share:
   iterations; `fLoop_inv`: if no increment exceeds `c` and `c * M < W`, no
   lane wraps and the flushed total plus the lanes is the sum of the
   increments. `fLoopDown` is the count-down form of the same loop
-  (src/generic/utf16/utf8_length_from_utf16_bytemask.h:25-76).
+  (src/generic/utf16/utf8_length_from_utf16_bytemask.h:28-76).
 * **Scalar functions** (`scal`): the scalar loops of include/simdutf/scalar
   add a per-unit term (`sc8of16`, `sc32of16`, `scCount8`, `sc16of8`,
   `sc8of32`, `sc16of32`, `scL1`); each term equals the weight
