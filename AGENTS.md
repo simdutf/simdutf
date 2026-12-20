@@ -81,3 +81,28 @@ pull request and name the functions that the proof no longer covers.
 
 A citation such as `file@0c96a1cb:line` means that the model describes that
 older version of the file: the current code is not covered (README, section 6).
+
+## Linear-time proof of the `_safe` functions
+
+`formal/linear_time` has a Lean proof that the `_safe` functions (base64, atomic base64, Latin-1 to
+UTF-8, UTF-16 to UTF-8 with and without replacement) take linear time for every input. Lean does not
+read the C++: `lake build` still passes when the C++ changes, so the model must be updated by hand.
+
+If you modify one of these functions, compare it with its model and check the proof again:
+
+- `include/simdutf/base64_implementation.h`
+- `include/simdutf/scalar/base64.h`: `find_end`, `base64_tail_decode_impl`,
+  `base64_to_binary_details_safe_*`
+- `src/implementation.cpp`: `atomic_base64_to_binary_safe_impl` and the `convert_*_safe*` functions
+- `include/simdutf/scalar/latin1_to_utf8/latin1_to_utf8.h`: `convert_safe*`
+- `include/simdutf/scalar/utf16_to_utf8/utf16_to_utf8.h`: `convert_with_errors`,
+  `convert_with_replacement_safe`
+
+1. Update the Lean definitions in `formal/linear_time/LinearTime` to match the new C++.
+2. Run `lake build` in `formal/linear_time`. Do not use `sorry`, new axioms or stronger hypotheses to
+   make it pass: if the proof no longer holds, the function may no longer be linear.
+3. Update `formal/linear_time/README.md` if a bound or a hypothesis changes.
+
+If you modify `base64_to_binary_details` or `convert_utf16_to_utf8_with_errors` in a kernel
+(`src/arm64`, `src/haswell`, ...), build and run `formal/linear_time/check_kernels.cpp` on that kernel.
+It tests what the proof assumes about the kernels.
