@@ -964,6 +964,15 @@ to_well_formed_utf16le_unsplit(const char16_t *input, size_t len,
 
 void implementation::to_well_formed_utf16le(const char16_t *input, size_t len,
                                             char16_t *output) const noexcept {
+  if (input == output) {
+    const result r = validate_utf16le_with_errors(input, len);
+    if (r.error == error_code::SUCCESS) {
+      return;
+    }
+    input += r.count;
+    output += r.count;
+    len -= r.count;
+  }
   aligned_split::transform<to_well_formed_utf16le_unsplit>(
       input, len, output,
       aligned_split::utf16_head<endianness::LITTLE>(input, len));
@@ -977,6 +986,15 @@ to_well_formed_utf16be_unsplit(const char16_t *input, size_t len,
 
 void implementation::to_well_formed_utf16be(const char16_t *input, size_t len,
                                             char16_t *output) const noexcept {
+  if (input == output) {
+    const result r = validate_utf16be_with_errors(input, len);
+    if (r.error == error_code::SUCCESS) {
+      return;
+    }
+    input += r.count;
+    output += r.count;
+    len -= r.count;
+  }
   aligned_split::transform<to_well_formed_utf16be_unsplit>(
       input, len, output,
       aligned_split::utf16_head<endianness::BIG>(input, len));
