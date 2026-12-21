@@ -224,6 +224,9 @@ void utf16fix_neon_64bits(const char16_t *in, size_t n, char16_t *out) {
 
   /* duplicate code to have the compiler specialise utf16fix_block() */
   if (in == out) {
+    if (n >= 64) {
+      i = arm_validate_utf16_blocks<big_endian>(in, in + n, prev_lead) - in;
+    }
     for (; i + 64 <= n; i += 64) {
       utf16fix_block64<big_endian, true>(out + i, in + i, prev_lead,
                                          pair_blocks);

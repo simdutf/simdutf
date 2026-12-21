@@ -83,14 +83,19 @@ template <endianness big_endian>
 simdutf_really_inline const char16_t *
 arm_validate_utf16_blocks(const char16_t *input, const char16_t *limit,
                           uint8x16_t &prev_lead) {
-  constexpr int pair_steps = 4;
+  int pair_steps = 4;
   while (limit - input >= 128) {
-    while (arm_utf16_no_surrogate_128<big_endian>(input, prev_lead)) {
-      prev_lead = vdupq_n_u8(0);
-      input += 128;
-      if (limit - input < 128) {
-        goto last_blocks;
-      }
+    if (arm_utf16_no_surrogate_128<big_endian>(input, prev_lead)) {
+      pair_steps = 4;
+      do {
+        prev_lead = vdupq_n_u8(0);
+        input += 128;
+        if (limit - input < 128) {
+          goto last_blocks;
+        }
+      } while (arm_utf16_no_surrogate_128<big_endian>(input, prev_lead));
+    } else if (pair_steps < 32) {
+      pair_steps *= 2;
     }
     for (int i = 0; i < pair_steps && limit - input >= 128; i++) {
       uint8x16_t lead = prev_lead;
