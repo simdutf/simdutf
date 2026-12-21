@@ -46,7 +46,7 @@ simdutf_never_inline size_t validate_utf16_blocks(const char16_t *input,
   if (misalignment % sizeof(char16_t) == 0) {
     i += (64 - misalignment) % 64 / sizeof(char16_t);
   }
-  constexpr int stay_blocks = 2;
+  int stay_blocks = 2;
   int stay = 0;
   while (i + block < size) {
     const char16_t *p = input + i;
@@ -56,10 +56,14 @@ simdutf_never_inline size_t validate_utf16_blocks(const char16_t *input,
         surrogates = surrogates | ((simd16<uint16_t>(p + j * N) & f8) == lead);
       }
       if (surrogates.to_bitmask() == 0) {
+        stay_blocks = 2;
         i += block;
         continue;
       }
       stay = stay_blocks;
+      if (stay_blocks < 16) {
+        stay_blocks *= 2;
+      }
     } else {
       stay--;
     }

@@ -32,9 +32,6 @@ namespace utf16 {
 }
 #endif // SIMDUTF_FEATURE_UTF16 || SIMDUTF_FEATURE_DETECT_ENCODING
 
-#if SIMDUTF_FEATURE_UTF16
-  #include "haswell/avx2_utf16fix.cpp"
-#endif // SIMDUTF_FEATURE_UTF16
 #if SIMDUTF_FEATURE_UTF8 && SIMDUTF_FEATURE_LATIN1
   #include "haswell/avx2_convert_latin1_to_utf8.cpp"
 #endif // SIMDUTF_FEATURE_UTF8 && SIMDUTF_FEATURE_LATIN1
@@ -150,6 +147,16 @@ namespace utf16 {
   #include "haswell/avx2_detect_encodings.cpp"
   #include "generic/detect_encodings.h"
 #endif // SIMDUTF_FEATURE_DETECT_ENCODING
+
+#if SIMDUTF_FEATURE_UTF16
+namespace simdutf {
+namespace SIMDUTF_IMPLEMENTATION {
+namespace {
+  #include "haswell/avx2_utf16fix.cpp"
+} // unnamed namespace
+} // namespace SIMDUTF_IMPLEMENTATION
+} // namespace simdutf
+#endif // SIMDUTF_FEATURE_UTF16
 
 #include "generic/aligned_split.h"
 

@@ -154,7 +154,12 @@ void utf16fix_avx(const char16_t *in, size_t n, char16_t *out) {
 
   /* duplicate code to have the compiler specialise utf16fix_block() */
   if (in == out) {
-    for (i = 1; i + 16 < n; i += 16) {
+    i = 1;
+    if (n >= utf16::utf16_blocks_min_size) {
+      const size_t done = utf16::validate_utf16_blocks<big_endian>(in, n);
+      i = done > 1 ? done : 1;
+    }
+    for (; i + 16 < n; i += 16) {
       utf16fix_block<big_endian, true>(out + i, in + i);
     }
 
