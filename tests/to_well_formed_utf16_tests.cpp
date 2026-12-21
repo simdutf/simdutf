@@ -307,6 +307,69 @@ TEST(to_well_formed_utf16be_bad_input_self) {
   }
 }
 
+namespace {
+char16_t to_le(char16_t c) {
+#if SIMDUTF_IS_BIG_ENDIAN
+  return char16_t((c >> 8) | (c << 8));
+#else
+  return c;
+#endif
+}
+
+std::vector<char16_t> reference_well_formed(const std::vector<char16_t> &in) {
+  std::vector<char16_t> out(in);
+  for (size_t i = 0; i < in.size(); i++) {
+    const bool high = (in[i] & 0xfc00) == 0xd800;
+    const bool low = (in[i] & 0xfc00) == 0xdc00;
+    if (high && i + 1 < in.size() && (in[i + 1] & 0xfc00) == 0xdc00) {
+      i++;
+    } else if (high || low) {
+      out[i] = 0xfffd;
+    }
+  }
+  return out;
+}
+} // namespace
+
+TEST(to_well_formed_utf16le_lone_surrogate_every_position) {
+  const size_t lengths[] = {17,  63,  64,  65,  127, 128, 129, 191,
+                            192, 255, 256, 257, 383, 384, 513, 1100};
+  const char16_t lone[] = {0xd800, 0xdbff, 0xdc00, 0xdfff};
+  for (size_t len : lengths) {
+    for (int background = 0; background < 2; background++) {
+      std::vector<char16_t> base(len);
+      for (size_t i = 0; i < len; i++) {
+        base[i] = background == 0 ? char16_t('a' + i % 26)
+                                  : char16_t(i % 2 == 0 ? 0xd83d : 0xde00);
+      }
+      if (background == 1 && len % 2 == 1) {
+        base[len - 1] = 'z';
+      }
+      for (size_t j = 0; j < len; j++) {
+        for (char16_t bad : lone) {
+          std::vector<char16_t> native = base;
+          native[j] = bad;
+          const std::vector<char16_t> expected = reference_well_formed(native);
+          std::vector<char16_t> input(len);
+          for (size_t i = 0; i < len; i++) {
+            input[i] = to_le(native[i]);
+          }
+          std::vector<char16_t> copied(len);
+          implementation.to_well_formed_utf16le(input.data(), len,
+                                                copied.data());
+          std::vector<char16_t> in_place = input;
+          implementation.to_well_formed_utf16le(in_place.data(), len,
+                                                in_place.data());
+          for (size_t i = 0; i < len; i++) {
+            ASSERT_EQUAL(copied[i], to_le(expected[i]));
+            ASSERT_EQUAL(in_place[i], to_le(expected[i]));
+          }
+        }
+      }
+    }
+  }
+}
+
 #if SIMDUTF_CPLUSPLUS23
 
 namespace {

@@ -265,14 +265,28 @@ implementation::validate_utf16be(const char16_t *buf,
 
 void implementation::to_well_formed_utf16le(const char16_t *input, size_t len,
                                             char16_t *output) const noexcept {
-  return scalar::utf16::to_well_formed_utf16<endianness::LITTLE>(input, len,
-                                                                 output);
+  const result r = validate_utf16le_with_errors(input, len);
+  if (input != output && r.count != 0) {
+    std::memcpy(output, input, r.count * sizeof(char16_t));
+  }
+  if (r.error == error_code::SUCCESS) {
+    return;
+  }
+  scalar::utf16::to_well_formed_utf16<endianness::LITTLE>(
+      input + r.count, len - r.count, output + r.count);
 }
 
 void implementation::to_well_formed_utf16be(const char16_t *input, size_t len,
                                             char16_t *output) const noexcept {
-  return scalar::utf16::to_well_formed_utf16<endianness::BIG>(input, len,
-                                                              output);
+  const result r = validate_utf16be_with_errors(input, len);
+  if (input != output && r.count != 0) {
+    std::memcpy(output, input, r.count * sizeof(char16_t));
+  }
+  if (r.error == error_code::SUCCESS) {
+    return;
+  }
+  scalar::utf16::to_well_formed_utf16<endianness::BIG>(
+      input + r.count, len - r.count, output + r.count);
 }
 
 simdutf_warn_unused result implementation::validate_utf16le_with_errors(
