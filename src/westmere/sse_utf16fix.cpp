@@ -63,7 +63,14 @@ void utf16fix_sse(const char16_t *in, size_t n, char16_t *out) {
 
   /* duplicate code to have the compiler specialise utf16fix_block() */
   if (in == out) {
-    for (i = 1; i + 8 < n; i += 8) {
+    i = utf16::validate_utf16_with_errors<big_endian>(in, n).count;
+    if (i > 0 && scalar::utf16::is_high_surrogate<big_endian>(in[i - 1])) {
+      i--;
+    }
+    if (i == 0) {
+      i = 1;
+    }
+    for (; i + 8 < n; i += 8) {
       utf16fix_block_sse<big_endian, true>(out + i, in + i);
     }
 
