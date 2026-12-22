@@ -46,6 +46,27 @@ namespace utf16 {
    code units and recheck this word in the next iteration
 */
 template <endianness big_endian>
+simdutf_really_inline bool has_no_surrogate(const char16_t *input,
+                                            size_t size) {
+  constexpr bool native = match_system(big_endian);
+  constexpr uint64_t mask = native ? 0xf800f800f800f800 : 0x00f800f800f800f8;
+  constexpr uint64_t surrogate =
+      native ? 0xd800d800d800d800 : 0x00d800d800d800d8;
+  auto any_surrogate = [](const char16_t *p) {
+    uint64_t w;
+    std::memcpy(&w, p, sizeof(w));
+    const uint64_t x = (w & mask) ^ surrogate;
+    return ((x - 0x0001000100010001) & ~x & 0x8000800080008000) != 0;
+  };
+  for (size_t i = 0; i + 4 < size; i += 4) {
+    if (any_surrogate(input + i)) {
+      return false;
+    }
+  }
+  return !any_surrogate(input + size - 4);
+}
+
+template <endianness big_endian>
 const result validate_utf16_with_errors(const char16_t *input, size_t size) {
   if (simdutf_unlikely(size == 0)) {
     return result(error_code::SUCCESS, 0);
@@ -65,6 +86,13 @@ const result validate_utf16_with_errors(const char16_t *input, size_t size) {
   static_assert(N == 16 || N == 32, "one mask bit per code unit");
   using mask_t = std::conditional_t<N == 32, uint32_t, uint16_t>;
   constexpr mask_t all = mask_t(~mask_t(0));
+
+  if (size < N) {
+    if (size >= 4 && has_no_surrogate<big_endian>(input, size)) {
+      return result(error_code::SUCCESS, size);
+    }
+    return result(error_code::SUCCESS, 0);
+  }
 
   while (input + N <= end) {
     // 0. Load data: since the validation takes into account only higher
@@ -125,6 +153,25 @@ const result validate_utf16_with_errors(const char16_t *input, size_t size) {
       } else {
         return result(error_code::SURROGATE, input - start);
       }
+    }
+  }
+
+  if (input != end) {
+    const char16_t *window = end - N;
+    const auto in = utf16_gather_high_bytes<big_endian>(
+        simd16<uint16_t>(window), simd16<uint16_t>(window + N / 2));
+    const mask_t S = static_cast<mask_t>(((in & v_f8) == v_d8).to_bitmask());
+    const mask_t H = static_cast<mask_t>(((in & v_fc) == v_dc).to_bitmask());
+    const mask_t L = static_cast<mask_t>(~H & S);
+    const mask_t a = static_cast<mask_t>(L & (H >> 1));
+    mask_t c = static_cast<mask_t>(~S | a | (a << 1));
+    if ((H & 1) && window != start &&
+        (scalar::utf16::swap_if_needed<big_endian>(window[-1]) & 0xfc00) ==
+            0xd800) {
+      c = static_cast<mask_t>(c | 1);
+    }
+    if (c == all) {
+      return result(error_code::SUCCESS, size);
     }
   }
 
