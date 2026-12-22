@@ -1,6 +1,7 @@
 #include "simdutf.h"
 
 #include <array>
+#include <string>
 
 #include <tests/helpers/fixed_string.h>
 #include <tests/helpers/random_int.h>
@@ -72,6 +73,41 @@ TEST_LOOP(count_1_2_3_or_4_UTF8_bytes) {
         implementation.count_utf8(
             reinterpret_cast<const char *>(generated.first.data()), size),
         generated.second);
+  }
+}
+
+// Lengths 4-7 pack two overlapping 32-bit loads. On a big-endian target the
+// overlap has to be masked inside that 32-bit load; otherwise each byte is
+// counted twice.
+TEST(short_counts_cover_four_to_seven_bytes) {
+  for (size_t n = 1; n <= 16; n++) {
+    std::string ascii(n, 'a');
+    ASSERT_EQUAL(implementation.count_utf8(ascii.data(), n), n);
+    ASSERT_EQUAL(implementation.utf32_length_from_utf8(ascii.data(), n), n);
+    ASSERT_EQUAL(implementation.utf16_length_from_utf8(ascii.data(), n), n);
+  }
+  const char face[] = "\xF0\x9F\x98\x80";
+  for (size_t pad = 0; pad <= 4; pad++) {
+    std::string leading(pad, 'a');
+    leading.append(face, 4);
+    ASSERT_EQUAL(implementation.count_utf8(leading.data(), leading.size()),
+                 pad + 1);
+    ASSERT_EQUAL(
+        implementation.utf32_length_from_utf8(leading.data(), leading.size()),
+        pad + 1);
+    ASSERT_EQUAL(
+        implementation.utf16_length_from_utf8(leading.data(), leading.size()),
+        pad + 2);
+    std::string trailing(face, 4);
+    trailing.append(pad, 'a');
+    ASSERT_EQUAL(implementation.count_utf8(trailing.data(), trailing.size()),
+                 pad + 1);
+    ASSERT_EQUAL(implementation.utf32_length_from_utf8(trailing.data(),
+                                                       trailing.size()),
+                 pad + 1);
+    ASSERT_EQUAL(implementation.utf16_length_from_utf8(trailing.data(),
+                                                       trailing.size()),
+                 pad + 2);
   }
 }
 

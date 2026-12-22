@@ -53,10 +53,17 @@ simdutf_really_inline size_t swar_tail(const char *in, size_t n, F f) {
     }
     count += f(skip_first(load64(in + n - 8), i + 8 - n));
   } else if (n >= 4) {
-    const uint64_t hi = skip_first(load32(in + n - 4), 8 - n) & 0xffffffff;
 #if SIMDUTF_IS_BIG_ENDIAN
-    count += f((load32(in) << 32) | hi);
+    // The four bytes sit in the low half, first byte at the top of that
+    // half. skip_first would fill the high half, and masking to 32 bits
+    // then drops the fill, so the overlap was counted twice.
+    const size_t overlap = 8 - n;
+    uint32_t tail = static_cast<uint32_t>(load32(in + n - 4));
+    const uint32_t keep = overlap == 4 ? 0u : (0xffffffffu >> (8 * overlap));
+    tail = (tail & keep) | (0x80808080u & ~keep);
+    count += f((uint64_t(load32(in)) << 32) | uint64_t(tail));
 #else
+    const uint64_t hi = skip_first(load32(in + n - 4), 8 - n) & 0xffffffff;
     count += f(load32(in) | (hi << 32));
 #endif
   } else {
