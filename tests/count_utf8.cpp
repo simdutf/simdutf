@@ -2,6 +2,7 @@
 
 #include <array>
 #include <string>
+#include <vector>
 
 #include <tests/helpers/fixed_string.h>
 #include <tests/helpers/random_int.h>
@@ -73,6 +74,30 @@ TEST_LOOP(count_1_2_3_or_4_UTF8_bytes) {
         implementation.count_utf8(
             reinterpret_cast<const char *>(generated.first.data()), size),
         generated.second);
+  }
+}
+
+// Every length around the short-input path, the vector blocks and their tails,
+// with arbitrary bytes, against a byte-at-a-time count.
+TEST_LOOP(every_short_length) {
+  simdutf::tests::helpers::RandomInt random(0, 255, seed);
+  std::string input(300, '\0');
+  for (char &c : input) {
+    c = char(random());
+  }
+  size_t code_points = 0;
+  size_t utf16_length = 0;
+  for (size_t size = 0; size <= input.size(); size++) {
+    // An exact-size copy lets the sanitizers catch an over-read.
+    const std::vector<char> exact(input.begin(), input.begin() + size);
+    ASSERT_EQUAL(implementation.count_utf8(exact.data(), size), code_points);
+    ASSERT_EQUAL(implementation.utf16_length_from_utf8(exact.data(), size),
+                 utf16_length);
+    if (size < input.size()) {
+      const uint8_t c = uint8_t(input[size]);
+      code_points += (c & 0xc0) != 0x80;
+      utf16_length += ((c & 0xc0) != 0x80) + (c >= 0xf0);
+    }
   }
 }
 
