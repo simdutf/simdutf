@@ -131,7 +131,10 @@ simdutf_never_inline bool validate_short(const uint8_t *input, size_t length) {
     checker tail{};
     const vec last(input + length - width);
     tail.check_utf8_bytes(last, vec::splat(0));
-    c.error |= tail.error & vec(after_first + 32 - 2 * width + length);
+    // 32 - 2 * width is negative on a 32-byte kernel. Adding that to the
+    // pointer walks off the front of the table; fold it into the index.
+    const size_t mask_index = 32 + length - 2 * width;
+    c.error |= tail.error & vec(after_first + mask_index);
     c.prev_incomplete = is_incomplete(last);
   } else {
     uint8_t buffer[2 * width]{};
