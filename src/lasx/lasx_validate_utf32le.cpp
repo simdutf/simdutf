@@ -61,6 +61,28 @@ const result lasx_validate_utf32le_with_errors(const char32_t *input,
   __m256i currentmax = __lasx_xvldi(0x0);
   __m256i currentoffsetmax = __lasx_xvldi(0x0);
 
+  while (static_cast<size_t>(end - input) > 32) {
+    const uint32_t *p = reinterpret_cast<const uint32_t *>(input);
+    const __m256i in0 = __lasx_xvld(p, 0);
+    const __m256i in1 = __lasx_xvld(p, 32);
+    const __m256i in2 = __lasx_xvld(p, 64);
+    const __m256i in3 = __lasx_xvld(p, 96);
+    const __m256i blockmax =
+        __lasx_xvmax_wu(__lasx_xvmax_wu(in0, in1), __lasx_xvmax_wu(in2, in3));
+    const __m256i blockoffsetmax =
+        __lasx_xvmax_wu(__lasx_xvmax_wu(__lasx_xvadd_w(in0, offset),
+                                        __lasx_xvadd_w(in1, offset)),
+                        __lasx_xvmax_wu(__lasx_xvadd_w(in2, offset),
+                                        __lasx_xvadd_w(in3, offset)));
+    const __m256i bad =
+        __lasx_xvor_v(__lasx_xvslt_wu(standardmax, blockmax),
+                      __lasx_xvslt_wu(standardoffsetmax, blockoffsetmax));
+    if (simdutf_unlikely(__lasx_xbnz_v(bad))) {
+      break;
+    }
+    input += 32;
+  }
+
   while (input + 8 < end) {
     __m256i in = __lasx_xvld(reinterpret_cast<const uint32_t *>(input), 0);
     currentmax = __lasx_xvmax_wu(in, currentmax);
