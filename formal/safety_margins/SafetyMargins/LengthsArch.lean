@@ -94,12 +94,12 @@ theorem haswell16of32_eq (xs : List Nat) (hu : U32 xs) : x86_16of32 8 xs = L (xs
 `for (; pos + 4 <= length; pos += 4)` (:1255), `vcgtq_u32(in, 0xffff)`
 (:1257), the four 0/1 lanes packed by `vpaddq_u16` and counted (:1258-1263),
 `count += 4 + surrogate_count` (:1264), the scalar tail (:1266-1267). lsx
-(src/lsx/implementation.cpp:1203-1217) and lasx
-(src/lasx/implementation.cpp:1321-1335): the loop `for (; pos + 4 <= length; pos += 4)`
-(src/lsx/implementation.cpp:1208), `__lsx_vslt_wu(v_ffff, in)` (:1210),
+(src/lsx/implementation.cpp@8b50f576:1203-1217) and lasx
+(src/lasx/implementation.cpp@8b50f576:1321-1335): the loop `for (; pos + 4 <= length; pos += 4)`
+(src/lsx/implementation.cpp@8b50f576:1208), `__lsx_vslt_wu(v_ffff, in)` (:1210),
 `vmskltz_w` and `vpcnt_b` count the lanes (:1211-1212), `count += 4 +
 surrogate_count` (:1213), the scalar tail (:1215-1216); lasx uses the same
-LSX code (src/lasx/implementation.cpp:1326-1334). -/
+LSX code (src/lasx/implementation.cpp@8b50f576:1326-1334). -/
 def gt16of32 (xs : List Nat) : Nat :=
   sumTo (fun b => 4 + sumTo (fun i => ind (decide (g xs (b * 4 + i) > 0xffff))) 4) (xs.length / 4) +
     scal sc16of32 (xs.drop (xs.length / 4 * 4))

@@ -85,11 +85,15 @@ CHAIN = re.compile(r'(?::\d+(?:-\d+)?(?:(?:/|\s+and\s+)\d+(?:-\d+)?)*'
                    r'(?:(?:/|,\s+and\s+|,\s+|\s+and\s+)\d+(?:-\d+)?)*)$')
 LINES = re.compile(r'\blines?\s+\d+(?:-\d+)?'
                    r'(?:(?:/|,\s+and\s+|,\s+|\s+and\s+)\d+(?:-\d+)?)*$')
-COND = re.compile(r'^[\s,)]*(?:loop\b|`(?:while|for)\b'
+# `:N (`_with_errors`), loop`: the name of a function may come first.
+LABEL = r'(?:[\s,(]*`\w+`\)?(?:\s+and\s+:\d+)?)*'
+COND = re.compile(r'^' + LABEL + r'[\s,)]*loop\b|^[\s,)]*(?:`(?:while|for)\b'
                   r'|`[^`\n]*(?:<=|>=|<|>|!=)[^`\n]*`)')
 # `loop (:N)`, `loop at :N`, but not `before the loop (:N)` / `after the loop`.
 LOOP_BEFORE = re.compile(r'(?<!before the )(?<!after the )(?<!Before the )'
                          r'(?<!After the )loop[^.;:`]{0,12}$')
+# `the loop `while (...)` (:N)`: the loop test is quoted before the citation.
+TEST_BEFORE = re.compile(r'\bloop\s+`(?:while|for)\b[^`]*`[\s(]*$')
 
 
 def resolve(name, lean):
@@ -139,11 +143,13 @@ def citations(skip=()):
                     continue  # `(:72, 8, 6)`: a line, then two counts
                 lo = int(m.group(1))
                 hi = int(m.group(2)) if m.group(2) else lo
-                after = seg[m.end():m.end() + 60]
+                after = seg[m.end():m.end() + 120]
                 # `loop (src/...cpp:N)`: look before the path, not inside it.
                 at = path.start() if path and path.end() == pos else pos
                 before = seg[max(0, at - 40):at].rstrip('`')
+                quoted = seg[max(0, at - 160):at]
                 loop = bool(COND.match(after) or LOOP_BEFORE.search(before)
+                            or TEST_BEFORE.search(quoted)
                             or re.match(r'^[\s(]*`(?:while|for)\b', after))
                 yield dict(lean=os.path.relpath(f, HERE),
                            line=txt.count('\n', 0, a + pos) + 1,

@@ -452,7 +452,9 @@ Every loop now uses its optimal margin, for each target.
   src/icelake/icelake_utf8_length_from_utf16.inl.cpp, and the icelake, haswell
   and westmere implementation.cpp. `Lengths*.lean` (and the parts of `ReplacementMore`,
   `RvvExact` and `RvvReplacement16` about these functions) then cite the version
-  they model as `file@0c96a1cb:line`. Those theorems say nothing about the
+  they model as `file@0c96a1cb:line`. The lsx and lasx
+  `utf16_length_from_utf32` were rewritten later (#1143) and are cited as
+  `file@8b50f576:line`. Those theorems say nothing about the
   current code. The loop theorems do not use them: they bound the stores by
   `L`, the per-unit sum. The theorems that put each kernel's own length
   function in the conversions with replacement and the `_safe` entry points
