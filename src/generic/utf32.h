@@ -17,7 +17,7 @@ simdutf_really_inline size_t utf8_length_from_utf32(const char32_t *input,
   // section #2 below)
   const size_t max_increment = 3;
 
-  const size_t N = vector_u32::ELEMENTS;
+  constexpr size_t N = vector_u32::ELEMENTS;
 
 #if SIMDUTF_SIMD_HAS_UNSIGNED_CMP
   const auto v_0000007f = vector_u32::splat(0x0000007f);
@@ -125,6 +125,30 @@ simdutf_really_inline size_t utf8_length_from_utf32(const char32_t *input,
     // We don't count 0th bytes in the vectorized loops above, this
     // is why we need to count them in the end.
     counter += consumed;
+  }
+
+  if (length != 0 && consumed != 0) {
+    static_assert(N <= 16, "the table holds two 16-element halves");
+    static const char32_t keep[32] = {
+        0,          0,          0,          0,          0,          0,
+        0,          0,          0,          0,          0,          0,
+        0,          0,          0,          0,          0xffffffff, 0xffffffff,
+        0xffffffff, 0xffffffff, 0xffffffff, 0xffffffff, 0xffffffff, 0xffffffff,
+        0xffffffff, 0xffffffff, 0xffffffff, 0xffffffff, 0xffffffff, 0xffffffff,
+        0xffffffff, 0xffffffff};
+    const auto in =
+        vector_u32(input + length - N) & vector_u32(keep + 16 - N + length);
+    auto acc = vector_u32::zero();
+#if SIMDUTF_SIMD_HAS_UNSIGNED_CMP
+    acc -= as_vector_u32(in > v_0000007f);
+    acc -= as_vector_u32(in > v_000007ff);
+    acc -= as_vector_u32(in > v_0000ffff);
+#else
+    acc += min(one, in & v_ffffff80);
+    acc += min(one, in & v_fffff800);
+    acc += min(one, in & v_ffff0000);
+#endif // SIMDUTF_SIMD_HAS_UNSIGNED_CMP
+    return counter + length + acc.sum();
   }
 
   return counter + scalar::utf32::utf8_length_from_utf32(input, length);

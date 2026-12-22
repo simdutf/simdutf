@@ -676,9 +676,26 @@ arm64_utf8_length_from_utf16_bytemask(const char16_t *in, size_t size) {
     v_count = vaddq_u8(v_count, is_surrogate);
     count += vaddlvq_u8(v_count); // sum the counts in the vector
   }
+  if (pos != size) {
+    static const uint8_t keep[32] = {
+        0,    0,    0,    0,    0,    0,    0,    0,    0,    0,    0,
+        0,    0,    0,    0,    0,    0xff, 0xff, 0xff, 0xff, 0xff, 0xff,
+        0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff};
+    const size_t rem = size - pos;
+    auto base_input =
+        vld2q_u8(reinterpret_cast<const uint8_t *>(in + size - N));
+    const size_t idx = big_endian == endianness::BIG ? 0 : 1;
+    const uint8x16_t lanes = vld1q_u8(keep + rem);
+    const uint8x16_t hi = vandq_u8(base_input.val[idx], lanes);
+    const uint8x16_t lo = vandq_u8(base_input.val[idx ^ 1], lanes);
+    auto c0 = vminq_u8(vorrq_u8(vandq_u8(lo, vdupq_n_u8(0x80)), hi), one);
+    auto c1 = vminq_u8(vandq_u8(hi, vdupq_n_u8(0xf8)), one);
+    auto is_surrogate = vcleq_u8(vsubq_u8(hi, vdupq_n_u8(0xd8)), vdupq_n_u8(7));
+    auto v_count = vaddq_u8(vaddq_u8(c1, c0), is_surrogate);
+    return count + size + vaddlvq_u8(v_count);
+  }
   count += pos;
-  return count + scalar::utf16::utf8_length_from_utf16<big_endian>(in + pos,
-                                                                   size - pos);
+  return count;
 }
 
 template <endianness big_endian>

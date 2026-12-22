@@ -1255,6 +1255,13 @@ simdutf_warn_unused size_t implementation::utf16_length_from_utf32(
     size_t surrogate_count = (16 - count_ones(surrogate_bitmask)) / 4;
     count += 4 + surrogate_count;
   }
+  if (pos != length && length >= 4) {
+    const __m128i in = _mm_loadu_si128((const __m128i *)(input + length - 4));
+    const uint32_t bmp = static_cast<uint32_t>(_mm_movemask_epi8(
+        _mm_cmpeq_epi32(_mm_and_si128(in, v_ffff0000), v_00000000)));
+    const size_t rem = length - pos;
+    return count + rem + count_ones((~bmp & 0xffff) >> (16 - 4 * rem)) / 4;
+  }
   return count +
          scalar::utf32::utf16_length_from_utf32(input + pos, length - pos);
 }
