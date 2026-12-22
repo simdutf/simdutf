@@ -114,6 +114,7 @@ enum instruction_set {
   AVX512BW = 0x4000,
   AVX512VL = 0x8000,
   AVX512VBMI2 = 0x10000,
+  AVX512VBMI = 0x20000,
   AVX512VPOPCNTDQ = 0x2000,
   RVV = 0x4000,
   ZVBB = 0x8000,
@@ -358,6 +359,9 @@ static inline uint32_t detect_supported_architectures() {
   }
   if (ebx & cpuid_bit::ebx::avx512vl) {
     host_isa |= instruction_set::AVX512VL;
+  }
+  if (ecx & cpuid_bit::ecx::avx512vbmi) {
+    host_isa |= instruction_set::AVX512VBMI;
   }
   if (ecx & cpuid_bit::ecx::avx512vbmi2) {
     host_isa |= instruction_set::AVX512VBMI2;
