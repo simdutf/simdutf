@@ -73,7 +73,16 @@ count_code_points_bytemask(const char *in, size_t size) {
 
   count += counters.sum();
 
-  return count + scalar::utf8::count_code_points(in + pos, size - pos);
+  if (pos != size) {
+    if (size < N) {
+      return swar_tail(in, size, swar_count_code_points);
+    }
+    const auto input = load_tail(in, size, pos);
+    auto tail = vector_u8::zero();
+    tail -= vector_u8(input > int8_t(-65));
+    count += tail.sum_bytes();
+  }
+  return count;
 }
 #endif // SIMDUTF_SIMD_HAS_BYTEMASK
 

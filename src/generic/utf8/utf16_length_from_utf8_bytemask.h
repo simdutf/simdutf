@@ -44,7 +44,17 @@ simdutf_really_inline size_t utf16_length_from_utf8_bytemask(const char *in,
 
   count += counters.sum();
 
-  return count + scalar::utf8::utf16_length_from_utf8(in + pos, size - pos);
+  if (pos != size) {
+    if (size < N) {
+      return swar_tail(in, size, swar_utf16_length);
+    }
+    const auto input = load_tail(in, size, pos);
+    auto tail = vector_u8::zero();
+    tail -= vector_u8(input > int8_t(-65));
+    tail -= vector_u8(vector_u8(input.value) >= uint8_t(240));
+    count += tail.sum_bytes();
+  }
+  return count;
 }
 
 } // namespace utf8
