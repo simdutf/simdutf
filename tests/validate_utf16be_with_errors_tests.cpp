@@ -9,6 +9,32 @@
 #include <tests/helpers/utf16.h>
 #include <tests/helpers/utf16_surrogate_cases.h>
 
+TEST(validate_utf16be_short_prefix_and_one_unit_tail) {
+  for (size_t len = 1; len <= 48; len++) {
+    std::vector<char16_t> words(len, to_utf16be(char16_t('a')));
+    simdutf::result res =
+        implementation.validate_utf16be_with_errors(words.data(), len);
+    ASSERT_EQUAL(res.error, simdutf::error_code::SUCCESS);
+    ASSERT_EQUAL(res.count, len);
+    ASSERT_TRUE(implementation.validate_utf16be(words.data(), len));
+
+    words.back() = to_utf16be(char16_t(0xD800));
+    res = implementation.validate_utf16be_with_errors(words.data(), len);
+    ASSERT_EQUAL(res.error, simdutf::error_code::SURROGATE);
+    ASSERT_EQUAL(res.count, len - 1);
+    ASSERT_FALSE(implementation.validate_utf16be(words.data(), len));
+
+    if (len >= 2) {
+      words[len - 2] = to_utf16be(char16_t(0xD83D));
+      words[len - 1] = to_utf16be(char16_t(0xDE00));
+      res = implementation.validate_utf16be_with_errors(words.data(), len);
+      ASSERT_EQUAL(res.error, simdutf::error_code::SUCCESS);
+      ASSERT_EQUAL(res.count, len);
+      ASSERT_TRUE(implementation.validate_utf16be(words.data(), len));
+    }
+  }
+}
+
 TEST_LOOP(validate_utf16be_returns_true_for_valid_input_single_words) {
   simdutf::tests::helpers::random_utf16 generator{seed, 1, 0};
   const auto utf16{generator.generate_be(512, seed)};

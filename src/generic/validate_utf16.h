@@ -45,9 +45,12 @@ namespace utf16 {
                                   the last bit can be zero, we just consume 7
    code units and recheck this word in the next iteration
 */
+// How much of a short input has no surrogate. size means the whole input
+// is clear. A smaller value is the first word of the group of four that
+// was not clear, and the scalar check starts there. size must be at least 4.
 template <endianness big_endian>
-simdutf_really_inline bool has_no_surrogate(const char16_t *input,
-                                            size_t size) {
+simdutf_really_inline size_t surrogate_free_prefix(const char16_t *input,
+                                                   size_t size) {
   constexpr bool native = match_system(big_endian);
   constexpr uint64_t mask = native ? 0xf800f800f800f800 : 0x00f800f800f800f8;
   constexpr uint64_t surrogate =
@@ -60,10 +63,13 @@ simdutf_really_inline bool has_no_surrogate(const char16_t *input,
   };
   for (size_t i = 0; i + 4 < size; i += 4) {
     if (any_surrogate(input + i)) {
-      return false;
+      return i;
     }
   }
-  return !any_surrogate(input + size - 4);
+  if (any_surrogate(input + size - 4)) {
+    return size - 4;
+  }
+  return size;
 }
 
 template <endianness big_endian>
@@ -88,8 +94,9 @@ const result validate_utf16_with_errors(const char16_t *input, size_t size) {
   constexpr mask_t all = mask_t(~mask_t(0));
 
   if (size < N) {
-    if (size >= 4 && has_no_surrogate<big_endian>(input, size)) {
-      return result(error_code::SUCCESS, size);
+    if (size >= 4) {
+      return result(error_code::SUCCESS,
+                    surrogate_free_prefix<big_endian>(input, size));
     }
     return result(error_code::SUCCESS, 0);
   }
@@ -156,7 +163,10 @@ const result validate_utf16_with_errors(const char16_t *input, size_t size) {
     }
   }
 
-  if (input != end) {
+  // One new unit cannot finish a pair. A low surrogate at the end of a
+  // block stays unconsumed, so that remainder is at least two and still
+  // takes the window.
+  if (end - input > 1) {
     const char16_t *window = end - N;
     const auto in = utf16_gather_high_bytes<big_endian>(
         simd16<uint16_t>(window), simd16<uint16_t>(window + N / 2));
