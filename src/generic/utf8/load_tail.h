@@ -24,7 +24,7 @@ simdutf_really_inline simd8<int8_t> load_tail(const char *in, size_t size,
 
 template <class F>
 simdutf_really_inline size_t swar_tail(const char *in, size_t n, F f) {
-  constexpr uint64_t fill = 0x8080808080808080;
+  static constexpr uint64_t fill = 0x8080808080808080;
   auto load64 = [](const char *p) {
     uint64_t v;
     std::memcpy(&v, p, sizeof(v));

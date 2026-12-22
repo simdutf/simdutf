@@ -102,12 +102,12 @@ TEST(short_counts_cover_four_to_seven_bytes) {
     trailing.append(pad, 'a');
     ASSERT_EQUAL(implementation.count_utf8(trailing.data(), trailing.size()),
                  pad + 1);
-    ASSERT_EQUAL(implementation.utf32_length_from_utf8(trailing.data(),
-                                                       trailing.size()),
-                 pad + 1);
-    ASSERT_EQUAL(implementation.utf16_length_from_utf8(trailing.data(),
-                                                       trailing.size()),
-                 pad + 2);
+    ASSERT_EQUAL(
+        implementation.utf32_length_from_utf8(trailing.data(), trailing.size()),
+        pad + 1);
+    ASSERT_EQUAL(
+        implementation.utf16_length_from_utf8(trailing.data(), trailing.size()),
+        pad + 2);
   }
 }
 
