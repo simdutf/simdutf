@@ -1193,23 +1193,7 @@ simdutf_warn_unused size_t implementation::count_utf16be(
 #if SIMDUTF_FEATURE_UTF8
 simdutf_warn_unused size_t
 implementation::count_utf8(const char *input, size_t length) const noexcept {
-  size_t pos = 0;
-  size_t count = 0;
-  // Performance degradation when memory address is not 32-byte aligned
-  while ((((uint64_t)input + pos) & 0x1F && pos < length)) {
-    if (input[pos++] > -65) {
-      count++;
-    }
-  }
-  __m256i v_bf = __lasx_xvldi(0xBF); // 0b10111111
-  for (; pos + 32 <= length; pos += 32) {
-    __m256i in = __lasx_xvld(reinterpret_cast<const int8_t *>(input + pos), 0);
-    __m256i utf8_count =
-        __lasx_xvpcnt_h(__lasx_xvmskltz_b(__lasx_xvslt_b(v_bf, in)));
-    count = count + __lasx_xvpickve2gr_wu(utf8_count, 0) +
-            __lasx_xvpickve2gr_wu(utf8_count, 4);
-  }
-  return count + scalar::utf8::count_code_points(input + pos, length - pos);
+  return utf8::count_code_points_bytemask(input, length);
 }
 simdutf_warn_unused utf8_result implementation::validate_utf8_with_counts(
     const char *buf, size_t len) const noexcept {
@@ -1368,7 +1352,7 @@ simdutf_warn_unused size_t implementation::utf16_length_from_utf32(
 #if SIMDUTF_FEATURE_UTF8 && SIMDUTF_FEATURE_UTF32
 simdutf_warn_unused size_t implementation::utf32_length_from_utf8(
     const char *input, size_t length) const noexcept {
-  return utf8::count_code_points(input, length);
+  return utf8::count_code_points_bytemask(input, length);
 }
 #endif // SIMDUTF_FEATURE_UTF8 && SIMDUTF_FEATURE_UTF32
 
