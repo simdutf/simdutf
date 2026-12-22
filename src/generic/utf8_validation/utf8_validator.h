@@ -39,11 +39,110 @@ simdutf_really_inline void check_remainder(checker &c, const uint8_t *input,
   c.check_eof();
 }
 
+simdutf_really_inline void copy_short(uint8_t *dst, const uint8_t *src,
+                                      size_t n) {
+  constexpr size_t width = sizeof(simd::simd8<uint8_t>);
+  if (n >= width) {
+    simd::simd8<uint8_t>(src).store(dst);
+    simd::simd8<uint8_t>(src + n - width).store(dst + n - width);
+  } else if (n >= 16) {
+    std::memcpy(dst, src, 16);
+    std::memcpy(dst + n - 16, src + n - 16, 16);
+  } else if (n >= 8) {
+    std::memcpy(dst, src, 8);
+    std::memcpy(dst + n - 8, src + n - 8, 8);
+  } else if (n >= 4) {
+    std::memcpy(dst, src, 4);
+    std::memcpy(dst + n - 4, src + n - 4, 4);
+  } else {
+    dst[0] = src[0];
+    dst[n / 2] = src[n / 2];
+    dst[n - 1] = src[n - 1];
+  }
+}
+
+// Short inputs after rogue-unit by Yagiz Nizipli (@anonrig):
+// https://github.com/anonrig/rogue-unit
+template <class checker>
+simdutf_never_inline bool validate_short(const uint8_t *input, size_t length) {
+  using vec = simd::simd8<uint8_t>;
+  constexpr size_t width = sizeof(vec);
+  auto load64 = [](const uint8_t *p) {
+    uint64_t v;
+    std::memcpy(&v, p, sizeof(v));
+    return v;
+  };
+  auto load32 = [](const uint8_t *p) {
+    uint32_t v;
+    std::memcpy(&v, p, sizeof(v));
+    return v;
+  };
+  if (length >= width) {
+    vec any = vec(input + length - width);
+    for (size_t i = 0; i + width < length; i += width) {
+      any |= vec(input + i);
+    }
+    if (any.is_ascii()) {
+      return true;
+    }
+  } else if (length >= 8) {
+    uint64_t any = load64(input) | load64(input + length - 8);
+    if ((any & 0x8080808080808080) == 0) {
+      return true;
+    }
+  } else if (length >= 4) {
+    uint32_t any = load32(input) | load32(input + length - 4);
+    if ((any & 0x80808080) == 0) {
+      return true;
+    }
+  } else if (((input[0] | input[length / 2] | input[length - 1]) & 0x80) == 0) {
+    return true;
+  }
+  checker c{};
+  if (length >= 2 * width) {
+    c.check_utf8_bytes(vec(input), vec::splat(0));
+    for (size_t i = width; i + width < length; i += width) {
+      c.check_utf8_bytes(vec(input + i), vec(input + i - width));
+    }
+    const vec last(input + length - width);
+    c.check_utf8_bytes(last, vec(input + length - 2 * width));
+    c.prev_incomplete = is_incomplete(last);
+  } else if (length >= width && length + 3 <= 2 * width) {
+    static const uint8_t after_first[64] = {
+        0,    0,    0,    0,    0,    0,    0,    0,    0,    0,    0,
+        0,    0,    0,    0,    0,    0,    0,    0,    0,    0,    0,
+        0,    0,    0,    0,    0,    0,    0,    0,    0,    0,    0xff,
+        0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff,
+        0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff,
+        0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff};
+    c.check_utf8_bytes(vec(input), vec::splat(0));
+    checker tail{};
+    const vec last(input + length - width);
+    tail.check_utf8_bytes(last, vec::splat(0));
+    c.error |= tail.error & vec(after_first + 32 - 2 * width + length);
+    c.prev_incomplete = is_incomplete(last);
+  } else {
+    uint8_t buffer[2 * width]{};
+    copy_short(buffer, input, length);
+    const vec first(buffer);
+    const vec second(buffer + width);
+    c.check_utf8_bytes(first, vec::splat(0));
+    c.check_utf8_bytes(second, first);
+    c.prev_incomplete = is_incomplete(second);
+  }
+  c.check_eof();
+  return !c.errors();
+}
+
 /**
  * Validates that the string is actual UTF-8.
  */
 template <class checker>
 bool generic_validate_utf8(const uint8_t *input, size_t length) {
+  constexpr size_t block = sizeof(simd::simd8x64<uint8_t>);
+  if (simdutf_unlikely(length < block)) {
+    return length == 0 || validate_short<checker>(input, length);
+  }
   checker c{};
   buf_block_reader<64> reader(input, length);
   size_t next_check = 1024;
@@ -93,6 +192,15 @@ bool generic_validate_utf8(const char *input, size_t length) {
  */
 template <class checker>
 result generic_validate_utf8_with_errors(const uint8_t *input, size_t length) {
+  constexpr size_t block = sizeof(simd::simd8x64<uint8_t>);
+  if (simdutf_unlikely(length < block)) {
+    if (length == 0 || validate_short<checker>(input, length)) {
+      return result(error_code::SUCCESS, length);
+    }
+    SIMDUTF_VZEROUPPER();
+    return scalar::utf8::validate_with_errors(
+        reinterpret_cast<const char *>(input), length);
+  }
   checker c{};
   buf_block_reader<64> reader(input, length);
   size_t count{0};
