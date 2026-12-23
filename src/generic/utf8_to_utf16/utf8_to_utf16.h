@@ -224,9 +224,8 @@ struct validating_transcoder {
   }
 
   template <endianness endian>
-  static simdutf_really_inline size_t
-  convert_short_vectorized(const char *in, size_t size,
-                           char16_t *utf16_output) {
+  static simdutf_really_inline size_t convert_short_vectorized(
+      const char *in, size_t size, char16_t *utf16_output) {
     switch (utf8_short::classify(in, size)) {
     case utf8_short::kind::ascii:
       utf8_short::widen_ascii<endian>(in, size, utf16_output);
@@ -251,9 +250,10 @@ struct validating_transcoder {
   }
 
   template <endianness endian>
-  static simdutf_never_inline result
-  tail_with_errors(size_t prior_bytes, const char *in, size_t size,
-                   char16_t *utf16_output) {
+  static simdutf_never_inline result tail_with_errors(size_t prior_bytes,
+                                                      const char *in,
+                                                      size_t size,
+                                                      char16_t *utf16_output) {
     if (size < 64) {
       const size_t howmany =
           convert_short_vectorized<endian>(in, size, utf16_output);

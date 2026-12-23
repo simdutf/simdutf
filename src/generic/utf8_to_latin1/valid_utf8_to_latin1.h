@@ -7,8 +7,7 @@ using namespace simd;
 simdutf_really_inline size_t convert_valid(const char *in, size_t size,
                                            char *latin1_output) {
   if (size < 64) {
-    return validating_transcoder::convert_short<false>(in, size,
-                                                       latin1_output);
+    return validating_transcoder::convert_short<false>(in, size, latin1_output);
   }
   size_t pos = 0;
   char *start{latin1_output};

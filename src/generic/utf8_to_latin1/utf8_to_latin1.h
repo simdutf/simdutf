@@ -231,8 +231,9 @@ struct validating_transcoder {
         prior_bytes, in, size, latin1_output);
   }
 
-  static simdutf_never_inline size_t
-  convert_valid_tail(const char *in, size_t size, char *latin1_output) {
+  static simdutf_never_inline size_t convert_valid_tail(const char *in,
+                                                        size_t size,
+                                                        char *latin1_output) {
     size_t written = 0;
     if (size >= 64) {
       const size_t split = utf8_short::split_point(in);
