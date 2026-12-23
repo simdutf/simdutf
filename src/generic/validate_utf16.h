@@ -45,28 +45,30 @@ namespace utf16 {
                                   the last bit can be zero, we just consume 7
    code units and recheck this word in the next iteration
 */
+template <endianness big_endian>
+simdutf_really_inline bool any_surrogate_in_four(const char16_t *p) {
+  constexpr bool native = match_system(big_endian);
+  constexpr uint64_t mask = native ? 0xf800f800f800f800 : 0x00f800f800f800f8;
+  constexpr uint64_t surrogate =
+      native ? 0xd800d800d800d800 : 0x00d800d800d800d8;
+  uint64_t w;
+  std::memcpy(&w, p, sizeof(w));
+  const uint64_t x = (w & mask) ^ surrogate;
+  return ((x - 0x0001000100010001) & ~x & 0x8000800080008000) != 0;
+}
+
 // How much of a short input has no surrogate. size means the whole input
 // is clear. A smaller value is the first word of the group of four that
 // was not clear, and the scalar check starts there. size must be at least 4.
 template <endianness big_endian>
 simdutf_really_inline size_t surrogate_free_prefix(const char16_t *input,
                                                    size_t size) {
-  constexpr bool native = match_system(big_endian);
-  constexpr uint64_t mask = native ? 0xf800f800f800f800 : 0x00f800f800f800f8;
-  constexpr uint64_t surrogate =
-      native ? 0xd800d800d800d800 : 0x00d800d800d800d8;
-  auto any_surrogate = [](const char16_t *p) {
-    uint64_t w;
-    std::memcpy(&w, p, sizeof(w));
-    const uint64_t x = (w & mask) ^ surrogate;
-    return ((x - 0x0001000100010001) & ~x & 0x8000800080008000) != 0;
-  };
   for (size_t i = 0; i + 4 < size; i += 4) {
-    if (any_surrogate(input + i)) {
+    if (any_surrogate_in_four<big_endian>(input + i)) {
       return i;
     }
   }
-  if (any_surrogate(input + size - 4)) {
+  if (any_surrogate_in_four<big_endian>(input + size - 4)) {
     return size - 4;
   }
   return size;
