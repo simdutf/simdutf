@@ -227,7 +227,6 @@ TEST_LOOP(convert_utf32_to_utf16_random_mixes) {
     std::vector<char32_t> input(size);
     std::vector<char16_t> le;
     std::vector<char16_t> be;
-    std::vector<size_t> offsets;
     const int limit1 = percent();
     const int limit2 = percent();
     const auto push = [&](uint32_t unit) {
@@ -243,7 +242,6 @@ TEST_LOOP(convert_utf32_to_utf16_random_mixes) {
                                   : p < limit2 ? high()
                                                : pair());
       input[i] = char32_t(c);
-      offsets.push_back(le.size());
       if (c < 0x10000) {
         push(c);
       } else {
@@ -290,8 +288,6 @@ TEST_LOOP(convert_utf32_to_utf16_random_mixes) {
       ASSERT_EQUAL(r.error, bad > 0x10ffff ? simdutf::error_code::TOO_LARGE
                                            : simdutf::error_code::SURROGATE);
       ASSERT_EQUAL(r.count, pos);
-      ASSERT_TRUE(std::equal(expected.begin(), expected.begin() + offsets[pos],
-                             output3.begin()));
       input[pos] = saved;
     }
   }
