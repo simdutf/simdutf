@@ -214,6 +214,7 @@ struct validating_transcoder {
     if (howmany != 0) {
       return result(error_code::SUCCESS, howmany);
     }
+    SIMDUTF_VZEROUPPER();
     return scalar::utf8_to_latin1::convert_with_errors(in, size, latin1_output);
   }
 
@@ -227,6 +228,7 @@ struct validating_transcoder {
         return result(error_code::SUCCESS, howmany);
       }
     }
+    SIMDUTF_VZEROUPPER();
     return scalar::utf8_to_latin1::rewind_and_convert_with_errors(
         prior_bytes, in, size, latin1_output);
   }
@@ -244,6 +246,7 @@ struct validating_transcoder {
     if (size < 64) {
       return written + convert_short<false>(in, size, latin1_output + written);
     }
+    SIMDUTF_VZEROUPPER();
     return written + scalar::utf8_to_latin1::convert_valid(
                          in, size, latin1_output + written);
   }
@@ -258,6 +261,7 @@ struct validating_transcoder {
     case utf8_short::kind::one_two_byte:
       return convert_short_1_2_byte<validate>(in, size, latin1_output);
     default:
+      SIMDUTF_VZEROUPPER();
       if constexpr (validate) {
         return scalar::utf8_to_latin1::convert(in, size, latin1_output);
       } else {

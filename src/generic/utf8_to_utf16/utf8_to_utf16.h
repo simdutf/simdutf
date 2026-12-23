@@ -245,6 +245,7 @@ struct validating_transcoder {
     if (howmany != 0) {
       return result(error_code::SUCCESS, howmany);
     }
+    SIMDUTF_VZEROUPPER();
     return scalar::utf8_to_utf16::convert_with_errors<endian>(in, size,
                                                               utf16_output);
   }
@@ -261,6 +262,7 @@ struct validating_transcoder {
         return result(error_code::SUCCESS, howmany);
       }
     }
+    SIMDUTF_VZEROUPPER();
     return scalar::utf8_to_utf16::rewind_and_convert_with_errors<endian>(
         prior_bytes, in, size, utf16_output);
   }
@@ -279,6 +281,7 @@ struct validating_transcoder {
       return written +
              convert_short<endian, false>(in, size, utf16_output + written);
     }
+    SIMDUTF_VZEROUPPER();
     return written + scalar::utf8_to_utf16::convert_valid<endian>(
                          in, size, utf16_output + written);
   }
@@ -293,6 +296,7 @@ struct validating_transcoder {
     case utf8_short::kind::one_two_byte:
       return convert_short_1_2_byte<endian, validate>(in, size, utf16_output);
     default:
+      SIMDUTF_VZEROUPPER();
       if constexpr (validate) {
         return scalar::utf8_to_utf16::convert<endian>(in, size, utf16_output);
       } else {
