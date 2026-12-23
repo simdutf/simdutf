@@ -226,15 +226,7 @@ struct validating_transcoder {
                                                    char16_t *utf16_output) {
     switch (utf8_short::classify(in, size)) {
     case utf8_short::kind::ascii:
-      utf8_short::widen_ascii(
-          in, size, utf16_output,
-          [](simd8<int8_t> v, char16_t *out) {
-            v.template store_ascii_as_utf16<endian>(out);
-          },
-          [](uint8_t c) {
-            return !match_system(endian) ? char16_t(uint16_t(c) << 8)
-                                         : char16_t(c);
-          });
+      utf8_short::widen_ascii<endian>(in, size, utf16_output);
       return size;
     case utf8_short::kind::one_two_byte:
       return convert_short_1_2_byte<endian>(in, size, utf16_output);

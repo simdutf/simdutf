@@ -9,11 +9,9 @@ enum class kind { ascii, one_two_byte, other };
 
 constexpr size_t width = sizeof(simd8<uint8_t>);
 
-template <size_t step, size_t span, typename F>
-simdutf_really_inline void for_each_overlapping(size_t size, F f) {
-  for (size_t k = 0; k < span / step; k++) {
-    f(k * step < size - step ? k * step : size - step);
-  }
+template <size_t step>
+simdutf_really_inline size_t overlapping(size_t k, size_t size) {
+  return k * step < size - step ? k * step : size - step;
 }
 
 simdutf_really_inline kind classify(const char *in, size_t size) {
@@ -21,11 +19,12 @@ simdutf_really_inline kind classify(const char *in, size_t size) {
   if (size >= width) {
     vec any = vec::splat(0);
     vec high = vec::splat(0);
-    for_each_overlapping<width, 64>(size, [&](size_t i) {
-      const vec v = vec::load(reinterpret_cast<const uint8_t *>(in + i));
+    for (size_t k = 0; k < 64 / width; k++) {
+      const vec v = vec::load(
+          reinterpret_cast<const uint8_t *>(in + overlapping<width>(k, size)));
       any = any | v;
       high = high | v.gt_bits(vec::splat(0xdf));
-    });
+    }
     if (any.is_ascii()) {
       return kind::ascii;
     }
@@ -33,11 +32,11 @@ simdutf_really_inline kind classify(const char *in, size_t size) {
   }
   if (size >= 8) {
     uint64_t any = 0;
-    for_each_overlapping<8, width>(size, [&](size_t i) {
+    for (size_t k = 0; k < width / 8; k++) {
       uint64_t word;
-      std::memcpy(&word, in + i, sizeof(word));
+      std::memcpy(&word, in + overlapping<8>(k, size), sizeof(word));
       any |= word;
-    });
+    }
     if ((any & 0x8080808080808080) == 0) {
       return kind::ascii;
     }
@@ -45,17 +44,35 @@ simdutf_really_inline kind classify(const char *in, size_t size) {
   return kind::other;
 }
 
-template <typename T, typename F, typename G>
-simdutf_really_inline void widen_ascii(const char *in, size_t size, T *output,
-                                       F store, G unit) {
+template <endianness endian>
+simdutf_really_inline void widen_ascii(const char *in, size_t size,
+                                       char16_t *output) {
   if (size >= width) {
-    for_each_overlapping<width, 64>(size, [&](size_t i) {
-      store(simd8<int8_t>::load(reinterpret_cast<const int8_t *>(in + i)),
-            output + i);
-    });
+    for (size_t k = 0; k < 64 / width; k++) {
+      const size_t i = overlapping<width>(k, size);
+      simd8<int8_t>::load(reinterpret_cast<const int8_t *>(in + i))
+          .template store_ascii_as_utf16<endian>(output + i);
+    }
   } else {
     for (size_t i = 0; i < size; i++) {
-      output[i] = unit(uint8_t(in[i]));
+      output[i] = !match_system(endian)
+                      ? char16_t(uint16_t(uint8_t(in[i])) << 8)
+                      : char16_t(uint8_t(in[i]));
+    }
+  }
+}
+
+simdutf_really_inline void widen_ascii(const char *in, size_t size,
+                                       char32_t *output) {
+  if (size >= width) {
+    for (size_t k = 0; k < 64 / width; k++) {
+      const size_t i = overlapping<width>(k, size);
+      simd8<int8_t>::load(reinterpret_cast<const int8_t *>(in + i))
+          .store_ascii_as_utf32(output + i);
+    }
+  } else {
+    for (size_t i = 0; i < size; i++) {
+      output[i] = char32_t(uint8_t(in[i]));
     }
   }
 }

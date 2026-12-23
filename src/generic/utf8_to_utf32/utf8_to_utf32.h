@@ -161,10 +161,7 @@ struct validating_transcoder {
   static simdutf_never_inline size_t convert_short(const char *in, size_t size,
                                                    char32_t *utf32_output) {
     if (utf8_short::classify(in, size) == utf8_short::kind::ascii) {
-      utf8_short::widen_ascii(
-          in, size, utf32_output,
-          [](simd8<int8_t> v, char32_t *out) { v.store_ascii_as_utf32(out); },
-          [](uint8_t c) { return char32_t(c); });
+      utf8_short::widen_ascii(in, size, utf32_output);
       return size;
     }
     return scalar::utf8_to_utf32::convert(in, size, utf32_output);
