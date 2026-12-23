@@ -17,7 +17,7 @@ ASCII 8 then fall-through `in = nextin` (:81-90), 1/2-byte path (:116-121),
 1/2/3-byte path (:222-227), `mask == 0` path (:195-206, second store at +12 =
 L(first 4 units)), scalar fallback consuming at most 16 units (:229-267).
 Also used by `convert_utf16*_to_utf8_with_replacement`
-(src/westmere/implementation.cpp:1183)
+(src/westmere/implementation.cpp:1189)
 through `convert_utf16_to_utf8_with_details`. Same table as `Kernels`. -/
 def utf16to8 : List Iter := Kernels.utf16to8_westmere
 

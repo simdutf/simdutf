@@ -1306,7 +1306,7 @@ def tailRepl (xs : List Nat) (P count1 mism1 : Nat) : Nat :=
 
 /-- **The generic `utf8_length_from_utf16_with_replacement`**
 (src/generic/utf16/utf8_length_from_utf16_bytemask.h:87-194; westmere
-`N = 8`, haswell `N = 16`, src/westmere/implementation.cpp:1169-1179,
+`N = 8`, haswell `N = 16`, src/westmere/implementation.cpp:1175-1185,
 src/haswell/implementation.cpp:1219-1229) on the units after the byte swap.
 The loop runs `(size - 1) / N` times
 (src/generic/utf16/utf8_length_from_utf16_bytemask.h:117). -/

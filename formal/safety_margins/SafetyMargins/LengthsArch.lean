@@ -71,11 +71,11 @@ theorem blk32to16_eq (N : Nat) (f : Nat → Nat) :
   rw [sumTo_const] at this
   rw [this]; omega
 
-/-- westmere: the loop `for (; pos + 4 <= length; pos += 4)` (src/westmere/implementation.cpp:1249),
-`count += 4 + (16 - count_ones(bitmask)) / 4` (:1251-1256), then the scalar
-`utf16_length_from_utf32` (:1258-1259). haswell: the loop
-`for (; pos + 8 <= length; pos += 8)` (src/haswell/implementation.cpp:1374),
-`count += 8 + (32 - count_ones(bitmask)) / 4` (:1375-1381), then :1383-1384. -/
+/-- westmere: the loop `for (; pos + 4 <= length; pos += 4)` (src/westmere/implementation.cpp:1255),
+`count += 4 + (16 - count_ones(bitmask)) / 4` (:1257-1262), then the scalar
+`utf16_length_from_utf32` (:1264-1265). haswell: the loop
+`for (; pos + 8 <= length; pos += 8)` (src/haswell/implementation.cpp:1380),
+`count += 8 + (32 - count_ones(bitmask)) / 4` (:1381-1387), then :1389-1390. -/
 def x86_16of32 (N : Nat) (xs : List Nat) : Nat :=
   sumTo (fun b => blk32to16 N (fun i => g xs (b * N + i))) (xs.length / N) +
     scal sc16of32 (xs.drop (xs.length / N * N))
@@ -181,8 +181,8 @@ theorem short_count (n : Nat) :
     2 * (n / 32) + (n - n / 32 * 32) / 16 = n / 16 ∧
     n / 32 * 32 + (n - n / 32 * 32) / 16 * 16 = n / 16 * 16 := by omega
 
-/-- **westmere (`V = 16`, src/westmere/implementation.cpp:1084-1141) and
-haswell (`V = 32`, src/haswell/implementation.cpp:1255-1309)
+/-- **westmere (`V = 16`, src/westmere/implementation.cpp:1084-1147) and
+haswell (`V = 32`, src/haswell/implementation.cpp:1255-1315)
 `utf8_length_from_latin1`.** `answer = len / V * V`
 (src/westmere/implementation.cpp:1087); the long path when `answer >= 2048`
 (src/westmere/implementation.cpp:1089), `answer +=` the `sad` sums
@@ -191,7 +191,7 @@ loops `for (; i + 2 * V <= len; i += 2 * V)` (src/westmere/implementation.cpp:11
 and `for (; i + V <= len; i += V)` (src/westmere/implementation.cpp:1134) add
 `count_ones(movemask)`; haswell has only the single loop
 (src/haswell/implementation.cpp:1301). Then `answer +` the scalar function on
-the rest (src/westmere/implementation.cpp:1140-1141). The westmere double loop
+the rest (src/westmere/implementation.cpp:1146-1147). The westmere double loop
 counts the same two vectors per iteration as two single iterations, and the
 two short loops together run `len / V` vectors (`short_count`). -/
 def latin1X (V : Nat) (xs : List Nat) : Nat :=
