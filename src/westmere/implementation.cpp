@@ -31,9 +31,6 @@ must_be_2_3_continuation(const simd8<uint8_t> prev2,
 #endif // SIMDUTF_FEATURE_UTF8 && (SIMDUTF_FEATURE_UTF16 ||
        // SIMDUTF_FEATURE_LATIN1)
 
-#if SIMDUTF_FEATURE_UTF16
-  #include "westmere/sse_utf16fix.cpp"
-#endif // SIMDUTF_FEATURE_UTF16
 #if SIMDUTF_FEATURE_UTF16 || SIMDUTF_FEATURE_DETECT_ENCODING
   #include "westmere/sse_validate_utf16.cpp"
 #endif // SIMDUTF_FEATURE_UTF16 || SIMDUTF_FEATURE_DETECT_ENCODING
@@ -148,6 +145,17 @@ must_be_2_3_continuation(const simd8<uint8_t> prev2,
   #include "westmere/sse_detect_encodings.cpp"
   #include "generic/detect_encodings.h"
 #endif // SIMDUTF_FEATURE_DETECT_ENCODING
+
+#if SIMDUTF_FEATURE_UTF16
+  #include "generic/utf16/to_well_formed_blocks.h"
+namespace simdutf {
+namespace SIMDUTF_IMPLEMENTATION {
+namespace {
+  #include "westmere/sse_utf16fix.cpp"
+} // unnamed namespace
+} // namespace SIMDUTF_IMPLEMENTATION
+} // namespace simdutf
+#endif // SIMDUTF_FEATURE_UTF16
 
 //
 // Implementation-specific overrides

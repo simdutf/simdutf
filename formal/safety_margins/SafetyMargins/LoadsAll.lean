@@ -233,7 +233,7 @@ theorem westmere_utf32tolatin1_err_tied :
 /-- src/generic/utf16/change_endianness.h:10, `pos < size / 32 * 32`:
 `simd16x32` at `in + pos` (:11), four 16-byte loads, 32 units
 (src/simdutf/westmere/simd16-inl.h:163-167). Called by the westmere
-`change_endianness_utf16`, src/westmere/implementation.cpp:1071. -/
+`change_endianness_utf16`, src/westmere/implementation.cpp:1079. -/
 def westmere_changeEndianness : Loop :=
   { B := 32,
     m := 0,
@@ -245,7 +245,7 @@ theorem westmere_changeEndianness_tied :
     westmere_changeEndianness.N = need 32 0 false ∧ westmere_changeEndianness.Reads (need 32 0 false) :=
   ⟨Arch.Westmere.cur_changeEndianness, rfl, reads_of_fits _ _ (by decide)⟩
 
-/-- src/westmere/sse_utf16fix.cpp:66 and :72, `for (i = 1; i + 8 < n; i += 8)`:
+/-- src/westmere/sse_utf16fix.cpp:73 and :79, `for (i = 1; i + 8 < n; i += 8)`:
 the block loads 8 units at `in` and, behind the cursor, 8 units at `in - 1`
 (`Utf16Fix.westmereAcc`). The cursor is at least 1. -/
 def westmere_utf16fix : Loop :=
@@ -396,7 +396,7 @@ theorem haswell_swap16_tied :
     haswell_swap16.N = need 32 0 false ∧ haswell_swap16.Reads (need 32 0 false) :=
   ⟨Arch.Haswell.cur_swap16, rfl, reads_of_fits _ _ (by decide)⟩
 
-/-- src/haswell/avx2_utf16fix.cpp:177 and :183, `for (i = 1; i + 16 < n; i += 16)`:
+/-- src/haswell/avx2_utf16fix.cpp:163 and :169, `for (i = 1; i + 16 < n; i += 16)`:
 16 units at `in` and, behind the cursor, at `in - 1`
 (`Utf16Fix.haswellAcc`). -/
 def haswell_utf16fix : Loop :=

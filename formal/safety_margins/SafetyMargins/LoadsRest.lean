@@ -342,16 +342,16 @@ def v_utf16_ascii : Loop := { B := 32, m := 0, strict := false, loads := [(0, 32
 theorem as_ascii_test (pos size : Nat) (hm : pos % 32 = 0) (h : pos < size / 32 * 32) :
     pos + 32 ≤ size := by omega
 
-/-- `validate_utf16_blocks`, haswell and westmere (src/haswell/implementation.cpp:265,
-src/westmere/implementation.cpp:248), src/generic/utf16/validate_utf16_blocks.h:71-146,
+/-- `validate_utf16_blocks`, haswell and westmere (src/haswell/implementation.cpp:266,
+src/westmere/implementation.cpp:256), src/generic/utf16/validate_utf16_blocks.h:126-201,
 with blocks of `4 N` units, `N` = 16 or 8 units per register. Screening loads two
-blocks (:132, :105) or one (:136, :99) at the cursor. -/
+blocks (:187, :160) or one (:191, :154) at the cursor. -/
 def v_utf16_screen2 (N : Nat) : Loop :=
   { B := 8 * N, m := 0, strict := false, loads := (List.range 8).map fun j => (j * N, N) }
 def v_utf16_screen1 (N : Nat) : Loop :=
   { B := 4 * N, m := 0, strict := false, loads := (List.range 4).map fun j => (j * N, N) }
 
-/-- One block of `utf16_all_paired` (src/generic/utf16/validate_utf16_blocks.h:62-63):
+/-- One block of `utf16_all_paired` (src/generic/utf16/validate_utf16_blocks.h:114-115):
 the registers at `j N` and at `j N - 1`. The cursor is at least 1. -/
 def v_utf16_paired (N : Nat) : Loop :=
   { B := 4 * N, m := 0, strict := false,
@@ -360,10 +360,10 @@ def v_utf16_paired (N : Nat) : Loop :=
     back := [(1, N)], start := 1 }
 
 /-- Cursors of src/generic/utf16/validate_utf16_blocks.h, `B` = 64 or 32 units per block.
-* The first block of pairs is at 1, for `size > B` (:76-78).
-* The aligned start is in `[1, 2 B]`, for `size >= 8 B` (:127-130).
-* Block `k` of a run of at most `(size - i) / B` blocks fits (:85-89).
-* The last block is at `size - B`, at least 1 (:113-114), as `B <= i < size`. -/
+* The first block of pairs is at 1, for `size > B` (:131-133).
+* The aligned start is in `[1, 2 B]`, for `size >= 8 B` (:182-185).
+* Block `k` of a run of at most `(size - i) / B` blocks fits (:140-144).
+* The last block is at `size - B`, at least 1 (:168-169), as `B <= i < size`. -/
 theorem utf16_blocks_cursors (B size off i k : Nat) (hB : B = 64 ∨ B = 32) (ho : off < 64) :
     (B ≤ size → size ≠ B → 1 + B ≤ size) ∧
     (8 * B ≤ size → 1 ≤ 2 * B - off / 2 ∧ 2 * B - off / 2 ≤ size) ∧

@@ -44,12 +44,64 @@ utf16_no_surrogate_in_2_blocks(const char16_t *input) {
       utf16_probe_block(input).min_val(utf16_probe_block(input + utf16_block)));
 }
 
+template <endianness big_endian>
+simdutf_really_inline simd8<uint8_t> utf16_high_bytes(const char16_t *input) {
+  const simd16<uint16_t> a(input);
+  const simd16<uint16_t> b(input + simd16<uint16_t>::ELEMENTS);
+  if (!match_system(big_endian)) {
+    return simd16<uint16_t>::pack(a & uint16_t(0xff), b & uint16_t(0xff));
+  }
+  return simd16<uint16_t>::pack(a.template shr<8>(), b.template shr<8>());
+}
+
+// Loads the whole block before the first store, because a load that follows a
+// store to an address with the same low bits is slow.
+simdutf_really_inline void utf16_copy_block(const char16_t *in, char16_t *out) {
+  constexpr size_t N = simd16<uint16_t>::ELEMENTS;
+  const simd16<uint16_t> v0(in);
+  const simd16<uint16_t> v1(in + N);
+  const simd16<uint16_t> v2(in + 2 * N);
+  const simd16<uint16_t> v3(in + 3 * N);
+  v0.store(reinterpret_cast<uint16_t *>(out));
+  v1.store(reinterpret_cast<uint16_t *>(out + N));
+  v2.store(reinterpret_cast<uint16_t *>(out + 2 * N));
+  v3.store(reinterpret_cast<uint16_t *>(out + 3 * N));
+}
+
+template <endianness big_endian, bool copy>
+simdutf_really_inline bool utf16_all_paired_packed(const char16_t *input,
+                                                   size_t blocks,
+                                                   char16_t *output) {
+  constexpr size_t N = simd16<uint16_t>::ELEMENTS;
+  simd8<bool> previous =
+      simd8<bool>(scalar::utf16::is_high_surrogate<big_endian>(input[-1]));
+  simd8<bool> mismatch = simd8<bool>(false);
+  for (size_t b = 0; b < blocks; b++, input += utf16_block) {
+    for (size_t j = 0; j < utf16_block; j += 2 * N) {
+      const simd8<uint8_t> top =
+          utf16_high_bytes<big_endian>(input + j) & uint8_t(0xfc);
+      const simd8<bool> high = top == uint8_t(0xd8);
+      const simd8<bool> low = top == uint8_t(0xdc);
+      mismatch = mismatch | (high.template prev<1>(previous) ^ low);
+      previous = high;
+    }
+    if (copy) {
+      utf16_copy_block(input, output + b * utf16_block);
+    }
+  }
+  return mismatch.to_bitmask() == 0;
+}
+
 // Whether every unit is a low surrogate if and only if the one before it is a
 // high surrogate. Loads the unit before the input.
-template <endianness big_endian>
+template <endianness big_endian, bool copy = false>
 simdutf_really_inline bool utf16_all_paired(const char16_t *input,
-                                            size_t blocks) {
+                                            size_t blocks,
+                                            char16_t *output = nullptr) {
   constexpr size_t N = simd16<uint16_t>::ELEMENTS;
+  if (N == 8) {
+    return utf16_all_paired_packed<big_endian, copy>(input, blocks, output);
+  }
   const simd16<uint16_t> fc(
       uint16_t(scalar::utf16::swap_if_needed<big_endian>(char16_t(0xfc00))));
   const simd16<uint16_t> high(
@@ -62,6 +114,9 @@ simdutf_really_inline bool utf16_all_paired(const char16_t *input,
       const simd16<uint16_t> before(input + j - 1);
       const simd16<uint16_t> current(input + j);
       mismatch = mismatch | (((before & fc) == high) ^ ((current & fc) == low));
+    }
+    if (copy) {
+      utf16_copy_block(input, output + b * utf16_block);
     }
   }
   return mismatch.to_bitmask() == 0;

@@ -140,22 +140,6 @@ void utf16fix_sse(const char16_t *in, size_t n, char16_t *out) {
 }
 
 template <endianness big_endian>
-simdutf_never_inline void utf16fix_in_place_avx(char16_t *buf, size_t n) {
-  const char16_t replacement = scalar::utf16::replacement<big_endian>();
-  if (scalar::utf16::is_low_surrogate<big_endian>(buf[0])) {
-    buf[0] = replacement;
-  }
-  const size_t done = utf16::validate_utf16_blocks<big_endian>(buf, n);
-  for (size_t i = done > 1 ? done : 1; i + 16 < n; i += 16) {
-    utf16fix_block<big_endian, true>(buf + i, buf + i);
-  }
-  utf16fix_block<big_endian, true>(buf + n - 16, buf + n - 16);
-  if (scalar::utf16::is_high_surrogate<big_endian>(buf[n - 1])) {
-    buf[n - 1] = replacement;
-  }
-}
-
-template <endianness big_endian>
 void utf16fix_avx(const char16_t *in, size_t n, char16_t *out) {
   const char16_t replacement = scalar::utf16::replacement<big_endian>();
   size_t i;
@@ -164,8 +148,10 @@ void utf16fix_avx(const char16_t *in, size_t n, char16_t *out) {
     utf16fix_sse<big_endian>(in, n, out);
     return;
   }
-  if (in == out && n >= 512) {
-    utf16fix_in_place_avx<big_endian>(out, n);
+  if (n >= utf16::to_well_formed_min_size &&
+      (in == out
+           ? utf16::to_well_formed_blocks<big_endian, true>(in, n, out)
+           : utf16::to_well_formed_blocks<big_endian, false>(in, n, out))) {
     return;
   }
 

@@ -58,6 +58,13 @@ void utf16fix_sse(const char16_t *in, size_t n, char16_t *out) {
     return;
   }
 
+  if (n >= utf16::to_well_formed_min_size &&
+      (in == out
+           ? utf16::to_well_formed_blocks<big_endian, true>(in, n, out)
+           : utf16::to_well_formed_blocks<big_endian, false>(in, n, out))) {
+    return;
+  }
+
   out[0] =
       scalar::utf16::is_low_surrogate<big_endian>(in[0]) ? replacement : in[0];
 
