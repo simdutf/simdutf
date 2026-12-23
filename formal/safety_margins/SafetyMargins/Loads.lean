@@ -122,16 +122,16 @@ scalar fallback `forward = 7` (:169-174). -/
 def westmere_utf32to16_err : LoopLoads :=
   { B := 8, m := 0, strict := false, loads := [(0, 4), (4, 4)], scalarCap := some 7 }
 
-/-- src/haswell/avx2_convert_utf32_to_utf16.cpp:63, `end - buf >= 16`:
-`_mm256_loadu_si256` at `buf` and `buf + 8` (:64-65). The blocks with pairs
-load the same (:94-95), with 4 more units left (:87). -/
+/-- src/haswell/avx2_convert_utf32_to_utf16.cpp:78, `end - buf >= 16`:
+`_mm256_loadu_si256` at `buf` and `buf + 8` (:79-80). The blocks with pairs
+load the same (:125-126), with 4 more units left (:102). -/
 def haswell_utf32to16 : LoopLoads :=
   { B := 16, m := 0, strict := false, loads := [(0, 8), (8, 8)] }
 
-/-- src/haswell/avx2_convert_utf32_to_utf16.cpp:108, `end - buf >= 8 + 4`:
-`_mm256_loadu_si256(buf)` (:109). -/
+/-- src/haswell/avx2_convert_utf32_to_utf16.cpp:139, `end - buf >= 8`:
+`_mm256_loadu_si256(buf)` (:140). -/
 def haswell_utf32to16_tail : LoopLoads :=
-  { B := 8, m := 4, strict := false, loads := [(0, 8)] }
+  { B := 8, m := 0, strict := false, loads := [(0, 8)] }
 
 /-! ## Latin-1 → UTF-8 -/
 
@@ -173,7 +173,7 @@ theorem table :
     allLoops.map (fun l => (l.guaranteed, l.reach)) =
       [(20, 8), (20, 8), (28, 16), (20, 8),
        (28, 16), (20, 16), (8, 8),
-       (16, 16), (12, 8), (24, 16), (24, 16), (16, 16),
+       (16, 16), (8, 8), (24, 16), (24, 16), (16, 16),
        (96, 64)] := by decide
 
 /-- Every load of every loop ends within the `B` units the iteration

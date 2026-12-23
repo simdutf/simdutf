@@ -107,14 +107,21 @@ theorem wit_utf32to8 :
 
 /-! ## UTF-32 to UTF-16 -/
 
-/-- src/haswell/avx2_convert_utf32_to_utf16.cpp:50-118. While `end - buf >= 16`
-(line 63), the BMP path stores exactly 16 units (line 117). Otherwise, blocks of
-16 while 4 more units are left (lines 87-104): four stores of 8 (lines 32, 34),
-one per group of 4 units, at L of 0, 4, 8 and 12 units. Then `end - buf >= 8 + 4`
-(line 108): two stores of 8. The rest is scalar code, from the units left. -/
+/-- src/haswell/avx2_convert_utf32_to_utf16.cpp:64-155. While `end - buf >= 16`
+(line 78), the BMP path stores exactly 16 units (line 93). Otherwise, blocks of
+16 while 4 more units are left (lines 102-135): four stores of 8 (lines 32, 34),
+one per group of 4 units, at L of 0, 4, 8 and 12 units. In both loops, 8 units
+without pairs may be one store of exactly 8 (line 57). Then `end - buf >= 8`
+(line 139): one store of exactly 8, or, with pairs, two stores of 8 if
+`end - buf >= 8 + 4` (line 147). The rest is scalar code, from the units left. -/
 def utf32to16_bmp : List Iter := [{ consumed := 16, stores := [.rel 0 16] }]
 def utf32to16 : List Iter :=
-  utf32to16_bmp ++ [{ consumed := 16, stores := [.rel 0 8, .rel 4 8, .rel 8 8, .rel 12 8] }]
+  utf32to16_bmp ++ [{ consumed := 16, stores := [.rel 0 8, .rel 4 8, .rel 8 8, .rel 12 8] },
+    { consumed := 16, stores := [.rel 0 8, .rel 8 8, .rel 12 8] },
+    { consumed := 16, stores := [.rel 0 8, .rel 4 8, .rel 8 8] }]
+def utf32to16_tail_bmp : List Iter := [{ consumed := 8, stores := [.rel 0 8] }]
+theorem ok_utf32to16_tail_bmp : utf32to16_tail_bmp.all (Iter.ok (need 8 0 false)) = true := by
+  decide
 def utf32to16_tail : List Iter := [{ consumed := 8, stores := [.rel 0 8, .rel 4 8] }]
 theorem m_utf32to16 : optimalMargin 16 false utf32to16 = 4 := by decide
 theorem m_utf32to16_tail : optimalMargin 8 false utf32to16_tail = 4 := by decide

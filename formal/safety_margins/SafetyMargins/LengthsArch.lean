@@ -74,8 +74,8 @@ theorem blk32to16_eq (N : Nat) (f : Nat → Nat) :
 /-- westmere: the loop `for (; pos + 4 <= length; pos += 4)` (src/westmere/implementation.cpp:1249),
 `count += 4 + (16 - count_ones(bitmask)) / 4` (:1251-1256), then the scalar
 `utf16_length_from_utf32` (:1258-1259). haswell: the loop
-`for (; pos + 8 <= length; pos += 8)` (src/haswell/implementation.cpp:1329),
-`count += 8 + (32 - count_ones(bitmask)) / 4` (:1330-1336), then :1338-1339. -/
+`for (; pos + 8 <= length; pos += 8)` (src/haswell/implementation.cpp:1337),
+`count += 8 + (32 - count_ones(bitmask)) / 4` (:1338-1344), then :1346-1347. -/
 def x86_16of32 (N : Nat) (xs : List Nat) : Nat :=
   sumTo (fun b => blk32to16 N (fun i => g xs (b * N + i))) (xs.length / N) +
     scal sc16of32 (xs.drop (xs.length / N * N))
@@ -182,7 +182,7 @@ theorem short_count (n : Nat) :
     n / 32 * 32 + (n - n / 32 * 32) / 16 * 16 = n / 16 * 16 := by omega
 
 /-- **westmere (`V = 16`, src/westmere/implementation.cpp:1084-1141) and
-haswell (`V = 32`, src/haswell/implementation.cpp:1210-1264)
+haswell (`V = 32`, src/haswell/implementation.cpp:1218-1272)
 `utf8_length_from_latin1`.** `answer = len / V * V`
 (src/westmere/implementation.cpp:1087); the long path when `answer >= 2048`
 (src/westmere/implementation.cpp:1089), `answer +=` the `sad` sums
@@ -190,7 +190,7 @@ haswell (`V = 32`, src/haswell/implementation.cpp:1210-1264)
 loops `for (; i + 2 * V <= len; i += 2 * V)` (src/westmere/implementation.cpp:1126)
 and `for (; i + V <= len; i += V)` (src/westmere/implementation.cpp:1134) add
 `count_ones(movemask)`; haswell has only the single loop
-(src/haswell/implementation.cpp:1256). Then `answer +` the scalar function on
+(src/haswell/implementation.cpp:1264). Then `answer +` the scalar function on
 the rest (src/westmere/implementation.cpp:1140-1141). The westmere double loop
 counts the same two vectors per iteration as two single iterations, and the
 two short loops together run `len / V` vectors (`short_count`). -/

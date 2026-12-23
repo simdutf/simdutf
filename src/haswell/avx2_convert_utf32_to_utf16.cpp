@@ -46,6 +46,20 @@ simdutf_really_inline __m256i avx2_invalid_utf32(const __m256i in) {
                          _mm256_xor_si256(valid_range, _mm256_set1_epi32(-1)));
 }
 
+template <endianness big_endian>
+simdutf_really_inline char16_t *avx2_write_utf16_bmp(const __m256i in,
+                                                     char16_t *utf16_output) {
+  __m128i packed = _mm_packus_epi32(_mm256_castsi256_si128(in),
+                                    _mm256_extracti128_si256(in, 1));
+  if (big_endian == endianness::BIG) {
+    const __m128i swap =
+        _mm_setr_epi8(1, 0, 3, 2, 5, 4, 7, 6, 9, 8, 11, 10, 13, 12, 15, 14);
+    packed = _mm_shuffle_epi8(packed, swap);
+  }
+  _mm_storeu_si128(reinterpret_cast<__m128i *>(utf16_output), packed);
+  return utf16_output + 8;
+}
+
 // Stops before a block that has an invalid code point.
 template <endianness big_endian>
 std::pair<const char32_t *, char16_t *>
@@ -53,6 +67,7 @@ avx2_convert_utf32_to_utf16(const char32_t *buf, size_t len,
                             char16_t *utf16_output) {
   const char32_t *end = buf + len;
   const char32_t *after_pairs = nullptr;
+  size_t run = 1;
   const __m256i v_ffff0000 = _mm256_set1_epi32(int32_t(0xffff0000));
   const __m256i v_f800 = _mm256_set1_epi16(int16_t(0xf800));
   const __m256i v_d800 = _mm256_set1_epi16(int16_t(0xd800));
@@ -81,14 +96,30 @@ avx2_convert_utf32_to_utf16(const char32_t *buf, size_t len,
       continue;
     }
 
-    // At least one code point above U+FFFF. If the block before had one too, do
-    // several blocks without looking for text that has none.
-    // safety margin of 4 proved in formal/safety_margins
+    // At least one code point above U+FFFF. While the block before had one too,
+    // do more and more blocks without looking for text that has none. safety
+    // margin of 4 proved in formal/safety_margins
     size_t blocks = size_t(end - buf - 4) / 16;
     if (blocks == 0) {
       break;
     }
-    const size_t run = buf == after_pairs ? 8 : 1;
+    run = buf != after_pairs ? 1 : run < 8 ? 2 * run : run;
+    if (run == 1) {
+      const __m256i invalid =
+          _mm256_or_si256(avx2_invalid_utf32(in0), avx2_invalid_utf32(in1));
+      if (simdutf_unlikely(!_mm256_testz_si256(invalid, invalid))) {
+        return std::make_pair(buf, utf16_output);
+      }
+      utf16_output = _mm256_testz_si256(in0, v_ffff0000)
+                         ? avx2_write_utf16_bmp<big_endian>(in0, utf16_output)
+                         : avx2_write_utf16<big_endian>(in0, utf16_output);
+      utf16_output = _mm256_testz_si256(in1, v_ffff0000)
+                         ? avx2_write_utf16_bmp<big_endian>(in1, utf16_output)
+                         : avx2_write_utf16<big_endian>(in1, utf16_output);
+      buf += 16;
+      after_pairs = buf;
+      continue;
+    }
     blocks = blocks < run ? blocks : run;
     do {
       const __m256i a = _mm256_loadu_si256((const __m256i *)buf);
@@ -105,13 +136,19 @@ avx2_convert_utf32_to_utf16(const char32_t *buf, size_t len,
     after_pairs = buf;
   }
 
-  while (end - buf >= 8 + 4) {
+  while (end - buf >= 8) {
     const __m256i in = _mm256_loadu_si256((const __m256i *)buf);
     const __m256i invalid = avx2_invalid_utf32(in);
     if (simdutf_unlikely(!_mm256_testz_si256(invalid, invalid))) {
       break;
     }
-    utf16_output = avx2_write_utf16<big_endian>(in, utf16_output);
+    if (_mm256_testz_si256(in, v_ffff0000)) {
+      utf16_output = avx2_write_utf16_bmp<big_endian>(in, utf16_output);
+    } else if (end - buf >= 8 + 4) {
+      utf16_output = avx2_write_utf16<big_endian>(in, utf16_output);
+    } else {
+      break;
+    }
     buf += 8;
   }
   return std::make_pair(buf, utf16_output);

@@ -1003,6 +1003,10 @@ simdutf_really_inline result convert_utf32_to_utf16_with_errors(
 
 simdutf_warn_unused size_t implementation::convert_utf32_to_utf16le(
     const char32_t *buf, size_t len, char16_t *utf16_output) const noexcept {
+  if (len < 8) {
+    return scalar::utf32_to_utf16::convert<endianness::LITTLE>(buf, len,
+                                                               utf16_output);
+  }
   const result r =
       haswell::convert_utf32_to_utf16_with_errors<endianness::LITTLE>(
           buf, len, utf16_output);
@@ -1011,6 +1015,10 @@ simdutf_warn_unused size_t implementation::convert_utf32_to_utf16le(
 
 simdutf_warn_unused size_t implementation::convert_utf32_to_utf16be(
     const char32_t *buf, size_t len, char16_t *utf16_output) const noexcept {
+  if (len < 8) {
+    return scalar::utf32_to_utf16::convert<endianness::BIG>(buf, len,
+                                                            utf16_output);
+  }
   const result r = haswell::convert_utf32_to_utf16_with_errors<endianness::BIG>(
       buf, len, utf16_output);
   return r.error == error_code::SUCCESS ? r.count : 0;
