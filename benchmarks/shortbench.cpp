@@ -418,9 +418,10 @@ bool takes_utf8(const std::string &name) {
 
 bool is_continuation(char c) { return (uint8_t(c) & 0xc0) == 0x80; }
 
-std::vector<std::span<const char>>
-random_slices(const std::vector<char> &data, size_t min_size, size_t max_size,
-              size_t count, uint32_t seed, bool utf8) {
+std::vector<std::span<const char>> random_slices(const std::vector<char> &data,
+                                                 size_t min_size,
+                                                 size_t max_size, size_t count,
+                                                 uint32_t seed, bool utf8) {
   std::mt19937 gen(seed);
   std::uniform_int_distribution<size_t> size_dist(min_size, max_size);
   std::vector<std::span<const char>> slices;
@@ -601,14 +602,13 @@ int main(int argc, char *argv[]) {
         return EXIT_FAILURE;
       }
       std::vector<char> output(4 * max_size);
-      printf("# Random sizes on %s, current system: %.*s\n",
-             input_desc.c_str(),
+      printf("# Random sizes on %s, current system: %.*s\n", input_desc.c_str(),
              int(simdutf::get_active_implementation()->name().size()),
              simdutf::get_active_implementation()->name().data());
       if (all_functions) {
         for (const auto &func : available_functions) {
-          bench_random(func, data, output, random_min, random_max,
-                       random_count, seed, has_events);
+          bench_random(func, data, output, random_min, random_max, random_count,
+                       seed, has_events);
         }
       } else {
         bench_random(*selected_func, data, output, random_min, random_max,

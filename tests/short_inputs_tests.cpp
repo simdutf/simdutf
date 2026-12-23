@@ -73,8 +73,7 @@ void put(guarded<T> &buffer, const std::vector<T> &content) {
 template <typename T>
 bool same(const T *output, const std::vector<T> &expected) {
   return expected.empty() ||
-         std::memcmp(output, expected.data(), expected.size() * sizeof(T)) ==
-             0;
+         std::memcmp(output, expected.data(), expected.size() * sizeof(T)) == 0;
 }
 
 void fail(const char *what, const char *mode, size_t length) {
@@ -359,19 +358,17 @@ void check_utf8(const simdutf::implementation &impl,
     CHECK(n == (valid ? utf16_length : 0), "convert_utf8_to_utf16 length");
     if (valid) {
       CHECK(same(out.data(), to_utf16(cps, big)), "convert_utf8_to_utf16");
-      const size_t m =
-          big ? impl.convert_valid_utf8_to_utf16be(in.data(), length,
-                                                   out.data())
-              : impl.convert_valid_utf8_to_utf16le(in.data(), length,
-                                                   out.data());
+      const size_t m = big ? impl.convert_valid_utf8_to_utf16be(
+                                 in.data(), length, out.data())
+                           : impl.convert_valid_utf8_to_utf16le(
+                                 in.data(), length, out.data());
       CHECK(m == utf16_length && same(out.data(), to_utf16(cps, big)),
             "convert_valid_utf8_to_utf16");
     }
-    const auto e =
-        big ? impl.convert_utf8_to_utf16be_with_errors(in.data(), length,
-                                                       out.data())
-            : impl.convert_utf8_to_utf16le_with_errors(in.data(), length,
-                                                       out.data());
+    const auto e = big ? impl.convert_utf8_to_utf16be_with_errors(
+                             in.data(), length, out.data())
+                       : impl.convert_utf8_to_utf16le_with_errors(
+                             in.data(), length, out.data());
     CHECK((e.error == simdutf::error_code::SUCCESS) == valid,
           "convert_utf8_to_utf16_with_errors");
   }
@@ -466,8 +463,8 @@ void check_utf16(const simdutf::implementation &impl,
   if (!valid) {
     return;
   }
-  CHECK((big ? impl.count_utf16be(p, length)
-             : impl.count_utf16le(p, length)) == cps.size(),
+  CHECK((big ? impl.count_utf16be(p, length) : impl.count_utf16le(p, length)) ==
+            cps.size(),
         "count_utf16");
   const std::vector<char> utf8 = to_utf8(cps);
   CHECK((big ? impl.utf8_length_from_utf16be(p, length)
@@ -480,8 +477,7 @@ void check_utf16(const simdutf::implementation &impl,
     guarded<char> out(utf8.size());
     const size_t n = big ? impl.convert_utf16be_to_utf8(p, length, out.data())
                          : impl.convert_utf16le_to_utf8(p, length, out.data());
-    CHECK(n == utf8.size() && same(out.data(), utf8),
-          "convert_utf16_to_utf8");
+    CHECK(n == utf8.size() && same(out.data(), utf8), "convert_utf16_to_utf8");
   }
   {
     guarded<char32_t> out(cps.size());
