@@ -366,16 +366,15 @@ theorem haswell_utf16to8_tied :
     haswell_utf16to8.N = need 16 12 false ∧ haswell_utf16to8.Reads (need 16 12 false) :=
   ⟨Arch.Haswell.cur_utf16to8, rfl, reads_of_fits _ _ (by decide)⟩
 
-/-- src/haswell/avx2_convert_utf32_to_utf8.cpp:15 (plain) and :297
+/-- src/haswell/avx2_convert_utf32_to_utf8.cpp:105 (plain) and :356
 (`_with_errors`), `end - buf >= 16 + 12`: `_mm256_loadu_si256(buf)` and
-`(__m256i *)buf + 1` (:16-17, :298-299); scalar fallback `forward = 15`,
-`buf[k]` (:234-240, :529-535). -/
+`(__m256i *)buf + 1` (:106-107, :357-358). The blocks with a code point above
+U+FFFF have the same loop test and loads (:49-51). -/
 def haswell_utf32to8 : Loop :=
   { B := 16,
     m := 12,
     strict := false,
-    loads := [(0, 8), (8, 8)],
-    clamped := [(0, 15)] }
+    loads := [(0, 8), (8, 8)] }
 
 theorem haswell_utf32to8_tied :
     Arch.Haswell.utf32to8.all (Iter.ok (need 16 12 false)) = true ∧

@@ -1,5 +1,103 @@
-std::pair<const char32_t *, char *>
-sse_convert_utf32_to_utf8(const char32_t *buf, size_t len, char *utf8_output) {
+// Any length: each code point is spread over the four bytes of its lane, with
+// the last UTF-8 byte in the most significant byte. The two bits of the length
+// minus one are in the most significant bits of the 16-bit halves of codes.
+simdutf_really_inline __m128i sse_expand_utf32_to_utf8(const __m128i in,
+                                                       __m128i &codes) {
+  const __m128i two = _mm_cmpgt_epi32(in, _mm_set1_epi32(0x7f));
+  const __m128i three = _mm_cmpgt_epi32(in, _mm_set1_epi32(0x7ff));
+  const __m128i four = _mm_cmpgt_epi32(in, _mm_set1_epi32(0xffff));
+  codes = _mm_blend_epi16(_mm_xor_si128(_mm_xor_si128(two, three), four), three,
+                          0xaa);
+
+  const __m128i ascii = _mm_slli_epi32(in, 24);
+  __m128i bytes = _mm_or_si128(
+      _mm_or_si128(
+          _mm_and_si128(ascii, _mm_set1_epi32(0x3f000000)),
+          _mm_and_si128(_mm_slli_epi32(in, 10), _mm_set1_epi32(0x003f0000))),
+      _mm_or_si128(
+          _mm_and_si128(_mm_srli_epi32(in, 4), _mm_set1_epi32(0x00003f00)),
+          _mm_srli_epi32(in, 18)));
+  // 0x80c00000, 0x8080e000 or 0x808080f0
+  const __m128i markers = _mm_xor_si128(
+      _mm_xor_si128(_mm_set1_epi32(int32_t(0x80c00000)),
+                    _mm_and_si128(three, _mm_set1_epi32(0x0040e000))),
+      _mm_and_si128(four, _mm_set1_epi32(0x000060f0)));
+  bytes = _mm_or_si128(bytes, markers);
+  return _mm_blendv_epi8(ascii, bytes, two);
+}
+
+simdutf_really_inline char *sse_pack_utf32_to_utf8(const __m128i bytes,
+                                                   const uint8_t code,
+                                                   char *utf8_output) {
+  const uint8_t *row = tables::utf32_to_utf8::pack_utf32_to_utf8[code];
+  _mm_storeu_si128(
+      reinterpret_cast<__m128i *>(utf8_output),
+      _mm_shuffle_epi8(
+          bytes, _mm_loadu_si128(reinterpret_cast<const __m128i *>(row + 1))));
+  return utf8_output + row[0];
+}
+
+// Converts blocks of 16 code points from one that has a code point above
+// U+FFFF. If the next one has one too, does several blocks before looking
+// again. Stops before a block that has an invalid code point. There must be 12
+// code points left after each block, as proved in formal/safety_margins.
+simdutf_never_inline std::pair<const char32_t *, char *>
+sse_convert_utf32_to_utf8_any_length(const char32_t *buf, const char32_t *end,
+                                     char *utf8_output) {
+  size_t blocks = 1;
+  while (end - buf >= 16 + 12) {
+    if (blocks == 0) {
+      const __m128i *ptr = reinterpret_cast<const __m128i *>(buf);
+      const __m128i any = _mm_or_si128(
+          _mm_or_si128(_mm_loadu_si128(ptr), _mm_loadu_si128(ptr + 1)),
+          _mm_or_si128(_mm_loadu_si128(ptr + 2), _mm_loadu_si128(ptr + 3)));
+      if (_mm_testz_si128(any, _mm_set1_epi32(int32_t(0xffff0000)))) {
+        break;
+      }
+      blocks = 8;
+    }
+    blocks--;
+    __m128i in[4], bytes[4], codes[4];
+    __m128i max = _mm_set1_epi32(0x10ffff);
+    __m128i surrogates = _mm_setzero_si128();
+    for (size_t i = 0; i < 4; i++) {
+      in[i] = _mm_loadu_si128((const __m128i *)(buf + 4 * i));
+      max = _mm_max_epu32(max, in[i]);
+      surrogates = _mm_or_si128(
+          surrogates,
+          _mm_cmpeq_epi32(
+              _mm_and_si128(in[i], _mm_set1_epi32(int32_t(0xfffff800))),
+              _mm_set1_epi32(0xd800)));
+    }
+    const __m128i in_range = _mm_cmpeq_epi32(max, _mm_set1_epi32(0x10ffff));
+    if (simdutf_unlikely(_mm_movemask_epi8(_mm_andnot_si128(
+                             surrogates, in_range)) != 0xffff)) {
+      break;
+    }
+    for (size_t i = 0; i < 4; i++) {
+      bytes[i] = sse_expand_utf32_to_utf8(in[i], codes[i]);
+    }
+    const uint32_t codes01 =
+        uint32_t(_mm_movemask_epi8(_mm_packs_epi16(codes[0], codes[1])));
+    const uint32_t codes23 =
+        uint32_t(_mm_movemask_epi8(_mm_packs_epi16(codes[2], codes[3])));
+    utf8_output =
+        sse_pack_utf32_to_utf8(bytes[0], uint8_t(codes01), utf8_output);
+    utf8_output =
+        sse_pack_utf32_to_utf8(bytes[1], uint8_t(codes01 >> 8), utf8_output);
+    utf8_output =
+        sse_pack_utf32_to_utf8(bytes[2], uint8_t(codes23), utf8_output);
+    utf8_output =
+        sse_pack_utf32_to_utf8(bytes[3], uint8_t(codes23 >> 8), utf8_output);
+    buf += 16;
+  }
+  return std::make_pair(buf, utf8_output);
+}
+
+// Stops at a block that has a code point above U+FFFF.
+simdutf_never_inline std::pair<const char32_t *, char *>
+sse_convert_utf32_to_utf8_bmp(const char32_t *buf, size_t len,
+                              char *utf8_output) {
   const char32_t *end = buf + len;
 
   const __m128i v_0000 = _mm_setzero_si128();              //__m128 = 128 bits
@@ -275,40 +373,8 @@ sse_convert_utf32_to_utf8(const char32_t *buf, size_t len, char *utf8_output) {
 
       buf += 8;
     } else {
-      // case: at least one 32-bit word produce a surrogate pair in UTF-16 <=>
-      // will produce four UTF-8 bytes Let us do a scalar fallback. It may seem
-      // wasteful to use scalar code, but being efficient with SIMD in the
-      // presence of surrogate pairs may require non-trivial tables.
-      size_t forward = 15;
-      size_t k = 0;
-      if (size_t(end - buf) < forward + 1) {
-        forward = size_t(end - buf - 1);
-      }
-      for (; k < forward; k++) {
-        uint32_t word = buf[k];
-        if ((word & 0xFFFFFF80) == 0) {
-          *utf8_output++ = char(word);
-        } else if ((word & 0xFFFFF800) == 0) {
-          *utf8_output++ = char((word >> 6) | 0b11000000);
-          *utf8_output++ = char((word & 0b111111) | 0b10000000);
-        } else if ((word & 0xFFFF0000) == 0) {
-          if (word >= 0xD800 && word <= 0xDFFF) {
-            return std::make_pair(nullptr, utf8_output);
-          }
-          *utf8_output++ = char((word >> 12) | 0b11100000);
-          *utf8_output++ = char(((word >> 6) & 0b111111) | 0b10000000);
-          *utf8_output++ = char((word & 0b111111) | 0b10000000);
-        } else {
-          if (word > 0x10FFFF) {
-            return std::make_pair(nullptr, utf8_output);
-          }
-          *utf8_output++ = char((word >> 18) | 0b11110000);
-          *utf8_output++ = char(((word >> 12) & 0b111111) | 0b10000000);
-          *utf8_output++ = char(((word >> 6) & 0b111111) | 0b10000000);
-          *utf8_output++ = char((word & 0b111111) | 0b10000000);
-        }
-      }
-      buf += k;
+      // At least one code point above U+FFFF: left to the caller.
+      break;
     }
   } // while
 
@@ -326,9 +392,10 @@ sse_convert_utf32_to_utf8(const char32_t *buf, size_t len, char *utf8_output) {
   return std::make_pair(buf, utf8_output);
 }
 
-std::pair<result, char *>
-sse_convert_utf32_to_utf8_with_errors(const char32_t *buf, size_t len,
-                                      char *utf8_output) {
+// Stops at a block that has a code point above U+FFFF.
+simdutf_never_inline std::pair<result, char *>
+sse_convert_utf32_to_utf8_bmp_with_errors(const char32_t *buf, size_t len,
+                                          char *utf8_output) {
   const char32_t *end = buf + len;
   const char32_t *start = buf;
 
@@ -543,43 +610,54 @@ sse_convert_utf32_to_utf8_with_errors(const char32_t *buf, size_t len,
 
       buf += 8;
     } else {
-      // case: at least one 32-bit word produce a surrogate pair in UTF-16 <=>
-      // will produce four UTF-8 bytes Let us do a scalar fallback. It may seem
-      // wasteful to use scalar code, but being efficient with SIMD in the
-      // presence of surrogate pairs may require non-trivial tables.
-      size_t forward = 15;
-      size_t k = 0;
-      if (size_t(end - buf) < forward + 1) {
-        forward = size_t(end - buf - 1);
-      }
-      for (; k < forward; k++) {
-        uint32_t word = buf[k];
-        if ((word & 0xFFFFFF80) == 0) {
-          *utf8_output++ = char(word);
-        } else if ((word & 0xFFFFF800) == 0) {
-          *utf8_output++ = char((word >> 6) | 0b11000000);
-          *utf8_output++ = char((word & 0b111111) | 0b10000000);
-        } else if ((word & 0xFFFF0000) == 0) {
-          if (word >= 0xD800 && word <= 0xDFFF) {
-            return std::make_pair(
-                result(error_code::SURROGATE, buf - start + k), utf8_output);
-          }
-          *utf8_output++ = char((word >> 12) | 0b11100000);
-          *utf8_output++ = char(((word >> 6) & 0b111111) | 0b10000000);
-          *utf8_output++ = char((word & 0b111111) | 0b10000000);
-        } else {
-          if (word > 0x10FFFF) {
-            return std::make_pair(
-                result(error_code::TOO_LARGE, buf - start + k), utf8_output);
-          }
-          *utf8_output++ = char((word >> 18) | 0b11110000);
-          *utf8_output++ = char(((word >> 12) & 0b111111) | 0b10000000);
-          *utf8_output++ = char(((word >> 6) & 0b111111) | 0b10000000);
-          *utf8_output++ = char((word & 0b111111) | 0b10000000);
-        }
-      }
-      buf += k;
+      // At least one code point above U+FFFF: left to the caller.
+      break;
     }
   } // while
   return std::make_pair(result(error_code::SUCCESS, buf - start), utf8_output);
+}
+
+std::pair<const char32_t *, char *>
+sse_convert_utf32_to_utf8(const char32_t *buf, size_t len, char *utf8_output) {
+  const char32_t *end = buf + len;
+  while (true) {
+    std::pair<const char32_t *, char *> ret =
+        sse_convert_utf32_to_utf8_bmp(buf, size_t(end - buf), utf8_output);
+    if (ret.first == nullptr || end - ret.first < 16 + 12) {
+      return ret;
+    }
+    buf = ret.first;
+    ret = sse_convert_utf32_to_utf8_any_length(buf, end, ret.second);
+    if (simdutf_unlikely(ret.first == buf)) {
+      return std::make_pair(nullptr, ret.second);
+    }
+    buf = ret.first;
+    utf8_output = ret.second;
+  }
+}
+
+// The count is the number of code points read. The scalar code finds the
+// position of an error after that.
+std::pair<result, char *>
+sse_convert_utf32_to_utf8_with_errors(const char32_t *buf, size_t len,
+                                      char *utf8_output) {
+  const char32_t *start = buf;
+  const char32_t *end = buf + len;
+  while (true) {
+    std::pair<result, char *> bmp = sse_convert_utf32_to_utf8_bmp_with_errors(
+        buf, size_t(end - buf), utf8_output);
+    buf += bmp.first.count;
+    if (bmp.first.error != error_code::SUCCESS || end - buf < 16 + 12) {
+      bmp.first.count = size_t(buf - start);
+      return bmp;
+    }
+    const std::pair<const char32_t *, char *> ret =
+        sse_convert_utf32_to_utf8_any_length(buf, end, bmp.second);
+    utf8_output = ret.second;
+    if (simdutf_unlikely(ret.first == buf)) {
+      return std::make_pair(result(error_code::SUCCESS, size_t(buf - start)),
+                            utf8_output);
+    }
+    buf = ret.first;
+  }
 }

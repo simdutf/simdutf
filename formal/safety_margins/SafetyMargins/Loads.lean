@@ -94,19 +94,20 @@ The scalar alignment prologue (:7, :299) tests `buf < end` per unit. -/
 def lasx_utf32to8 : LoopLoads :=
   { B := 16, m := 11, strict := true, loads := [(0, 8), (8, 8)], scalarCap := some 15 }
 
-/-- src/westmere/sse_convert_utf32_to_utf8.cpp:345, `_with_errors`,
+/-- src/westmere/sse_convert_utf32_to_utf8.cpp:412, `_with_errors`,
 `end - buf >= 16 + safety_margin`, margin 4: `_mm_loadu_si128(buf)` and
-`(__m128i *)buf + 1` (:347-348); scalar fallback `forward = 15` (:550-555). -/
+`(__m128i *)buf + 1` (:414-415). -/
 def westmere_utf32to8_err : LoopLoads :=
-  { B := 16, m := 4, strict := false, loads := [(0, 4), (4, 4)], scalarCap := some 15 }
+  { B := 16, m := 4, strict := false, loads := [(0, 4), (4, 4)] }
 
-/-- src/westmere/sse_convert_utf32_to_utf8.cpp:20, plain function (margin 12,
+/-- src/westmere/sse_convert_utf32_to_utf8.cpp:118, plain function (margin 12,
 not lowered; listed as the companion of the `_with_errors` loop):
-`(__m128i *)buf + 0, 1` (:26-28) and, when the first 8 are ASCII,
-`+ 2, 3` (:59-60); scalar fallback `forward = 15` (:282-287). -/
+`(__m128i *)buf + 0, 1` (:124-126) and, when the first 8 are ASCII,
+`+ 2, 3` (:157-158). The blocks with a code point above U+FFFF have the same
+loop test and loads (:48, :52-53, :64). -/
 def westmere_utf32to8 : LoopLoads :=
   { B := 16, m := 12, strict := false,
-    loads := [(0, 4), (4, 4), (8, 4), (12, 4)], scalarCap := some 15 }
+    loads := [(0, 4), (4, 4), (8, 4), (12, 4)] }
 
 /-! ## UTF-32 → UTF-16 -/
 
@@ -217,31 +218,14 @@ theorem lasx_utf32to8_tied :
 
 theorem westmere_utf32to8_err_tied :
     Arch.Westmere.utf32to8_err.all (Iter.ok (need 16 4 false)) = true ∧
-    (∀ n, need 16 4 false ≤ n → ∀ p ∈ westmere_utf32to8_err.loads, p.1 + p.2 ≤ n) ∧
-    (∀ r k, need 16 4 false ≤ r → k < fwd 15 r → k < r) :=
-  ⟨Arch.Westmere.ok_utf32to8_err, fits_spec _ _ (by decide),
-   scalar_ok 15 _ (by decide)⟩
+    (∀ n, need 16 4 false ≤ n → ∀ p ∈ westmere_utf32to8_err.loads, p.1 + p.2 ≤ n) :=
+  ⟨Arch.Westmere.ok_utf32to8_err, fits_spec _ _ (by decide)⟩
 
 theorem westmere_utf32to8_tied :
     Arch.Westmere.utf32to8.all (Iter.ok (need 16 12 false)) = true ∧
-    (∀ n, need 16 12 false ≤ n → ∀ p ∈ westmere_utf32to8.loads, p.1 + p.2 ≤ n) ∧
-    (∀ r k, need 16 12 false ≤ r → k < fwd 15 r → k < r) :=
-  ⟨Arch.Westmere.cur_utf32to8, fits_spec _ _ (by decide),
-   scalar_ok 15 _ (by decide)⟩
-
-/-- The westmere plain loop can move its cursor forward by 8 inside an
-iteration, when the first 8 units are ASCII and the next 8 are not
-(`buf += 8`, src/westmere/sse_convert_utf32_to_utf8.cpp:79; `in = thirdin`,
-:86); the paths that follow, and the scalar fallback (:282-288), then run
-from the shifted cursor, with `r - 8` units left. Its reads still stay
-below the `r` units the loop test guarantees: at most offset 23 of the
-iteration. -/
-theorem westmere_utf32to8_shifted :
-    ∀ r k, need 16 12 false ≤ r → k < fwd 15 (r - 8) → 8 + k < r ∧ 8 + k ≤ 23 := by
-  intro r k hr hk
-  simp only [need, strictBump] at hr
-  unfold fwd at hk
-  split at hk <;> omega
+    Arch.Westmere.utf32to8_any.all (Iter.ok (need 16 12 false)) = true ∧
+    (∀ n, need 16 12 false ≤ n → ∀ p ∈ westmere_utf32to8.loads, p.1 + p.2 ≤ n) :=
+  ⟨Arch.Westmere.cur_utf32to8, Arch.Westmere.cur_utf32to8_any, fits_spec _ _ (by decide)⟩
 
 theorem westmere_utf32to16_tied :
     Arch.Westmere.utf32to16.all (Iter.ok (need 16 4 false)) = true ∧
