@@ -77,19 +77,22 @@ theorem wit_utf16to8 :
 
 /-! ## UTF-32 to UTF-8 -/
 
-/-- src/arm64/arm_convert_utf32_to_utf8.cpp:96 (plain) and :311
+/-- src/arm64/arm_convert_utf32_to_utf8.cpp:120 (plain) and :338
 (`_with_errors`), `while (end - buf > std::ptrdiff_t(16 + 3))` (strict): 8 units per
 iteration, ASCII 8-byte store, 1/2-byte path (one 16-byte store), 1/2/3-byte
 path (16-byte stores at 0 and `L(4 units)`). Same as `Kernels.utf32to8_arm64`,
 which also allows a scalar fallback. -/
 def utf32to8 : List Iter := utf32to8_arm64
 
-/-- src/arm64/arm_convert_utf32_to_utf8.cpp:43, blocks with a code point above
-U+FFFF, `end - buf >= 16 + 12`: 16-byte stores (:30) at L of 0, 4, 8 and 12
-units. -/
+/-- src/arm64/arm_convert_utf32_to_utf8.cpp:69, blocks with a code point above
+U+FFFF, `end - buf >= 16 + 12`: 8 units at a time, 16-byte stores (:30) at L of 0
+and 4 units, or 8 bytes for ASCII (:76). ASCII blocks of 16 are one store of
+exactly 16 bytes (:52), with `end - buf > 16 + 3` (:40), here and in the loops
+above. -/
 def utf32to8_any : List Iter :=
-  [{ consumed := 16, stores := [.rel 0 16, .rel 4 16, .rel 8 16, .rel 12 16] }]
-theorem m_utf32to8_any : optimalMargin 16 false utf32to8_any = 12 := by decide
+  [{ consumed := 8, stores := [.rel 0 16, .rel 4 16] },
+   { consumed := 8, stores := [.rel 0 8] }, { consumed := 16, stores := [.rel 0 16] }]
+theorem m_utf32to8_any : optimalMargin 16 false utf32to8_any = 4 := by decide
 theorem cur_utf32to8_any : utf32to8_any.all (Iter.ok (need 16 12 false)) = true := by decide
 
 theorem m_utf32to8 : optimalMargin 16 true utf32to8 = 3 := by decide

@@ -32,52 +32,76 @@ simdutf_really_inline char *arm_pack_utf32_to_utf8(const uint8x16_t bytes,
   return utf8_output + row[0];
 }
 
-// Converts blocks of 16 code points from one that has a code point above
-// U+FFFF. If the next one has one too, does several blocks before looking
-// again. Stops before a block that has an invalid code point. There must be 12
-// code points left after each block, as proved in formal/safety_margins.
-simdutf_never_inline std::pair<const char32_t *, char *>
-arm_convert_utf32_to_utf8_any_length(const char32_t *buf, const char32_t *end,
-                                     char *utf8_output) {
-  size_t blocks = 1;
-  while (end - buf >= 16 + 12) {
+// Converts ASCII, 16 code points at a time. There must be 3 code points left
+// after each block, like in the loops that call this.
+simdutf_really_inline void arm_convert_ascii_utf32_to_utf8(const char32_t *&buf,
+                                                           const char32_t *end,
+                                                           char *&utf8_output) {
+  while (end - buf > 16 + 3) {
     const uint32_t *ptr = reinterpret_cast<const uint32_t *>(buf);
     const uint32x4_t in0 = vld1q_u32(ptr);
     const uint32x4_t in1 = vld1q_u32(ptr + 4);
     const uint32x4_t in2 = vld1q_u32(ptr + 8);
     const uint32x4_t in3 = vld1q_u32(ptr + 12);
-    const uint32_t largest =
-        vmaxvq_u32(vmaxq_u32(vmaxq_u32(in0, in1), vmaxq_u32(in2, in3)));
+    if (vmaxvq_u32(vorrq_u32(vorrq_u32(in0, in1), vorrq_u32(in2, in3))) >
+        0x7f) {
+      break;
+    }
+    const uint16x8_t low = vcombine_u16(vmovn_u32(in0), vmovn_u32(in1));
+    const uint16x8_t high = vcombine_u16(vmovn_u32(in2), vmovn_u32(in3));
+    vst1q_u8(reinterpret_cast<uint8_t *>(utf8_output),
+             vcombine_u8(vmovn_u16(low), vmovn_u16(high)));
+    buf += 16;
+    utf8_output += 16;
+  }
+}
+
+// Converts blocks of 8 code points from one that has a code point above U+FFFF.
+// While the next ones have one too, does more and more blocks before looking
+// again. Goes on through ASCII, and stops before a block that has an invalid
+// code point. There must be 12 code points left after 16 code points, as proved
+// in formal/safety_margins.
+simdutf_never_inline std::pair<const char32_t *, char *>
+arm_convert_utf32_to_utf8_any_length(const char32_t *buf, const char32_t *end,
+                                     char *utf8_output) {
+  size_t blocks = 1;
+  size_t run = 1;
+  while (end - buf >= 16 + 12) {
+    const uint32_t *ptr = reinterpret_cast<const uint32_t *>(buf);
+    const uint32x4_t in0 = vld1q_u32(ptr);
+    const uint32x4_t in1 = vld1q_u32(ptr + 4);
+    const uint32_t largest = vmaxvq_u32(vmaxq_u32(in0, in1));
     if (blocks == 0) {
+      if (largest <= 0x7f) {
+        vst1_u8(reinterpret_cast<uint8_t *>(utf8_output),
+                vmovn_u16(vcombine_u16(vmovn_u32(in0), vmovn_u32(in1))));
+        buf += 8;
+        utf8_output += 8;
+        arm_convert_ascii_utf32_to_utf8(buf, end, utf8_output);
+        run = 1;
+        continue;
+      }
       if (largest <= 0xffff) {
         break;
       }
-      blocks = 8;
+      blocks = run;
+      run = run < 16 ? 2 * run : run;
     }
     blocks--;
     const uint32x4_t v_d800 = vdupq_n_u32(0xd800);
-    const uint32_t smallest = vminvq_u32(
-        vminq_u32(vminq_u32(veorq_u32(in0, v_d800), veorq_u32(in1, v_d800)),
-                  vminq_u32(veorq_u32(in2, v_d800), veorq_u32(in3, v_d800))));
+    const uint32_t smallest =
+        vminvq_u32(vminq_u32(veorq_u32(in0, v_d800), veorq_u32(in1, v_d800)));
     if (simdutf_unlikely(largest > 0x10ffff || smallest < 0x800)) {
       break;
     }
-    uint32x4_t codes0, codes1, codes2, codes3;
+    uint32x4_t codes0, codes1;
     const uint8x16_t bytes0 = arm_expand_utf32_to_utf8(in0, codes0);
     const uint8x16_t bytes1 = arm_expand_utf32_to_utf8(in1, codes1);
-    const uint8x16_t bytes2 = arm_expand_utf32_to_utf8(in2, codes2);
-    const uint8x16_t bytes3 = arm_expand_utf32_to_utf8(in3, codes3);
-    const uint32x4_t codes =
-        vpaddq_u32(vpaddq_u32(codes0, codes1), vpaddq_u32(codes2, codes3));
     utf8_output =
-        arm_pack_utf32_to_utf8(bytes0, vgetq_lane_u32(codes, 0), utf8_output);
+        arm_pack_utf32_to_utf8(bytes0, vaddvq_u32(codes0), utf8_output);
     utf8_output =
-        arm_pack_utf32_to_utf8(bytes1, vgetq_lane_u32(codes, 1), utf8_output);
-    utf8_output =
-        arm_pack_utf32_to_utf8(bytes2, vgetq_lane_u32(codes, 2), utf8_output);
-    utf8_output =
-        arm_pack_utf32_to_utf8(bytes3, vgetq_lane_u32(codes, 3), utf8_output);
-    buf += 16;
+        arm_pack_utf32_to_utf8(bytes1, vaddvq_u32(codes1), utf8_output);
+    buf += 8;
   }
   return std::make_pair(buf, utf8_output);
 }
@@ -111,6 +135,9 @@ arm_convert_utf32_to_utf8_bmp(const char32_t *buf, size_t len, char *utf8_out) {
         // 3. adjust pointers
         buf += 8;
         utf8_output += 8;
+        char *ascii_output = reinterpret_cast<char *>(utf8_output);
+        arm_convert_ascii_utf32_to_utf8(buf, end, ascii_output);
+        utf8_output = reinterpret_cast<uint8_t *>(ascii_output);
         continue; // we are done for this round!
       }
 
@@ -326,6 +353,9 @@ arm_convert_utf32_to_utf8_bmp_with_errors(const char32_t *buf, size_t len,
         // 3. adjust pointers
         buf += 8;
         utf8_output += 8;
+        char *ascii_output = reinterpret_cast<char *>(utf8_output);
+        arm_convert_ascii_utf32_to_utf8(buf, end, ascii_output);
+        utf8_output = reinterpret_cast<uint8_t *>(ascii_output);
         continue; // we are done for this round!
       }
 
@@ -517,7 +547,7 @@ arm_convert_utf32_to_utf8_bmp_with_errors(const char32_t *buf, size_t len,
 std::pair<const char32_t *, char *>
 arm_convert_utf32_to_utf8(const char32_t *buf, size_t len, char *utf8_output) {
   const char32_t *end = buf + len;
-  while (true) {
+  while (end - buf > 16 + 3) {
     std::pair<const char32_t *, char *> ret =
         arm_convert_utf32_to_utf8_bmp(buf, size_t(end - buf), utf8_output);
     if (ret.first == nullptr || end - ret.first < 16 + 12) {
@@ -531,6 +561,7 @@ arm_convert_utf32_to_utf8(const char32_t *buf, size_t len, char *utf8_output) {
     buf = ret.first;
     utf8_output = ret.second;
   }
+  return std::make_pair(buf, utf8_output);
 }
 
 // The count is the number of code points read. The scalar code finds the
@@ -540,7 +571,7 @@ arm_convert_utf32_to_utf8_with_errors(const char32_t *buf, size_t len,
                                       char *utf8_output) {
   const char32_t *start = buf;
   const char32_t *end = buf + len;
-  while (true) {
+  while (end - buf > 16 + 3) {
     std::pair<result, char *> bmp = arm_convert_utf32_to_utf8_bmp_with_errors(
         buf, size_t(end - buf), utf8_output);
     buf += bmp.first.count;
@@ -557,4 +588,6 @@ arm_convert_utf32_to_utf8_with_errors(const char32_t *buf, size_t len,
     }
     buf = ret.first;
   }
+  return std::make_pair(result(error_code::SUCCESS, size_t(buf - start)),
+                        utf8_output);
 }
