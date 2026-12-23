@@ -158,10 +158,22 @@ struct validating_transcoder {
     return size - start;
   }
 
+  static simdutf_never_inline size_t convert_short(const char *in, size_t size,
+                                                   char32_t *utf32_output) {
+    if (utf8_short::classify(in, size) == utf8_short::kind::ascii) {
+      utf8_short::widen_ascii(
+          in, size, utf32_output,
+          [](simd8<int8_t> v, char32_t *out) { v.store_ascii_as_utf32(out); },
+          [](uint8_t c) { return char32_t(c); });
+      return size;
+    }
+    return scalar::utf8_to_utf32::convert(in, size, utf32_output);
+  }
+
   simdutf_really_inline size_t convert(const char *in, size_t size,
                                        char32_t *utf32_output) {
-    if (size < 64) { // too short for the main loop
-      return scalar::utf8_to_utf32::convert(in, size, utf32_output);
+    if (size < 64) {
+      return convert_short(in, size, utf32_output);
     }
     size_t pos = 0;
     char32_t *start{utf32_output};

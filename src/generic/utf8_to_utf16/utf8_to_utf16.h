@@ -193,10 +193,61 @@ struct validating_transcoder {
   }
 
   template <endianness endian>
+  static simdutf_never_inline size_t
+  convert_short_1_2_byte(const char *in, size_t size, char16_t *utf16_output) {
+    char buffer[80] = {};
+    std::memcpy(buffer, in, size);
+    simd8x64<int8_t> input(reinterpret_cast<const int8_t *>(buffer));
+    validating_transcoder checker;
+    auto zero = simd8<uint8_t>{uint8_t(0)};
+    if constexpr (simd8x64<uint8_t>::NUM_CHUNKS == 2) {
+      checker.check_utf8_bytes(input.chunks[0], zero);
+      checker.check_utf8_bytes(input.chunks[1], input.chunks[0]);
+    } else if constexpr (simd8x64<uint8_t>::NUM_CHUNKS == 4) {
+      checker.check_utf8_bytes(input.chunks[0], zero);
+      checker.check_utf8_bytes(input.chunks[1], input.chunks[0]);
+      checker.check_utf8_bytes(input.chunks[2], input.chunks[1]);
+      checker.check_utf8_bytes(input.chunks[3], input.chunks[2]);
+    }
+    if (checker.errors()) {
+      return 0;
+    }
+    char16_t output[80];
+    char16_t *out = output;
+    const size_t pos = convert_1_2_byte_utf8_block_to_utf16<endian>(
+        buffer, ~uint64_t(input.lt(-65 + 1)), out);
+    const size_t count = size_t(out - output) - (pos - size);
+    std::memcpy(utf16_output, output, count * sizeof(char16_t));
+    return count;
+  }
+
+  template <endianness endian>
+  static simdutf_never_inline size_t convert_short(const char *in, size_t size,
+                                                   char16_t *utf16_output) {
+    switch (utf8_short::classify(in, size)) {
+    case utf8_short::kind::ascii:
+      utf8_short::widen_ascii(
+          in, size, utf16_output,
+          [](simd8<int8_t> v, char16_t *out) {
+            v.template store_ascii_as_utf16<endian>(out);
+          },
+          [](uint8_t c) {
+            return !match_system(endian) ? char16_t(uint16_t(c) << 8)
+                                         : char16_t(c);
+          });
+      return size;
+    case utf8_short::kind::one_two_byte:
+      return convert_short_1_2_byte<endian>(in, size, utf16_output);
+    default:
+      return scalar::utf8_to_utf16::convert<endian>(in, size, utf16_output);
+    }
+  }
+
+  template <endianness endian>
   simdutf_really_inline size_t convert(const char *in, size_t size,
                                        char16_t *utf16_output) {
-    if (size < 64) { // too short for the main loop
-      return scalar::utf8_to_utf16::convert<endian>(in, size, utf16_output);
+    if (size < 64) {
+      return convert_short<endian>(in, size, utf16_output);
     }
     size_t pos = 0;
     char16_t *start{utf16_output};
@@ -286,6 +337,14 @@ struct validating_transcoder {
     utf16_output += ascii;
     if (pos == size) {
       return utf16_output - start;
+    }
+    if (size - pos < 64) {
+      const size_t howmany =
+          convert_short<endian>(in + pos, size - pos, utf16_output);
+      if (howmany == 0) {
+        return 0;
+      }
+      return utf16_output + howmany - start;
     }
     SIMDUTF_VZEROUPPER();
     size_t howmany = scalar::utf8_to_utf16::convert<endian>(
