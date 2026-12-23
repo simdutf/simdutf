@@ -98,6 +98,8 @@ must_be_2_3_continuation(const simd8<uint8_t> prev2,
 #if SIMDUTF_FEATURE_UTF8 || SIMDUTF_FEATURE_DETECT_ENCODING
   #include "generic/utf8_validation/utf8_lookup4_algorithm.h"
   #include "generic/utf8_validation/utf8_validator.h"
+  #include "westmere/sse_utf8_vector_ops.h"
+  #include "generic/utf8_validation/utf8_run_validator.h"
 #endif // SIMDUTF_FEATURE_UTF8 || SIMDUTF_FEATURE_DETECT_ENCODING
 #if SIMDUTF_FEATURE_ASCII
   #include "generic/ascii_validation.h"
@@ -173,6 +175,9 @@ implementation::detect_encodings(const char *input,
 #if SIMDUTF_FEATURE_UTF8 || SIMDUTF_FEATURE_DETECT_ENCODING
 simdutf_really_inline bool validate_utf8_unsplit(const char *buf,
                                                  size_t len) noexcept {
+  if (len >= utf8_validation::run_validator::min_length) {
+    return utf8_validation::run_validator::validate(buf, len);
+  }
   return westmere::utf8_validation::generic_validate_utf8(buf, len);
 }
 
@@ -186,6 +191,9 @@ implementation::validate_utf8(const char *buf, size_t len) const noexcept {
 #if SIMDUTF_FEATURE_UTF8
 simdutf_really_inline result
 validate_utf8_with_errors_unsplit(const char *buf, size_t len) noexcept {
+  if (len >= utf8_validation::run_validator::min_length) {
+    return utf8_validation::run_validator::validate_with_errors(buf, len);
+  }
   return westmere::utf8_validation::generic_validate_utf8_with_errors(buf, len);
 }
 
