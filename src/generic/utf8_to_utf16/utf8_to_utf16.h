@@ -4,6 +4,13 @@ namespace {
 namespace utf8_to_utf16 {
 using namespace simd;
 
+// Leading bytes counted back from the end of the input for the dynamic
+// safety margin: the least value proved in formal/safety_margins
+// (Block12.lean). convert_1_2_byte_utf8_to_utf16_16 stores 8 code units for
+// each 8 input bytes, which hold at least 4 leading bytes. The 12-byte loop
+// needs at most 3.
+constexpr size_t utf16_leading_bytes = 4;
+
 // In valid UTF-8, a 3-byte or 4-byte character has two adjacent continuation
 // bytes unless it starts at byte 62 (a lead at byte 63 is left for the next
 // block). Invalid input is caught by the validation as usual.
@@ -205,14 +212,15 @@ struct validating_transcoder {
     // last 16 bytes, and if the data is valid, then it is entirely safe because
     // 16 UTF-8 bytes generate much more than 8 bytes. However, you cannot
     // generally assume that you have valid UTF-8 input, so we are going to go
-    // back from the end counting 8 leading bytes, to give us a good margin.
+    // back from the end counting utf16_leading_bytes leading bytes, the margin
+    // proved in formal/safety_margins.
     size_t leading_byte = 0;
     size_t margin = size;
-    for (; margin > 0 && leading_byte < 8; margin--) {
+    for (; margin > 0 && leading_byte < utf16_leading_bytes; margin--) {
       leading_byte += (int8_t(in[margin - 1]) > -65);
     }
-    // If the input is long enough, then we have that margin is the eighth last
-    // leading byte.
+    // If the input is long enough, then margin is the position of the
+    // utf16_leading_bytes-th last leading byte.
     const size_t safety_margin = size - margin + 1; // to avoid overruns!
     while (pos + 64 + safety_margin <= size) {
       simd8x64<int8_t> input(reinterpret_cast<const int8_t *>(in + pos));
@@ -310,14 +318,15 @@ struct validating_transcoder {
     // last 16 bytes, and if the data is valid, then it is entirely safe because
     // 16 UTF-8 bytes generate much more than 8 bytes. However, you cannot
     // generally assume that you have valid UTF-8 input, so we are going to go
-    // back from the end counting 8 leading bytes, to give us a good margin.
+    // back from the end counting utf16_leading_bytes leading bytes, the margin
+    // proved in formal/safety_margins.
     size_t leading_byte = 0;
     size_t margin = size;
-    for (; margin > 0 && leading_byte < 8; margin--) {
+    for (; margin > 0 && leading_byte < utf16_leading_bytes; margin--) {
       leading_byte += (int8_t(in[margin - 1]) > -65);
     }
-    // If the input is long enough, then we have that margin is the eighth last
-    // leading byte.
+    // If the input is long enough, then margin is the position of the
+    // utf16_leading_bytes-th last leading byte.
     const size_t safety_margin = size - margin + 1; // to avoid overruns!
     while (pos + 64 + safety_margin <= size) {
       simd8x64<int8_t> input(reinterpret_cast<const int8_t *>(in + pos));
