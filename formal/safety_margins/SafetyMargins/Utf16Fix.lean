@@ -335,9 +335,9 @@ theorem arm64_inBounds (n : Nat) : AllInB n (arm64Acc n) := by
 
 /-- `utf16::to_well_formed<N>`, src/generic/utf16/to_well_formed.h:53-88,
 with `N = vector_u16::ELEMENTS`: 8 on lsx (16-byte `__m128i`,
-src/simdutf/lsx/simd16-inl.h:4-6; used at src/lsx/implementation.cpp:368-376)
+src/simdutf/lsx/simd16-inl.h:4-6; used at src/lsx/implementation.cpp:371-379)
 and 16 on lasx (32-byte `__m256i`, src/simdutf/lasx/simd16-inl.h:15-18; used
-at src/lasx/implementation.cpp:372-380). In src/generic/utf16/to_well_formed.h:
+at src/lasx/implementation.cpp:375-383). In src/generic/utf16/to_well_formed.h:
 scalar for `n < N + 1` (line 58); otherwise `out[0]` (line 65), blocks of `N` at `i = 1, N + 1, ...` while
 `i + N < n` (lines 71, 78), the final block at `n - N` (lines 75, 82), and
 `out[n - 1]` (line 85). The block, lines 16-51, loads at `in - 1` and `in`

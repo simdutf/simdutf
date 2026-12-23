@@ -233,7 +233,7 @@ theorem westmere_utf32tolatin1_err_tied :
 /-- src/generic/utf16/change_endianness.h:10, `pos < size / 32 * 32`:
 `simd16x32` at `in + pos` (:11), four 16-byte loads, 32 units
 (src/simdutf/westmere/simd16-inl.h:163-167). Called by the westmere
-`change_endianness_utf16`, src/westmere/implementation.cpp:1022. -/
+`change_endianness_utf16`, src/westmere/implementation.cpp:1007. -/
 def westmere_changeEndianness : Loop :=
   { B := 32,
     m := 0,

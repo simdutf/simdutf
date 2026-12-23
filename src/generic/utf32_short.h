@@ -71,6 +71,18 @@ simdutf_really_inline void narrow_to_bytes(const char32_t *in, char *out) {
   std::memcpy(out, tmp, n);
 }
 
+// Loads both ends before storing, as the output may be the input.
+template <size_t n>
+simdutf_really_inline void narrow_ends_to_bytes(const char32_t *in, size_t size,
+                                                char *out) {
+  char first[n];
+  char last[n];
+  narrow_to_bytes<n>(in, first);
+  narrow_to_bytes<n>(in + size - n, last);
+  std::memcpy(out, first, n);
+  std::memcpy(out + size - n, last, n);
+}
+
 template <endianness big_endian, size_t n>
 simdutf_really_inline void narrow_to_words(const char32_t *in, char16_t *out) {
   uint16_t tmp[n];
@@ -81,20 +93,33 @@ simdutf_really_inline void narrow_to_words(const char32_t *in, char16_t *out) {
   std::memcpy(out, tmp, sizeof(tmp));
 }
 
+// Loads both ends before storing, as the output may be the input.
+template <endianness big_endian, size_t n>
+simdutf_really_inline void narrow_ends_to_words(const char32_t *in, size_t size,
+                                                char16_t *out) {
+  char16_t first[n];
+  char16_t last[n];
+  narrow_to_words<big_endian, n>(in, first);
+  narrow_to_words<big_endian, n>(in + size - n, last);
+  std::memcpy(out, first, sizeof(first));
+  std::memcpy(out + size - n, last, sizeof(last));
+}
+
 template <size_t span>
 simdutf_really_inline bool bytes_at_most(const char32_t *in, size_t size,
                                          char *out, uint32_t limit) {
   if (!all_at_most<span>(in, size, limit)) {
     return false;
   }
-  if (size >= block) {
+  if (size > 2 * block) {
     for (size_t k = 0; k < span / block; k++) {
       const size_t i = overlapping<block>(k, size);
       narrow_to_bytes<block>(in + i, out + i);
     }
+  } else if (size >= block) {
+    narrow_ends_to_bytes<block>(in, size, out);
   } else {
-    narrow_to_bytes<4>(in, out);
-    narrow_to_bytes<4>(in + size - 4, out + size - 4);
+    narrow_ends_to_bytes<4>(in, size, out);
   }
   return true;
 }
@@ -116,14 +141,15 @@ simdutf_really_inline bool words(const char32_t *in, size_t size,
   if (!all_utf16_units<span>(in, size)) {
     return false;
   }
-  if (size >= block) {
+  if (size > 2 * block) {
     for (size_t k = 0; k < span / block; k++) {
       const size_t i = overlapping<block>(k, size);
       narrow_to_words<big_endian, block>(in + i, out + i);
     }
+  } else if (size >= block) {
+    narrow_ends_to_words<big_endian, block>(in, size, out);
   } else {
-    narrow_to_words<big_endian, 4>(in, out);
-    narrow_to_words<big_endian, 4>(in + size - 4, out + size - 4);
+    narrow_ends_to_words<big_endian, 4>(in, size, out);
   }
   return true;
 }
