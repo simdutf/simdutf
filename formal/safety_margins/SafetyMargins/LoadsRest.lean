@@ -373,20 +373,27 @@ def v_chunk (c W : Nat) : Loop :=
   { B := c, m := 0, strict := false, loads := (List.range (c / W)).map fun i => (i * W, W) }
 
 /-- arm64: src/arm64/arm_validate_utf16.cpp. `arm_validate_utf16_blocks` runs on
-`[input, limit)`, `limit = end` (:157) or `end - 1` (:220): 128 units under
-`limit - input >= 128` (:116, :117, :124: registers of 8 units at 0, 8, ..., 120)
-and 64 under `>= 64` (:137). Then :159 and :191 (`end - input >= 16`) and :222
-(`input + 16 < end`), two registers of 8 units. -/
+`[input, end)`: 128 units under `limit - input >= 128` (:147, :152: registers of 8
+units at 0, 8, ..., 120), then `run` blocks of 64, `run <= left` and
+`left <= (limit - input) / 128 * 2` (:158, :161), one block at a time after a failure
+(:164, which stops inside the run), and 64 under `>= 64` (:176).
+`arm_validate_utf16_last_64` (:124), called with `size >= 64` (:195, :263), loads the last 64
+units, and `input[-1]` only when `end - 64 != start`. Then :203 and :235
+(`end - input >= 16`) and :271 (`input + 16 < end`), two registers of 8 units. -/
 def v_arm_utf16 : Loop := { B := 16, m := 0, strict := false, loads := [(0, 8), (8, 8)] }
 def v_arm_utf16_err : Loop := { B := 16, m := 0, strict := true, loads := [(0, 8), (8, 8)] }
 
-/-- `arm_validate_utf16_last_block` (:2-20), called with `size >= 16` (:180,
-:243): two registers at `end - 16`, and `input[-1]` only when
+/-- `arm_validate_utf16_last_block` (:2-20), called with `size >= 16` (:224,
+:292): two registers at `end - 16`, and `input[-1]` only when
 `end - 16 != start`. -/
 theorem arm_last_block (size : Nat) (h : 16 ≤ size) :
     size - 16 + 16 = size ∧ (size - 16 ≠ 0 → size - 16 - 1 < size) := by omega
 
-/-- `arm_validate_utf16_as_ascii` (src/arm64/arm_validate_utf16.cpp:191-193) is
+/-- `arm_validate_utf16_last_64`: 64 units at `end - 64`. -/
+theorem arm_last_64 (size : Nat) (h : 64 ≤ size) :
+    size - 64 + 64 = size ∧ (size - 64 ≠ 0 → size - 64 - 1 < size) := by omega
+
+/-- `arm_validate_utf16_as_ascii` (src/arm64/arm_validate_utf16.cpp:235-237) is
 `v_arm_utf16` too; its tail is the scalar `validate_as_ascii` on the rest. -/
 theorem arm_as_ascii_same : v_arm_utf16.loads = [(0, 8), (8, 8)] := rfl
 

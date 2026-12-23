@@ -107,13 +107,45 @@ arm_utf16_pair_errors_64(const char16_t *input, uint8x16_t &prev_lead) {
   return err;
 }
 
+template <endianness big_endian>
+simdutf_really_inline bool arm_utf16_no_surrogate_64(const char16_t *input) {
+  const uint8x16_t v_d8 = vdupq_n_u8(0xd8);
+  const uint8x16_t s0 = vsubq_u8(arm_utf16_high_bytes<big_endian>(input), v_d8);
+  const uint8x16_t s1 =
+      vsubq_u8(arm_utf16_high_bytes<big_endian>(input + 16), v_d8);
+  const uint8x16_t s2 =
+      vsubq_u8(arm_utf16_high_bytes<big_endian>(input + 32), v_d8);
+  const uint8x16_t s3 =
+      vsubq_u8(arm_utf16_high_bytes<big_endian>(input + 48), v_d8);
+  return vminvq_u8(vminq_u8(vminq_u8(s0, s1), vminq_u8(s2, s3))) >= 8;
+}
+
+template <endianness big_endian>
+simdutf_really_inline bool arm_validate_utf16_last_64(const char16_t *start,
+                                                      const char16_t *end) {
+  const char16_t *input = end - 64;
+  if (arm_utf16_no_surrogate_64<big_endian>(input)) {
+    return true;
+  }
+  const bool prev_is_lead =
+      input != start &&
+      (scalar::utf16::swap_if_needed<big_endian>(input[-1]) & 0xfc00) == 0xd800;
+  uint8x16_t lead = vdupq_n_u8(prev_is_lead ? 0xff : 0);
+  const uint8x16_t err = arm_utf16_pair_errors_64<big_endian>(input, lead);
+  return !any_lane_set(
+      vreinterpretq_u16_u8(vorrq_u8(err, vextq_u8(lead, vdupq_n_u8(0), 15))));
+}
+
 // Surrogate screening after https://github.com/anonrig/rogue-unit
 template <endianness big_endian>
 simdutf_really_inline const char16_t *
 arm_validate_utf16_blocks(const char16_t *input, const char16_t *limit,
                           uint8x16_t &prev_lead) {
-  constexpr int pair_steps = 4;
+  constexpr size_t max_run = 16;
+  constexpr size_t max_patience = 512;
+  size_t patience = 2;
   while (limit - input >= 128) {
+    const char16_t *const paired_end = input;
     while (arm_utf16_no_surrogate_128<big_endian>(input, prev_lead)) {
       prev_lead = vdupq_n_u8(0);
       input += 128;
@@ -121,16 +153,23 @@ arm_validate_utf16_blocks(const char16_t *input, const char16_t *limit,
         goto last_blocks;
       }
     }
-    for (int i = 0; i < pair_steps && limit - input >= 128; i++) {
+    patience = input - paired_end < 256 ? patience * 4 : 8;
+    patience = patience < max_patience ? patience : max_patience;
+    size_t left = size_t(limit - input) / 128 * 2;
+    left = left < patience ? left : patience;
+    while (left != 0) {
+      const size_t run = left < max_run ? left : max_run;
       uint8x16_t lead = prev_lead;
-      const uint8x16_t e0 = arm_utf16_pair_errors_64<big_endian>(input, lead);
-      const uint8x16_t e1 =
-          arm_utf16_pair_errors_64<big_endian>(input + 64, lead);
-      if (any_lane_set(vreinterpretq_u16_u8(vorrq_u8(e0, e1)))) {
+      if (!arm_utf16_all_paired<big_endian>(input, run, lead)) {
+        for (lead = prev_lead; arm_utf16_all_paired<big_endian>(input, 1, lead);
+             input += 64) {
+          prev_lead = lead;
+        }
         return input;
       }
       prev_lead = lead;
-      input += 128;
+      input += run * 64;
+      left -= run;
     }
   }
 last_blocks:
@@ -155,6 +194,11 @@ const char16_t *arm_validate_utf16(const char16_t *input, size_t size) {
   uint8x16_t prev_lead = vdupq_n_u8(0);
   if (size >= 64) {
     input = arm_validate_utf16_blocks<big_endian>(input, end, prev_lead);
+    const bool valid =
+        input == end ? vgetq_lane_u8(prev_lead, 15) == 0
+                     : end - input < 64 &&
+                           arm_validate_utf16_last_64<big_endian>(start, end);
+    return valid ? end : nullptr;
   }
   while (end - input >= 16) {
     // 0. Load data: since the validation takes into account only higher
@@ -216,8 +260,13 @@ const result arm_validate_utf16_with_errors(const char16_t *input,
   const auto v_fc = simd8<uint8_t>::splat(0xfc);
   const auto v_dc = simd8<uint8_t>::splat(0xdc);
   uint8x16_t prev_lead = vdupq_n_u8(0);
-  if (size > 64) {
-    input = arm_validate_utf16_blocks<big_endian>(input, end - 1, prev_lead);
+  if (size >= 64) {
+    input = arm_validate_utf16_blocks<big_endian>(input, end, prev_lead);
+    if (input == end ? vgetq_lane_u8(prev_lead, 15) == 0
+                     : end - input < 64 &&
+                           arm_validate_utf16_last_64<big_endian>(start, end)) {
+      return result(error_code::SUCCESS, size);
+    }
   }
   while (input + 16 < end) {
     // 0. Load data: since the validation takes into account only higher
