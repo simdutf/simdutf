@@ -212,12 +212,12 @@ theorem westmere_inBounds (n : Nat) : AllInB n (westmereAcc n) := by
 
 /-! ## Haswell -/
 
-/-- `utf16fix_avx`, src/haswell/avx2_utf16fix.cpp:142-173: `utf16fix_sse`
-for `n < 17` (line 147), which is lines 109-140, the westmere kernel above
+/-- `utf16fix_avx`, src/haswell/avx2_utf16fix.cpp:158-193: `utf16fix_sse`
+for `n < 17` (line 163), which is lines 109-140, the westmere kernel above
 with the same 8-unit block (lines 71-107) and scalar for `n < 9` (line 114);
-otherwise `out[0]` (line 152), blocks of 16 at `i = 1, 17, ...` while
-`i + 16 < n` (lines 157, 163), the final block at `n - 16` (lines 161, 167),
-and `out[n - 1]` (line 170). The 16-unit block, lines 9-69, loads 32 bytes at
+otherwise `out[0]` (line 172), blocks of 16 at `i = 1, 17, ...` while
+`i + 16 < n` (lines 177, 183), the final block at `n - 16` (lines 181, 187),
+and `out[n - 1]` (line 190). The 16-unit block, lines 9-69, loads 32 bytes at
 `in - 1` and `in` (lines 18-19), rewrites `out[-1]` (lines 59-60) and stores
 at `out` (lines 65, 67). -/
 def haswellAcc (n : Nat) : List Acc :=
@@ -228,6 +228,27 @@ theorem haswell_inBounds (n : Nat) : AllInB n (haswellAcc n) := by
   split
   · exact westmere_inBounds n
   · exact fixAcc_inB (by omega)
+
+/-- In place with `n ≥ 512`, `utf16fix_in_place_avx`
+(src/haswell/avx2_utf16fix.cpp:143): blocks of 16 from the position where
+`validate_utf16_blocks` stops (line 149, `i + 16 < n`), at least 1, then the
+final block (line 152). `qs` is any list of positions that satisfies these
+tests. The loads of `validate_utf16_blocks` are in `LoadsRest`. -/
+def haswellInPlaceAcc (n : Nat) (qs : List Nat) : List Acc :=
+  headAcc ++
+    qs.flatMap (fun (q : Nat) => blockAcc 16 q) ++ blockAcc 16 ((n : Int) - 16) ++ tailAcc n
+
+theorem haswell_inPlace_inBounds (n : Nat) (qs : List Nat) (h : 512 ≤ n)
+    (hq : ∀ q ∈ qs, 1 ≤ q ∧ q + 16 < n) : AllInB n (haswellInPlaceAcc n qs) := by
+  unfold haswellInPlaceAcc
+  refine allInB_append (allInB_append (allInB_append ?_ ?_) ?_) ?_
+  · exact headAcc_inB (by omega)
+  · apply allInB_flatMap
+    intro q hm
+    have := hq q hm
+    exact blockAcc_inB (by omega) (by omega)
+  · exact finalBlock_inB (by omega)
+  · exact tailAcc_inB (by omega)
 
 /-! ## Ice Lake -/
 
