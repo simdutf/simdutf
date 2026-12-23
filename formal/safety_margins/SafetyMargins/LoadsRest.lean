@@ -343,9 +343,10 @@ theorem as_ascii_test (pos size : Nat) (hm : pos % 32 = 0) (h : pos < size / 32 
     pos + 32 ≤ size := by omega
 
 /-- `validate_utf16_blocks`, haswell and westmere (src/haswell/implementation.cpp:266,
-src/westmere/implementation.cpp:256), src/generic/utf16/validate_utf16_blocks.h:126-201,
+src/westmere/implementation.cpp:256), src/generic/utf16/validate_utf16_blocks.h:148-231,
 with blocks of `4 N` units, `N` = 16 or 8 units per register. Screening loads two
-blocks (:187, :160) or one (:191, :154) at the cursor. -/
+blocks (:217, :190) or one (:221, :184) at the cursor. `utf16_unpaired_in_block`
+loads the same registers as the latter, at `size - B` (:152-156). -/
 def v_utf16_screen2 (N : Nat) : Loop :=
   { B := 8 * N, m := 0, strict := false, loads := (List.range 8).map fun j => (j * N, N) }
 def v_utf16_screen1 (N : Nat) : Loop :=
@@ -360,15 +361,17 @@ def v_utf16_paired (N : Nat) : Loop :=
     back := [(1, N)], start := 1 }
 
 /-- Cursors of src/generic/utf16/validate_utf16_blocks.h, `B` = 64 or 32 units per block.
-* The first block of pairs is at 1, for `size > B` (:131-133).
-* The aligned start is in `[1, 2 B]`, for `size >= 8 B` (:182-185).
-* Block `k` of a run of at most `(size - i) / B` blocks fits (:140-144).
-* The last block is at `size - B`, at least 1 (:168-169), as `B <= i < size`. -/
+* The first block of pairs is at 1, for `size > B` (:161-163).
+* The aligned start is in `[1, 2 B]`, for `size >= 8 B` (:212-215).
+* Block `k` of a run of at most `(size - i) / B` blocks fits (:170-174).
+* The last block is at `size - B`, at least 1 (:198-199), as `B <= i < size`.
+* The block of `utf16_unpaired_in_block` is at `size - B`, for `size >= B` (:152-156). -/
 theorem utf16_blocks_cursors (B size off i k : Nat) (hB : B = 64 ∨ B = 32) (ho : off < 64) :
     (B ≤ size → size ≠ B → 1 + B ≤ size) ∧
     (8 * B ≤ size → 1 ≤ 2 * B - off / 2 ∧ 2 * B - off / 2 ≤ size) ∧
     (i ≤ size → k < (size - i) / B → i + k * B + B ≤ size) ∧
-    (B ≤ i → i < size → 1 ≤ size - B ∧ size - B + B ≤ size) := by
+    (B ≤ i → i < size → 1 ≤ size - B ∧ size - B + B ≤ size) ∧
+    (B ≤ size → size - B + B ≤ size) := by
   rcases hB with rfl | rfl <;> omega
 
 /-- `utf32::validate` and `validate_with_errors` (src/generic/validate_utf32.h),

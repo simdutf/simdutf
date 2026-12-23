@@ -122,11 +122,41 @@ simdutf_really_inline bool utf16_all_paired(const char16_t *input,
   return mismatch.to_bitmask() == 0;
 }
 
+// One bit per unit of the block that is not paired with the one before it. The
+// carry is 1 if the unit before the block is a high surrogate, and becomes 1 if
+// the last one of the block is.
+template <endianness big_endian>
+simdutf_really_inline uint64_t utf16_unpaired_in_block(const char16_t *input,
+                                                       uint64_t &carry) {
+  constexpr size_t half = utf16_block / 2;
+  const simd8<uint8_t> top0 =
+      utf16_high_bytes<big_endian>(input) & uint8_t(0xfc);
+  const simd8<uint8_t> top1 =
+      utf16_high_bytes<big_endian>(input + half) & uint8_t(0xfc);
+  const uint64_t high =
+      uint64_t(uint32_t((top0 == uint8_t(0xd8)).to_bitmask())) |
+      (uint64_t(uint32_t((top1 == uint8_t(0xd8)).to_bitmask())) << half);
+  const uint64_t low =
+      uint64_t(uint32_t((top0 == uint8_t(0xdc)).to_bitmask())) |
+      (uint64_t(uint32_t((top1 == uint8_t(0xdc)).to_bitmask())) << half);
+  const uint64_t expected = (high << 1) | carry;
+  carry = high >> (utf16_block - 1);
+  return (expected ^ low) << (64 - utf16_block);
+}
+
 template <endianness big_endian>
 simdutf_never_inline size_t validate_utf16_blocks_from(const char16_t *input,
                                                        size_t size, size_t i) {
   constexpr size_t max_run = 16;
   constexpr size_t max_patience = 512;
+  if (size - i <= utf16_block) {
+    const size_t last = size - utf16_block;
+    uint64_t carry = last != 0 && scalar::utf16::is_high_surrogate<big_endian>(
+                                      input[last - 1]);
+    if (utf16_unpaired_in_block<big_endian>(input + last, carry) == 0) {
+      return size - size_t(carry);
+    }
+  }
   if (i == 0) {
     if (size == utf16_block ||
         scalar::utf16::is_low_surrogate<big_endian>(input[0]) ||
@@ -173,8 +203,8 @@ simdutf_never_inline size_t validate_utf16_blocks_from(const char16_t *input,
 }
 
 // Returns size if the input is valid. Otherwise, returns the length of a valid
-// prefix that ends at most a block before the first error, or 0 if the size is
-// utf16_block. The size must be at least utf16_blocks_min_size.
+// prefix that ends at most a block before the first error, or that may be empty
+// if the size is utf16_block. The size must be at least utf16_blocks_min_size.
 template <endianness big_endian>
 simdutf_really_inline size_t validate_utf16_blocks(const char16_t *input,
                                                    size_t size) {
