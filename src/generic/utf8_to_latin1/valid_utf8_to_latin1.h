@@ -45,11 +45,11 @@ simdutf_really_inline size_t convert_valid(const char *in, size_t size,
       validating_transcoder::convert_ascii_tail(in, pos, size, latin1_output);
   pos += ascii;
   latin1_output += ascii;
-  if (pos < size) {
-    latin1_output += validating_transcoder::convert_valid_tail(
-        in + pos, size - pos, latin1_output);
+  if (pos == size) {
+    return latin1_output - start;
   }
-  return latin1_output - start;
+  return validating_transcoder::convert_valid_tail(
+      in + pos, size - pos, latin1_output, latin1_output - start);
 }
 
 } // namespace utf8_to_latin1

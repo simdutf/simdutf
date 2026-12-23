@@ -238,20 +238,22 @@ struct validating_transcoder {
 
   static simdutf_never_inline size_t convert_valid_tail(const char *in,
                                                         size_t size,
-                                                        char *latin1_output) {
-    size_t written = 0;
+                                                        char *latin1_output,
+                                                        size_t written) {
     if (size >= 64) {
       const size_t split = utf8_short::split_point(in);
-      written = convert_short<false>(in, split, latin1_output);
+      const size_t howmany = convert_short<false>(in, split, latin1_output);
+      written += howmany;
+      latin1_output += howmany;
       in += split;
       size -= split;
     }
     if (size < 64) {
-      return written + convert_short<false>(in, size, latin1_output + written);
+      return written + convert_short<false>(in, size, latin1_output);
     }
     SIMDUTF_VZEROUPPER();
-    return written + scalar::utf8_to_latin1::convert_valid(
-                         in, size, latin1_output + written);
+    return written +
+           scalar::utf8_to_latin1::convert_valid(in, size, latin1_output);
   }
 
   template <bool validate = true>
