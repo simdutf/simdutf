@@ -77,9 +77,6 @@ simdutf_never_inline bool validate_short(const uint8_t *input, size_t length) {
     std::memcpy(&v, p, sizeof(v));
     return v;
   };
-  // Return only when every byte was part of a load. On a 32-byte kernel,
-  // lengths 17-31 used to take the 8-byte branch: the first and last eight
-  // bytes leave a gap, so a non-ASCII byte there was accepted.
   if (length >= width) {
     vec any = vec(input + length - width);
     for (size_t i = 0; i + width < length; i += width) {

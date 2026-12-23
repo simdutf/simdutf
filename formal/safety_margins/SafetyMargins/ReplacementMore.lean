@@ -753,7 +753,7 @@ structure VRes where
 
 /-- The contract a validator must meet for `lenRepl_eq`. The scalar one meets it
 (`scalarV_spec`). For the vector `validate_utf8_with_counts`
-(src/generic/utf8_validation/utf8_validator.h:142-189 for westmere, haswell,
+(src/generic/utf8_validation/utf8_validator.h:262-309 for westmere, haswell,
 ppc64, lsx, lasx; src/arm64/arm_validate_utf8_with_counts.cpp:54; icelake
 and rvv in their implementation.cpp) it is assumed. -/
 def VSpec (V : List Nat → VRes) : Prop :=
