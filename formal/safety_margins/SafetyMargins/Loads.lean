@@ -122,12 +122,16 @@ scalar fallback `forward = 7` (:169-174). -/
 def westmere_utf32to16_err : LoopLoads :=
   { B := 8, m := 0, strict := false, loads := [(0, 4), (4, 4)], scalarCap := some 7 }
 
-/-- src/haswell/avx2_convert_utf32_to_utf16.cpp:14 (plain) and :93
-(`_with_errors`), both templated on endianness, `end - buf >= 8`:
-`_mm256_loadu_si256(buf)` (:15, :94); scalar fallback `forward = 7`
-(:35-40, :118-123). -/
+/-- src/haswell/avx2_convert_utf32_to_utf16.cpp:63, `end - buf >= 16`:
+`_mm256_loadu_si256` at `buf` and `buf + 8` (:64-65). The blocks with pairs
+load the same (:94-95), with 4 more units left (:87). -/
 def haswell_utf32to16 : LoopLoads :=
-  { B := 8, m := 0, strict := false, loads := [(0, 8)], scalarCap := some 7 }
+  { B := 16, m := 0, strict := false, loads := [(0, 8), (8, 8)] }
+
+/-- src/haswell/avx2_convert_utf32_to_utf16.cpp:108, `end - buf >= 8 + 4`:
+`_mm256_loadu_si256(buf)` (:109). -/
+def haswell_utf32to16_tail : LoopLoads :=
+  { B := 8, m := 4, strict := false, loads := [(0, 8)] }
 
 /-! ## Latin-1 → UTF-8 -/
 
@@ -160,7 +164,7 @@ def icelake_latin1to8 : LoopLoads :=
 def allLoops : List LoopLoads :=
   [arm64_utf32to8, lsx_utf32to8, lasx_utf32to8, westmere_utf32to8_err,
    westmere_utf32to8, westmere_utf32to16, westmere_utf32to16_err,
-   haswell_utf32to16, haswell_latin1to8, lasx_latin1to8, arm64_latin1to8,
+   haswell_utf32to16, haswell_utf32to16_tail, haswell_latin1to8, lasx_latin1to8, arm64_latin1to8,
    icelake_latin1to8]
 
 /-! ## The numbers: guaranteed units and furthest load -/
@@ -169,7 +173,7 @@ theorem table :
     allLoops.map (fun l => (l.guaranteed, l.reach)) =
       [(20, 8), (20, 8), (28, 16), (20, 8),
        (28, 16), (20, 16), (8, 8),
-       (8, 8), (24, 16), (24, 16), (16, 16),
+       (16, 16), (12, 8), (24, 16), (24, 16), (16, 16),
        (96, 64)] := by decide
 
 /-- Every load of every loop ends within the `B` units the iteration
@@ -256,11 +260,15 @@ theorem westmere_utf32to16_err_tied :
    scalar_ok 7 _ (by decide)⟩
 
 theorem haswell_utf32to16_tied :
-    Arch.Haswell.utf32to16.all (Iter.ok (need 8 0 false)) = true ∧
-    (∀ n, need 8 0 false ≤ n → ∀ p ∈ haswell_utf32to16.loads, p.1 + p.2 ≤ n) ∧
-    (∀ r k, need 8 0 false ≤ r → k < fwd 7 r → k < r) :=
-  ⟨Arch.Haswell.ok_utf32to16, fits_spec _ _ (by decide),
-   scalar_ok 7 _ (by decide)⟩
+    Arch.Haswell.utf32to16_bmp.all (Iter.ok (need 16 0 false)) = true ∧
+    Arch.Haswell.utf32to16.all (Iter.ok (need 16 4 false)) = true ∧
+    (∀ n, need 16 0 false ≤ n → ∀ p ∈ haswell_utf32to16.loads, p.1 + p.2 ≤ n) :=
+  ⟨Arch.Haswell.ok_utf32to16_bmp, Arch.Haswell.ok_utf32to16, fits_spec _ _ (by decide)⟩
+
+theorem haswell_utf32to16_tail_tied :
+    Arch.Haswell.utf32to16_tail.all (Iter.ok (need 8 4 false)) = true ∧
+    (∀ n, need 8 4 false ≤ n → ∀ p ∈ haswell_utf32to16_tail.loads, p.1 + p.2 ≤ n) :=
+  ⟨Arch.Haswell.ok_utf32to16_tail, fits_spec _ _ (by decide)⟩
 
 theorem haswell_latin1to8_tied :
     Arch.Haswell.latin1to8.all (Iter.ok (need 16 8 false)) = true ∧
@@ -304,7 +312,7 @@ theorem lower_fits :
 /-- Margin-0 loops: the widest load ends at `B`, so `B - 1` guaranteed
 units would not suffice. -/
 theorem zero_margin_tight :
-    haswell_utf32to16.fits (8 - 1) = false ∧
+    haswell_utf32to16.fits (16 - 1) = false ∧
     westmere_utf32to16_err.fits (8 - 1) = false ∧
     arm64_latin1to8.fits (16 - 1) = false := by decide
 

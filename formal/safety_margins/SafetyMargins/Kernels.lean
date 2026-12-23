@@ -84,7 +84,7 @@ def wide16 : List Iter :=
 
 /-! ## UTF-32 to UTF-16 -/
 
-/-- src/haswell/avx2_convert_utf32_to_utf16.cpp (both): BMP path stores exactly
+/-- src/westmere/sse_convert_utf32_to_utf16.cpp, `_with_errors`: BMP path stores exactly
 8 units; anything else is scalar. -/
 def utf32to16_haswell : List Iter := [{ consumed := 8, stores := [.rel 0 8] }] ++ scalar 7
 

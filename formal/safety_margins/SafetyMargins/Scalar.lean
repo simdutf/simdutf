@@ -1393,7 +1393,6 @@ The loops, by step:
   src/ppc64/ppc64_convert_utf32_to_utf8.cpp:119-149, whose checks are skipped
   without error reporting (`u32to8valid`).
 * `u32to16` (UTF-32 → UTF-16; `forward = 7`, 15 or 3):
-  src/haswell/avx2_convert_utf32_to_utf16.cpp:35-69 and :118-154,
   src/westmere/sse_convert_utf32_to_utf16.cpp:169-205,
   src/lasx/lasx_convert_utf32_to_utf16.cpp:64-98 and :176-212,
   src/lsx/lsx_convert_utf32_to_utf16.cpp:31-65 and :113-149,

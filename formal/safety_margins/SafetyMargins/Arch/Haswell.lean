@@ -107,18 +107,30 @@ theorem wit_utf32to8 :
 
 /-! ## UTF-32 to UTF-16 -/
 
-/-- src/haswell/avx2_convert_utf32_to_utf16.cpp:14 (plain) and :93
-(`_with_errors`), loop `end - buf >= 8`: BMP path stores exactly 8 units
-(lines 31, 114); otherwise a scalar loop of at most 7 units. Same table as
-`Kernels.utf32to16_haswell`. -/
-def utf32to16 : List Iter := utf32to16_haswell
-theorem m_utf32to16 : optimalMargin 8 false utf32to16 = 0 := by decide
-theorem ok_utf32to16 : utf32to16.all (Iter.ok (need 8 0 false)) = true := by decide
+/-- src/haswell/avx2_convert_utf32_to_utf16.cpp:50-118. While `end - buf >= 16`
+(line 63), the BMP path stores exactly 16 units (line 117). Otherwise, blocks of
+16 while 4 more units are left (lines 87-104): four stores of 8 (lines 32, 34),
+one per group of 4 units, at L of 0, 4, 8 and 12 units. Then `end - buf >= 8 + 4`
+(line 108): two stores of 8. The rest is scalar code, from the units left. -/
+def utf32to16_bmp : List Iter := [{ consumed := 16, stores := [.rel 0 16] }]
+def utf32to16 : List Iter :=
+  utf32to16_bmp ++ [{ consumed := 16, stores := [.rel 0 8, .rel 4 8, .rel 8 8, .rel 12 8] }]
+def utf32to16_tail : List Iter := [{ consumed := 8, stores := [.rel 0 8, .rel 4 8] }]
+theorem m_utf32to16 : optimalMargin 16 false utf32to16 = 4 := by decide
+theorem m_utf32to16_tail : optimalMargin 8 false utf32to16_tail = 4 := by decide
+theorem ok_utf32to16_bmp : utf32to16_bmp.all (Iter.ok (need 16 0 false)) = true := by decide
+theorem ok_utf32to16 : utf32to16.all (Iter.ok (need 16 4 false)) = true := by decide
+theorem ok_utf32to16_tail : utf32to16_tail.all (Iter.ok (need 8 4 false)) = true := by decide
 
 theorem safe_utf32to16 (choose : List Nat → Iter)
-    (hc : ∀ xs, need 8 0 false ≤ xs.length → choose xs ∈ utf32to16) :
-    ∀ n xs, Pos xs → written (need 8 0 false) choose n xs ≤ L xs :=
+    (hc : ∀ xs, need 16 4 false ≤ xs.length → choose xs ∈ utf32to16) :
+    ∀ n xs, Pos xs → written (need 16 4 false) choose n xs ≤ L xs :=
   safe_of_paths _ utf32to16 ok_utf32to16 choose hc
+
+theorem safe_utf32to16_tail (choose : List Nat → Iter)
+    (hc : ∀ xs, need 8 4 false ≤ xs.length → choose xs ∈ utf32to16_tail) :
+    ∀ n xs, Pos xs → written (need 8 4 false) choose n xs ≤ L xs :=
+  safe_of_paths _ utf32to16_tail ok_utf32to16_tail choose hc
 
 /-! ## UTF-16 byte swap -/
 
