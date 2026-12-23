@@ -30,9 +30,9 @@ simdutf_really_inline const char_type *first_matching_lane(const char_type *p,
 }
 
 template <size_t step, typename char_type>
-simdutf_really_inline const char_type *find_short(const char_type *start,
-                                                 const char_type *end,
-                                                 char_type character) noexcept {
+simdutf_really_inline const char_type *
+find_short(const char_type *start, const char_type *end,
+           char_type character) noexcept {
   const size_t size = size_t(end - start);
   static constexpr size_t per_word = sizeof(uint64_t) / sizeof(char_type);
   static constexpr uint64_t ones =
