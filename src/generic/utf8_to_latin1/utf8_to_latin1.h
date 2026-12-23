@@ -201,6 +201,7 @@ struct validating_transcoder {
     case utf8_short::kind::one_two_byte:
       return convert_short_1_2_byte(in, size, latin1_output);
     default:
+      SIMDUTF_VZEROUPPER();
       return scalar::utf8_to_latin1::convert(in, size, latin1_output);
     }
   }

@@ -231,6 +231,7 @@ struct validating_transcoder {
     case utf8_short::kind::one_two_byte:
       return convert_short_1_2_byte<endian>(in, size, utf16_output);
     default:
+      SIMDUTF_VZEROUPPER();
       return scalar::utf8_to_utf16::convert<endian>(in, size, utf16_output);
     }
   }

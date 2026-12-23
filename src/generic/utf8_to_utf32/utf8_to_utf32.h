@@ -164,6 +164,7 @@ struct validating_transcoder {
       utf8_short::widen_ascii(in, size, utf32_output);
       return size;
     }
+    SIMDUTF_VZEROUPPER();
     return scalar::utf8_to_utf32::convert(in, size, utf32_output);
   }
 
