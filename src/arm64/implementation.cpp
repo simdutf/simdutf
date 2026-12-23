@@ -435,7 +435,7 @@ simdutf_warn_unused size_t implementation::convert_latin1_to_utf8(
   size_t converted_chars = ret.second - utf8_output;
 
   if (ret.first != buf + len) {
-    const size_t scalar_converted_chars = scalar::latin1_to_utf8::convert(
+    const size_t scalar_converted_chars = scalar::latin1_to_utf8::convert_tail(
         ret.first, len - (ret.first - buf), ret.second);
     converted_chars += scalar_converted_chars;
   }
@@ -451,7 +451,7 @@ simdutf_warn_unused size_t implementation::convert_latin1_to_utf16le(
   size_t converted_chars = ret.second - utf16_output;
   if (ret.first != buf + len) {
     const size_t scalar_converted_chars =
-        scalar::latin1_to_utf16::convert<endianness::LITTLE>(
+        scalar::latin1_to_utf16::convert_tail<endianness::LITTLE>(
             ret.first, len - (ret.first - buf), ret.second);
     converted_chars += scalar_converted_chars;
   }
@@ -465,7 +465,7 @@ simdutf_warn_unused size_t implementation::convert_latin1_to_utf16be(
   size_t converted_chars = ret.second - utf16_output;
   if (ret.first != buf + len) {
     const size_t scalar_converted_chars =
-        scalar::latin1_to_utf16::convert<endianness::BIG>(
+        scalar::latin1_to_utf16::convert_tail<endianness::BIG>(
             ret.first, len - (ret.first - buf), ret.second);
     converted_chars += scalar_converted_chars;
   }
@@ -480,7 +480,7 @@ simdutf_warn_unused size_t implementation::convert_latin1_to_utf32(
       arm_convert_latin1_to_utf32(buf, len, utf32_output);
   size_t converted_chars = ret.second - utf32_output;
   if (ret.first != buf + len) {
-    const size_t scalar_converted_chars = scalar::latin1_to_utf32::convert(
+    const size_t scalar_converted_chars = scalar::latin1_to_utf32::convert_tail(
         ret.first, len - (ret.first - buf), ret.second);
     converted_chars += scalar_converted_chars;
   }

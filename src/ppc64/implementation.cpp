@@ -325,7 +325,7 @@ simdutf_warn_unused size_t implementation::convert_latin1_to_utf8(
   size_t converted_chars = ret.second - utf8_output;
 
   if (ret.first != buf + len) {
-    const size_t scalar_converted_chars = scalar::latin1_to_utf8::convert(
+    const size_t scalar_converted_chars = scalar::latin1_to_utf8::convert_tail(
         ret.first, len - (ret.first - buf), ret.second);
     converted_chars += scalar_converted_chars;
   }
@@ -340,8 +340,8 @@ simdutf_warn_unused size_t implementation::convert_latin1_to_utf16le(
   size_t n =
       ppc64_convert_latin1_to_utf16<endianness::LITTLE>(buf, len, utf16_output);
   if (n < len) {
-    n += scalar::latin1_to_utf16::convert<endianness::LITTLE>(buf + n, len - n,
-                                                              utf16_output + n);
+    n += scalar::latin1_to_utf16::convert_tail<endianness::LITTLE>(
+        buf + n, len - n, utf16_output + n);
   }
 
   return n;
@@ -352,8 +352,8 @@ simdutf_warn_unused size_t implementation::convert_latin1_to_utf16be(
   size_t n =
       ppc64_convert_latin1_to_utf16<endianness::BIG>(buf, len, utf16_output);
   if (n < len) {
-    n += scalar::latin1_to_utf16::convert<endianness::BIG>(buf + n, len - n,
-                                                           utf16_output + n);
+    n += scalar::latin1_to_utf16::convert_tail<endianness::BIG>(
+        buf + n, len - n, utf16_output + n);
   }
 
   return n;
@@ -366,7 +366,8 @@ simdutf_warn_unused size_t implementation::convert_latin1_to_utf32(
   const auto ret = ppc64_convert_latin1_to_utf32(buf, len, utf32_output);
   if (ret.first != buf + len) {
     const size_t processed = ret.first - buf;
-    scalar::latin1_to_utf32::convert(ret.first, len - processed, ret.second);
+    scalar::latin1_to_utf32::convert_tail(ret.first, len - processed,
+                                          ret.second);
   }
 
   return len;

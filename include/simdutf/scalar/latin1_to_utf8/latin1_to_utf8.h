@@ -68,6 +68,45 @@ simdutf_really_inline size_t convert(const char *buf, size_t len,
                  utf8_output);
 }
 
+inline size_t convert_tail(const char *in, size_t len, char *out) {
+  if (len >= 8) {
+    if (len > 24) {
+      return convert(in, len, out);
+    }
+    uint64_t any = 0;
+    for (size_t k = 0; k < 3; k++) {
+      uint64_t word;
+      std::memcpy(&word, in + (8 * k < len - 8 ? 8 * k : len - 8),
+                  sizeof(word));
+      any |= word;
+    }
+    if ((any & 0x8080808080808080) == 0) {
+      for (size_t k = 0; k < 3; k++) {
+        const size_t i = 8 * k < len - 8 ? 8 * k : len - 8;
+        std::memcpy(out + i, in + i, 8);
+      }
+      return len;
+    }
+  } else if (len == 0) {
+    return 0;
+  }
+  size_t pos = 0;
+  for (size_t i = 0; i + 1 < len; i++) {
+    const uint8_t c = uint8_t(in[i]);
+    out[pos] = char(c < 0x80 ? c : (c >> 6) | 0xc0);
+    out[pos + 1] = char((c & 0x3f) | 0x80);
+    pos += 1 + (c >> 7);
+  }
+  const uint8_t c = uint8_t(in[len - 1]);
+  if (c < 0x80) {
+    out[pos] = char(c);
+    return pos + 1;
+  }
+  out[pos] = char((c >> 6) | 0xc0);
+  out[pos + 1] = char((c & 0x3f) | 0x80);
+  return pos + 2;
+}
+
 inline size_t convert_safe(const char *buf, size_t len, char *utf8_output,
                            size_t utf8_len) {
   const unsigned char *data = reinterpret_cast<const unsigned char *>(buf);
