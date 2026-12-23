@@ -128,7 +128,7 @@ def swap16 : List Iter := [{ consumed := 32, stores := [.rel 0 32] }]
 theorem m_swap16 : optimalMargin 32 false swap16 = 0 := by decide
 theorem cur_swap16 : swap16.all (Iter.ok (need 32 0 false)) = true := by decide
 
-/-- src/haswell/avx2_utf16fix.cpp:163/169 (`i + 16 < n`, strict) and the SSE
+/-- src/haswell/avx2_utf16fix.cpp:152/158 (`i + 16 < n`, strict) and the SSE
 variant :124/130 (`i + 8 < n`): each block stores 16 (8) units at its own input
 offset, plus `out[-1]`, which is the already-written previous unit. The final
 block is at `n - 16` (`n - 8`), inside the buffer since `n ≥ 17` (`n ≥ 9`). -/

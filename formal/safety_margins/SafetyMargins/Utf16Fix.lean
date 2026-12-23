@@ -153,19 +153,27 @@ theorem finalBlock_inB {W n : Nat} (h : W + 1 ≤ n) :
 theorem finalBlock_ends_at_n (W n : Nat) :
     ((n : Int) - W) + W = n := by omega
 
-/-- The common shape `n > W`: head, loop from 1, final block at `n - W`,
-tail. Used by westmere, haswell (both widths), icelake, lsx and lasx. -/
-def fixAcc (W n : Nat) : List Acc :=
-  headAcc ++ (loopStarts W n 1).flatMap (fun (p : Nat) => blockAcc W p) ++
+/-- The common shape `n > W`: head, loop from `s`, final block at `n - W`,
+tail. -/
+def fixFrom (W n s : Nat) : List Acc :=
+  headAcc ++ (loopStarts W n s).flatMap (fun (p : Nat) => blockAcc W p) ++
     blockAcc W ((n : Int) - W) ++ tailAcc n
 
-theorem fixAcc_inB {W n : Nat} (h : W + 1 ≤ n) : AllInB n (fixAcc W n) := by
-  unfold fixAcc
+/-- `fixFrom` with the loop from 1. Used by westmere, haswell (both widths),
+icelake, lsx and lasx. -/
+def fixAcc (W n : Nat) : List Acc := fixFrom W n 1
+
+theorem fixFrom_inB {W n s : Nat} (h : W + 1 ≤ n) (hs : 1 ≤ s) :
+    AllInB n (fixFrom W n s) := by
+  unfold fixFrom
   refine allInB_append (allInB_append (allInB_append ?_ ?_) ?_) ?_
   · exact headAcc_inB (by omega)
-  · exact loopBlocks_inB (Nat.le_refl 1)
+  · exact loopBlocks_inB hs
   · exact finalBlock_inB h
   · exact tailAcc_inB (by omega)
+
+theorem fixAcc_inB {W n : Nat} (h : W + 1 ≤ n) : AllInB n (fixAcc W n) :=
+  fixFrom_inB h (Nat.le_refl 1)
 
 /-! ## Scalar fallback -/
 
@@ -196,13 +204,15 @@ theorem scalar_inBounds (n : Nat) : AllInB n (scalarAcc n) := by
 
 /-! ## Westmere -/
 
-/-- `utf16fix_sse`, src/westmere/sse_utf16fix.cpp:52-89: scalar for `n < 9`
-(line 56); for `n ≥ 32`, first `to_well_formed_blocks` (line 61, `blocksAcc`
-with `B = 32`), which may leave the input to what follows; otherwise `out[0]`
-(line 68), blocks of 8 at `i = 1, 9, ...` while `i + 8 < n` (lines 73, 79),
-the final block at `n - 8` (lines 77, 83), and `out[n - 1]` (line 86). The
-block, lines 9-50, loads `in - 1` and `in` (16 bytes each, lines 20-21),
-rewrites `out[-1]` (lines 40-41) and stores 8 units at `out` (lines 46, 48). -/
+/-- `utf16fix_sse`, src/westmere/sse_utf16fix.cpp:52-99: scalar for `n < 9`
+(line 82); for `n ≥ 32`, first `to_well_formed_blocks` (lines 88-91,
+`blocksAcc` with `B = 32`), which returns how many units are done; if not all,
+`out[0]` (line 57), blocks of 8 at `i = start, start + 8, ...` while
+`i + 8 < n` (lines 62, 68), the final block at `n - 8` (lines 66, 72), and
+`out[n - 1]` (line 75). Here `start` is 1; `fixFrom_inB` covers the larger ones
+(line 95). The block, lines 9-50, loads `in - 1` and `in` (16 bytes each, lines
+20-21), rewrites `out[-1]` (lines 40-41) and stores 8 units at `out`
+(lines 46, 48). -/
 def westmereAcc (n : Nat) : List Acc :=
   if n < 9 then scalarAcc n else fixAcc 8 n
 
@@ -214,15 +224,16 @@ theorem westmere_inBounds (n : Nat) : AllInB n (westmereAcc n) := by
 
 /-! ## Haswell -/
 
-/-- `utf16fix_avx`, src/haswell/avx2_utf16fix.cpp:142-179: `utf16fix_sse`
-for `n < 17` (line 147), which is lines 109-140, the westmere kernel above
+/-- `utf16fix_avx`, src/haswell/avx2_utf16fix.cpp:142-189: `utf16fix_sse`
+for `n < 17` (line 173), which is lines 109-140, the westmere kernel above
 with the same 8-unit block (lines 71-107) and scalar for `n < 9` (line 114);
-for `n ≥ 64`, first `to_well_formed_blocks` (line 151, `blocksAcc` with
-`B = 64`), which may leave the input to what follows; otherwise `out[0]`
-(line 158), blocks of 16 at `i = 1, 17, ...` while `i + 16 < n` (lines 163,
-169), the final block at `n - 16` (lines 167, 173), and `out[n - 1]`
-(line 176). The 16-unit block, lines 9-69, loads 32 bytes at `in - 1` and `in`
-(lines 18-19), rewrites `out[-1]` (lines 59-60) and stores at `out`
+for `n ≥ 64`, first `to_well_formed_blocks` (lines 178-181, `blocksAcc` with
+`B = 64`), which returns how many units are done; if not all, `out[0]`
+(line 147), blocks of 16 at `i = start, start + 16, ...` while `i + 16 < n`
+(lines 152, 158), the final block at `n - 16` (lines 156, 162), and
+`out[n - 1]` (line 165). Here `start` is 1; `fixFrom_inB` covers the larger
+ones (line 185). The 16-unit block, lines 9-69, loads 32 bytes at `in - 1` and
+`in` (lines 18-19), rewrites `out[-1]` (lines 59-60) and stores at `out`
 (lines 65, 67). -/
 def haswellAcc (n : Nat) : List Acc :=
   if n < 17 then westmereAcc n else fixAcc 16 n
@@ -235,16 +246,16 @@ theorem haswell_inBounds (n : Nat) : AllInB n (haswellAcc n) := by
 
 /-! ## Blocks of four registers (Westmere, Haswell) -/
 
-/-- `to_well_formed_blocks`, src/generic/utf16/to_well_formed_blocks.h:206-227,
+/-- `to_well_formed_blocks`, src/generic/utf16/to_well_formed_blocks.h:208-225,
 for `n ≥ B`, with blocks of `B` = 32 (westmere) or 64 (haswell) units.
 Screening loads and stores one block at `q`, for `q + B ≤ n`
-(src/generic/utf16/to_well_formed_blocks.h:209) and at `n - B` (line 220). For
+(src/generic/utf16/to_well_formed_blocks.h:211) and at `n - B` (line 217). For
 `n ≥ 5 B`, `to_well_formed_blocks_from` reads the first two and the last two
-units (lines 136-145), writes the first and the last one (lines 199-200), and
-runs blocks at `p`, for `1 ≤ p` and `p + B ≤ n - 1` (lines 147-149, 181), and
-at `n - 1 - B` (line 190). Those load `in[p - 1, p + B + 1)`, the units before
-and after the block included (lines 48-51, 92-95, 108-109), write
-`out[p - 1]` (lines 66, 121) and store `out[p, p + B)` (line 111). Block `k` of
+units (lines 133-142), writes the first and the last one (lines 200-201), and
+runs blocks at `p`, for `1 ≤ p` and `p + B ≤ n - 1` (lines 144-146, 182), and
+at `n - 1 - B` (line 191). Those load `in[p - 1, p + B + 1)`, the units before
+and after the block included (lines 48-51, 91-94, 105-106), write
+`out[p - 1]` (lines 66, 118) and store `out[p, p + B)` (line 108). Block `k` of
 a run is at `p = i + k B` (`run_block`). `qs` and `ps` are any lists of
 positions that satisfy these tests. -/
 def blocksAcc (B n : Nat) (qs ps : List Nat) : List Acc :=

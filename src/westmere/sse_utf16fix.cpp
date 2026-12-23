@@ -50,33 +50,22 @@ simdutf_really_inline void utf16fix_block_sse(char16_t *out,
 }
 
 template <endianness big_endian>
-void utf16fix_sse(const char16_t *in, size_t n, char16_t *out) {
+simdutf_never_inline void utf16fix_sse_from(const char16_t *in, size_t n,
+                                            char16_t *out, size_t start) {
   const char16_t replacement = scalar::utf16::replacement<big_endian>();
   size_t i;
-  if (n < 9) {
-    scalar::utf16::to_well_formed_utf16<big_endian>(in, n, out);
-    return;
-  }
-
-  if (n >= utf16::to_well_formed_min_size &&
-      (in == out
-           ? utf16::to_well_formed_blocks<big_endian, true>(in, n, out)
-           : utf16::to_well_formed_blocks<big_endian, false>(in, n, out))) {
-    return;
-  }
-
   out[0] =
       scalar::utf16::is_low_surrogate<big_endian>(in[0]) ? replacement : in[0];
 
   /* duplicate code to have the compiler specialise utf16fix_block() */
   if (in == out) {
-    for (i = 1; i + 8 < n; i += 8) {
+    for (i = start; i + 8 < n; i += 8) {
       utf16fix_block_sse<big_endian, true>(out + i, in + i);
     }
 
     utf16fix_block_sse<big_endian, true>(out + n - 8, in + n - 8);
   } else {
-    for (i = 1; i + 8 < n; i += 8) {
+    for (i = start; i + 8 < n; i += 8) {
       utf16fix_block_sse<big_endian, false>(out + i, in + i);
     }
 
@@ -86,4 +75,25 @@ void utf16fix_sse(const char16_t *in, size_t n, char16_t *out) {
   out[n - 1] = scalar::utf16::is_high_surrogate<big_endian>(out[n - 1])
                    ? replacement
                    : out[n - 1];
+}
+
+template <endianness big_endian>
+void utf16fix_sse(const char16_t *in, size_t n, char16_t *out) {
+  if (n < 9) {
+    scalar::utf16::to_well_formed_utf16<big_endian>(in, n, out);
+    return;
+  }
+
+  size_t start = 1;
+  if (n >= utf16::to_well_formed_min_size) {
+    const size_t done =
+        in == out ? utf16::to_well_formed_blocks<big_endian, true>(in, n, out)
+                  : utf16::to_well_formed_blocks<big_endian, false>(in, n, out);
+    if (done == n) {
+      return;
+    }
+    start = done > 1 ? done : 1;
+  }
+
+  utf16fix_sse_from<big_endian>(in, n, out, start);
 }

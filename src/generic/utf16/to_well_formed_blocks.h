@@ -72,10 +72,9 @@ simdutf_really_inline size_t patch_lone_surrogates(const char16_t *in,
 }
 
 // Writes the blocks with every lone surrogate replaced, without any branch that
-// depends on them, and returns whether there were any in the last vector of a
-// block, which is a sample. Loads the units before and after the input. In
-// place, each vector is loaded before the one that precedes it is stored,
-// because a load that overlaps a recent store is slow.
+// depends on them, and returns whether there were any. Loads the units before
+// and after the input. In place, each vector is loaded before the one that
+// precedes it is stored, because a load that overlaps a recent store is slow.
 template <endianness big_endian>
 simdutf_really_inline bool
 replace_lone_surrogates(const char16_t *in, char16_t *out, size_t blocks) {
@@ -101,9 +100,7 @@ replace_lone_surrogates(const char16_t *in, char16_t *out, size_t blocks) {
     const simd16<bool> lone = (is_low & ~after_high) | (is_high & ~before_low);
     const simd16<uint16_t> fixed = (current & simd16<uint16_t>(~lone)) |
                                    (replacement & simd16<uint16_t>(lone));
-    if (j % utf16_block == utf16_block - N) {
-      any = any | lone;
-    }
+    any = any | lone;
     if (j + N < blocks * utf16_block) {
       before = simd16<uint16_t>(in + j + N - 1);
       current = simd16<uint16_t>(in + j + N);
@@ -165,11 +162,15 @@ simdutf_never_inline void to_well_formed_blocks_from(const char16_t *in,
         if (count > blocks) {
           replace_lone_high_before<big_endian>(in, out, i);
           bool lone = true;
-          while (lone && left > replace_run) {
-            lone = replace_lone_surrogates<big_endian>(in + i, out + i,
-                                                       replace_run);
-            i += replace_run * utf16_block;
-            left -= replace_run;
+          while (lone && left != 0) {
+            blocks = left < replace_run ? left : replace_run;
+            lone = replace_lone_surrogates<big_endian>(in + i, out + i, blocks);
+            i += blocks * utf16_block;
+            left -= blocks;
+          }
+          if (left == 0) {
+            blocks = 0;
+            break;
           }
         }
         blocks = left < patch_run ? left : patch_run;
@@ -200,30 +201,27 @@ simdutf_never_inline void to_well_formed_blocks_from(const char16_t *in,
   out[n - 1] = last;
 }
 
-// The size must be at least to_well_formed_min_size. Returns false if the input
-// is short and has surrogates: then what is written is only a copy.
+// The size must be at least to_well_formed_min_size. Returns how many units are
+// done: less than the size if the input is short and has surrogates. Then there
+// are none in the units that are done.
 template <endianness big_endian, bool in_place>
-simdutf_really_inline bool to_well_formed_blocks(const char16_t *in, size_t n,
-                                                 char16_t *out) {
+simdutf_really_inline size_t to_well_formed_blocks(const char16_t *in, size_t n,
+                                                   char16_t *out) {
   size_t i = 0;
-  while (i + utf16_block <= n) {
-    if (!copy_if_no_surrogate<big_endian, in_place>(in + i, out + i)) {
-      if (n < to_well_formed_surrogates_min_size) {
-        return false;
-      }
-      to_well_formed_blocks_from<big_endian, in_place>(in, n, out, i);
-      return true;
-    }
+  while (i + utf16_block <= n &&
+         copy_if_no_surrogate<big_endian, in_place>(in + i, out + i)) {
     i += utf16_block;
   }
-  if (i != n && !copy_if_no_surrogate<big_endian, in_place>(
-                    in + n - utf16_block, out + n - utf16_block)) {
-    if (n < to_well_formed_surrogates_min_size) {
-      return false;
-    }
-    to_well_formed_blocks_from<big_endian, in_place>(in, n, out, i);
+  if (i == n || (i + utf16_block > n &&
+                 copy_if_no_surrogate<big_endian, in_place>(
+                     in + n - utf16_block, out + n - utf16_block))) {
+    return n;
   }
-  return true;
+  if (n < to_well_formed_surrogates_min_size) {
+    return i;
+  }
+  to_well_formed_blocks_from<big_endian, in_place>(in, n, out, i);
+  return n;
 }
 
 } // namespace utf16
