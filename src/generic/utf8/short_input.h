@@ -15,6 +15,7 @@ simdutf_really_inline size_t overlapping(size_t k, size_t size) {
   return k * step < size - step ? k * step : size - step;
 }
 
+  #if SIMDUTF_FEATURE_LATIN1
 simdutf_really_inline size_t split_point(const char *in) {
   size_t split = 63;
   while (split > 60 && int8_t(in[split]) <= -65) {
@@ -22,6 +23,7 @@ simdutf_really_inline size_t split_point(const char *in) {
   }
   return split;
 }
+  #endif // SIMDUTF_FEATURE_LATIN1
 
 simdutf_really_inline kind classify(const char *in, size_t size) {
   using vec = simd8<uint8_t>;
