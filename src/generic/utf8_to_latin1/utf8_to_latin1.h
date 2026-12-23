@@ -4,6 +4,15 @@ namespace {
 namespace utf8_to_latin1 {
 using namespace simd;
 
+// Leading bytes counted back from the end of the input for the dynamic
+// safety margin: the least values proved in formal/safety_margins
+// (Block12.lean). convert_1_2_byte_utf8_to_latin1_16 stores 8 bytes for each 8
+// input bytes. convert runs it before it looks at the errors, possibly on 8
+// continuation bytes, so it needs 8. convert_with_errors runs it on checked
+// blocks, where 8 bytes hold at least 4 leading bytes, so it needs 4.
+constexpr size_t latin1_leading_bytes = 8;
+constexpr size_t latin1_with_errors_leading_bytes = 4;
+
 simdutf_really_inline size_t convert_1_2_byte_utf8_block_to_latin1(
     const char *in, uint64_t utf8_leading_mask, char *&latin1_output) {
   size_t consumed = 64;
@@ -175,15 +184,16 @@ struct validating_transcoder {
     // last 16 bytes, and if the data is valid, then it is entirely safe because
     // 16 UTF-8 bytes generate at least 4 bytes. However, you cannot
     // generally assume that you have valid UTF-8 input, so we are going to go
-    // back from the end counting 16 leading bytes, to give us a good margin.
+    // back from the end counting latin1_leading_bytes leading bytes, the margin
+    // proved in formal/safety_margins.
     size_t leading_byte = 0;
     size_t margin = size;
-    for (; margin > 0 && leading_byte < 16; margin--) {
+    for (; margin > 0 && leading_byte < latin1_leading_bytes; margin--) {
       leading_byte += (int8_t(in[margin - 1]) >
                        -65); // twos complement of -65 is 1011 1111 ...
     }
-    // If the input is long enough, then we have that margin is the sixteenth
-    // last leading byte.
+    // If the input is long enough, then margin is the position of the
+    // latin1_leading_bytes-th last leading byte.
     const size_t safety_margin = size - margin + 1; // to avoid overruns!
     while (pos + 64 + safety_margin <= size) {
       simd8x64<int8_t> input(reinterpret_cast<const int8_t *>(in + pos));
@@ -252,14 +262,16 @@ struct validating_transcoder {
     // last 16 bytes, and if the data is valid, then it is entirely safe because
     // 16 UTF-8 bytes generate at least 4 bytes. However, you cannot
     // generally assume that you have valid UTF-8 input, so we are going to go
-    // back from the end counting 8 leading bytes, to give us a good margin.
+    // back from the end counting latin1_with_errors_leading_bytes leading
+    // bytes, the margin proved in formal/safety_margins.
     size_t leading_byte = 0;
     size_t margin = size;
-    for (; margin > 0 && leading_byte < 8; margin--) {
+    for (; margin > 0 && leading_byte < latin1_with_errors_leading_bytes;
+         margin--) {
       leading_byte += (int8_t(in[margin - 1]) > -65);
     }
-    // If the input is long enough, then we have that margin is the eighth last
-    // leading byte.
+    // If the input is long enough, then margin is the position of the
+    // latin1_with_errors_leading_bytes-th last leading byte.
     const size_t safety_margin = size - margin + 1; // to avoid overruns!
     while (pos + 64 + safety_margin <= size) {
       simd8x64<int8_t> input(reinterpret_cast<const int8_t *>(in + pos));
