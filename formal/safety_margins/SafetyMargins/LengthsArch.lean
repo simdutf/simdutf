@@ -376,10 +376,10 @@ theorem ppcOuter_eq (inc : Nat → Nat → Nat) (hc : ∀ b i, inc b i ≤ 1) : 
       congr 2
       exact sumTo_congr _ _ _ (fun b _ => by rw [Nat.add_assoc])
 
-/-- **ppc64 `utf8_length_from_latin1`** (src/ppc64/implementation.cpp:746-758):
+/-- **ppc64 `utf8_length_from_latin1`** (src/ppc64/implementation.cpp:740-752):
 `ppc64_utf8_length_from_latin1` (src/ppc64/ppc64_utf8_length_from_latin1.cpp:3-37,
 `length = length / N`, `count = length * N`, :6-8) then the scalar function on
-the rest unless it is empty (src/ppc64/implementation.cpp:751-757). -/
+the rest unless it is empty (src/ppc64/implementation.cpp:745-751). -/
 def ppcLatin1 (xs : List Nat) : Nat :=
   let B := xs.length / 16
   let c := ppcOuter (incNeg 16 xs) B B 0 (B * 16)
