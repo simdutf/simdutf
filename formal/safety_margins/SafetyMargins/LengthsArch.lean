@@ -71,11 +71,11 @@ theorem blk32to16_eq (N : Nat) (f : Nat → Nat) :
   rw [sumTo_const] at this
   rw [this]; omega
 
-/-- westmere: the loop `for (; pos + 4 <= length; pos += 4)` (src/westmere/implementation.cpp:1249),
-`count += 4 + (16 - count_ones(bitmask)) / 4` (:1251-1256), then the scalar
-`utf16_length_from_utf32` (:1258-1259). haswell: the loop
-`for (; pos + 8 <= length; pos += 8)` (src/haswell/implementation.cpp:1381),
-`count += 8 + (32 - count_ones(bitmask)) / 4` (:1382-1388), then :1390-1391. -/
+/-- westmere: the loop `for (; pos + 4 <= length; pos += 4)` (src/westmere/implementation.cpp:1298),
+`count += 4 + (16 - count_ones(bitmask)) / 4` (:1300-1305), then the scalar
+`utf16_length_from_utf32` (:1307-1308). haswell: the loop
+`for (; pos + 8 <= length; pos += 8)` (src/haswell/implementation.cpp:1393),
+`count += 8 + (32 - count_ones(bitmask)) / 4` (:1394-1400), then :1402-1403. -/
 def x86_16of32 (N : Nat) (xs : List Nat) : Nat :=
   sumTo (fun b => blk32to16 N (fun i => g xs (b * N + i))) (xs.length / N) +
     scal sc16of32 (xs.drop (xs.length / N * N))
@@ -117,7 +117,7 @@ theorem gt16of32_eq (xs : List Nat) (hu : U32 xs) : gt16of32 xs = L (xs.map w16o
 def neg8 (b : Nat) : Bool := decide (b ≥ 0x80)
 
 /-- The unrolled step `runner = sub(runner, add(add(c1, c2), add(c3, c4)))`
-(src/westmere/implementation.cpp:1106-1113) on one 8-bit lane adds the
+(src/westmere/implementation.cpp:1155-1162) on one 8-bit lane adds the
 number of negative bytes. -/
 theorem lat4_eq (r : Nat) (p1 p2 p3 p4 : Bool) :
     subW 256 r (((maskW 256 p1 + maskW 256 p2) % 256 + (maskW 256 p3 + maskW 256 p4) % 256) % 256) =
@@ -129,12 +129,12 @@ theorem lat4_eq (r : Nat) (p1 p2 p3 p4 : Bool) :
 def incNeg (V : Nat) (xs : List Nat) (b l : Nat) : Nat := ind (neg8 (g xs (b * V + l)))
 
 /-- The long-string loop `while (i + V <= len)`
-(src/westmere/implementation.cpp:1091): `iterations = min((len - i) / V, 255)`
-(:1093-1096), `max_i` (:1097); the unrolled loop
-`for (; i + 4 * V <= max_i; i += 4 * V)` (:1098) and the single loop
-`for (; i <= max_i; i += V)` (:1115) on the 8-bit `runner`
+(src/westmere/implementation.cpp:1140): `iterations = min((len - i) / V, 255)`
+(:1142-1145), `max_i` (:1146); the unrolled loop
+`for (; i + 4 * V <= max_i; i += 4 * V)` (:1147) and the single loop
+`for (; i <= max_i; i += V)` (:1164) on the 8-bit `runner`
 (`grp`, steps `lat4_eq` and `subW_mask`), then
-`two_64bits += sad(runner)` (:1120-1121). In vector units, `blocks = (len -
+`two_64bits += sad(runner)` (:1169-1170). In vector units, `blocks = (len -
 i) / V` and the chunk ends at `i + iterations V` (`grp_two`), so the next
 `blocks` is `blocks - iterations`. -/
 def latOuter (V : Nat) (xs : List Nat) : Nat → Nat → Nat → Nat → Nat
@@ -181,17 +181,17 @@ theorem short_count (n : Nat) :
     2 * (n / 32) + (n - n / 32 * 32) / 16 = n / 16 ∧
     n / 32 * 32 + (n - n / 32 * 32) / 16 * 16 = n / 16 * 16 := by omega
 
-/-- **westmere (`V = 16`, src/westmere/implementation.cpp:1084-1141) and
-haswell (`V = 32`, src/haswell/implementation.cpp:1262-1316)
+/-- **westmere (`V = 16`, src/westmere/implementation.cpp:1133-1190) and
+haswell (`V = 32`, src/haswell/implementation.cpp:1274-1328)
 `utf8_length_from_latin1`.** `answer = len / V * V`
-(src/westmere/implementation.cpp:1087); the long path when `answer >= 2048`
-(src/westmere/implementation.cpp:1089), `answer +=` the `sad` sums
-(src/westmere/implementation.cpp:1123-1124); else, when `answer > 0`, the short
-loops `for (; i + 2 * V <= len; i += 2 * V)` (src/westmere/implementation.cpp:1126)
-and `for (; i + V <= len; i += V)` (src/westmere/implementation.cpp:1134) add
+(src/westmere/implementation.cpp:1136); the long path when `answer >= 2048`
+(src/westmere/implementation.cpp:1138), `answer +=` the `sad` sums
+(src/westmere/implementation.cpp:1172-1173); else, when `answer > 0`, the short
+loops `for (; i + 2 * V <= len; i += 2 * V)` (src/westmere/implementation.cpp:1175)
+and `for (; i + V <= len; i += V)` (src/westmere/implementation.cpp:1183) add
 `count_ones(movemask)`; haswell has only the single loop
-(src/haswell/implementation.cpp:1308). Then `answer +` the scalar function on
-the rest (src/westmere/implementation.cpp:1140-1141). The westmere double loop
+(src/haswell/implementation.cpp:1320). Then `answer +` the scalar function on
+the rest (src/westmere/implementation.cpp:1189-1190). The westmere double loop
 counts the same two vectors per iteration as two single iterations, and the
 two short loops together run `len / V` vectors (`short_count`). -/
 def latin1X (V : Nat) (xs : List Nat) : Nat :=

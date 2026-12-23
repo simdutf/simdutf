@@ -127,6 +127,7 @@ must_be_2_3_continuation(const simd8<uint8_t> prev2,
 #endif // SIMDUTF_FEATURE_UTF16
 #if SIMDUTF_FEATURE_UTF16 || SIMDUTF_FEATURE_DETECT_ENCODING
   #include "generic/validate_utf16.h"
+  #include "generic/utf16/validate_utf16_blocks.h"
 #endif // SIMDUTF_FEATURE_UTF16 || SIMDUTF_FEATURE_DETECT_ENCODING
 #if SIMDUTF_FEATURE_UTF8 && SIMDUTF_FEATURE_LATIN1
   #include "generic/utf8_to_latin1/utf8_to_latin1.h"
@@ -243,6 +244,15 @@ simdutf_really_inline bool validate_utf16le_unsplit(const char16_t *buf,
     // handling nullptr
     return true;
   }
+  if (len >= westmere::utf16::utf16_blocks_min_size) {
+    if (westmere::utf16::validate_utf16_blocks<endianness::LITTLE>(buf, len) ==
+        len) {
+      return true;
+    }
+    if (len > westmere::utf16::utf16_block) {
+      return false;
+    }
+  }
   const auto res =
       westmere::utf16::validate_utf16_with_errors<endianness::LITTLE>(buf, len);
   if (res.is_err()) {
@@ -272,6 +282,15 @@ simdutf_really_inline bool validate_utf16be_unsplit(const char16_t *buf,
     // handling nullptr
     return true;
   }
+  if (len >= westmere::utf16::utf16_blocks_min_size) {
+    if (westmere::utf16::validate_utf16_blocks<endianness::BIG>(buf, len) ==
+        len) {
+      return true;
+    }
+    if (len > westmere::utf16::utf16_block) {
+      return false;
+    }
+  }
   const auto res =
       westmere::utf16::validate_utf16_with_errors<endianness::BIG>(buf, len);
   if (res.is_err()) {
@@ -292,8 +311,8 @@ implementation::validate_utf16be(const char16_t *buf,
       buf, len, aligned_split::utf16_head<endianness::BIG>(buf, len));
 }
 
-simdutf_really_inline result
-validate_utf16le_with_errors_unsplit(const char16_t *buf, size_t len) noexcept {
+simdutf_really_inline result validate_utf16le_with_errors_unsplit_tail(
+    const char16_t *buf, size_t len) noexcept {
   const result res =
       westmere::utf16::validate_utf16_with_errors<endianness::LITTLE>(buf, len);
   if (res.count != len) {
@@ -306,14 +325,29 @@ validate_utf16le_with_errors_unsplit(const char16_t *buf, size_t len) noexcept {
   }
 }
 
+simdutf_really_inline result
+validate_utf16le_with_errors_unsplit(const char16_t *buf, size_t len) noexcept {
+  const size_t done =
+      len >= westmere::utf16::utf16_blocks_min_size
+          ? westmere::utf16::validate_utf16_blocks<endianness::LITTLE>(buf, len)
+          : 0;
+  if (done == len) {
+    return result(error_code::SUCCESS, len);
+  }
+  result res =
+      validate_utf16le_with_errors_unsplit_tail(buf + done, len - done);
+  res.count += done;
+  return res;
+}
+
 simdutf_warn_unused result implementation::validate_utf16le_with_errors(
     const char16_t *buf, size_t len) const noexcept {
   return aligned_split::first_error<validate_utf16le_with_errors_unsplit>(
       buf, len, aligned_split::utf16_head<endianness::LITTLE>(buf, len));
 }
 
-simdutf_really_inline result
-validate_utf16be_with_errors_unsplit(const char16_t *buf, size_t len) noexcept {
+simdutf_really_inline result validate_utf16be_with_errors_unsplit_tail(
+    const char16_t *buf, size_t len) noexcept {
   const result res =
       westmere::utf16::validate_utf16_with_errors<endianness::BIG>(buf, len);
   if (res.count != len) {
@@ -323,6 +357,21 @@ validate_utf16be_with_errors_unsplit(const char16_t *buf, size_t len) noexcept {
   } else {
     return res;
   }
+}
+
+simdutf_really_inline result
+validate_utf16be_with_errors_unsplit(const char16_t *buf, size_t len) noexcept {
+  const size_t done =
+      len >= westmere::utf16::utf16_blocks_min_size
+          ? westmere::utf16::validate_utf16_blocks<endianness::BIG>(buf, len)
+          : 0;
+  if (done == len) {
+    return result(error_code::SUCCESS, len);
+  }
+  result res =
+      validate_utf16be_with_errors_unsplit_tail(buf + done, len - done);
+  res.count += done;
+  return res;
 }
 
 simdutf_warn_unused result implementation::validate_utf16be_with_errors(

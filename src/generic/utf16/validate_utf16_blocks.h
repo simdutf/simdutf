@@ -3,80 +3,146 @@ namespace SIMDUTF_IMPLEMENTATION {
 namespace {
 namespace utf16 {
 
-// Blocks screened for surrogates first, after
+// Text without surrogates is only screened for them. Where there are some, runs
+// of blocks are checked for pairs, after
 // https://github.com/anonrig/rogue-unit
-template <endianness big_endian>
-simdutf_really_inline simd16<bool>
-utf16_block_mismatches(const char16_t *input, const simd16<uint16_t> fc,
-                       const simd16<uint16_t> lead,
-                       const simd16<uint16_t> trail) {
-  constexpr size_t N = simd16<uint16_t>::ELEMENTS;
-  simd16<bool> err = simd16<bool>(false);
-  for (size_t j = 0; j < 4; j++) {
-    const simd16<uint16_t> prev(input + j * N - 1);
-    const simd16<uint16_t> cur(input + j * N);
-    err = err | (((prev & fc) == lead) ^ ((cur & fc) == trail));
-  }
-  return err;
+constexpr size_t utf16_block = 4 * simd16<uint16_t>::ELEMENTS;
+
+constexpr size_t utf16_blocks_min_size = utf16_block;
+
+// The high byte of a surrogate is in 0xd8..0xdf, which becomes 0..7. The low
+// bytes are ignored at the end.
+simdutf_really_inline simd8<uint8_t> utf16_probe(const char16_t *input) {
+  return simd8<uint8_t>::load(reinterpret_cast<const uint8_t *>(input)) -
+         simd8<uint8_t>::splat(0xd8);
 }
 
-constexpr size_t utf16_blocks_min_size = 8 * simd16<uint16_t>::ELEMENTS + 1;
+simdutf_really_inline simd8<uint8_t> utf16_probe_block(const char16_t *input) {
+  constexpr size_t N = simd16<uint16_t>::ELEMENTS;
+  return utf16_probe(input)
+      .min_val(utf16_probe(input + N))
+      .min_val(utf16_probe(input + 2 * N).min_val(utf16_probe(input + 3 * N)));
+}
 
 template <endianness big_endian>
-simdutf_never_inline size_t validate_utf16_blocks(const char16_t *input,
-                                                  size_t size) {
+simdutf_really_inline bool utf16_no_surrogate(const simd8<uint8_t> probe) {
+  const simd16<uint16_t> eight(
+      uint16_t(scalar::utf16::swap_if_needed<big_endian>(char16_t(0x0800))));
+  const simd8<uint8_t> below(eight);
+  return !below.saturating_sub(probe).any_bits_set_anywhere();
+}
+
+template <endianness big_endian>
+simdutf_really_inline bool utf16_no_surrogate_in_block(const char16_t *input) {
+  return utf16_no_surrogate<big_endian>(utf16_probe_block(input));
+}
+
+template <endianness big_endian>
+simdutf_really_inline bool
+utf16_no_surrogate_in_2_blocks(const char16_t *input) {
+  return utf16_no_surrogate<big_endian>(
+      utf16_probe_block(input).min_val(utf16_probe_block(input + utf16_block)));
+}
+
+// Whether every unit is a low surrogate if and only if the one before it is a
+// high surrogate. Loads the unit before the input.
+template <endianness big_endian>
+simdutf_really_inline bool utf16_all_paired(const char16_t *input,
+                                            size_t blocks) {
   constexpr size_t N = simd16<uint16_t>::ELEMENTS;
-  constexpr size_t block = 4 * N;
-  static_assert(block >= 32, "the head block must reach a 64-byte boundary");
-  const simd16<uint16_t> f8(
-      uint16_t(scalar::utf16::swap_if_needed<big_endian>(char16_t(0xf800))));
   const simd16<uint16_t> fc(
       uint16_t(scalar::utf16::swap_if_needed<big_endian>(char16_t(0xfc00))));
-  const simd16<uint16_t> lead(
+  const simd16<uint16_t> high(
       uint16_t(scalar::utf16::swap_if_needed<big_endian>(char16_t(0xd800))));
-  const simd16<uint16_t> trail(
+  const simd16<uint16_t> low(
       uint16_t(scalar::utf16::swap_if_needed<big_endian>(char16_t(0xdc00))));
-  if (scalar::utf16::is_low_surrogate<big_endian>(input[0]) ||
-      utf16_block_mismatches<big_endian>(input + 1, fc, lead, trail)
-              .to_bitmask() != 0) {
-    return 0;
-  }
-  size_t i = 1;
-  const size_t misalignment = reinterpret_cast<uintptr_t>(input + 1) % 64;
-  if (misalignment % sizeof(char16_t) == 0) {
-    i += (64 - misalignment) % 64 / sizeof(char16_t);
-  }
-  int stay_blocks = 2;
-  int stay = 0;
-  while (i + block < size) {
-    const char16_t *p = input + i;
-    if (stay == 0) {
-      simd16<bool> surrogates = simd16<bool>(false);
-      for (size_t j = 0; j < 4; j++) {
-        surrogates = surrogates | ((simd16<uint16_t>(p + j * N) & f8) == lead);
-      }
-      if (surrogates.to_bitmask() == 0) {
-        stay_blocks = 2;
-        i += block;
-        continue;
-      }
-      stay = stay_blocks;
-      if (stay_blocks < 16) {
-        stay_blocks *= 2;
-      }
-    } else {
-      stay--;
+  simd16<bool> mismatch = simd16<bool>(false);
+  for (size_t b = 0; b < blocks; b++, input += utf16_block) {
+    for (size_t j = 0; j < utf16_block; j += N) {
+      const simd16<uint16_t> before(input + j - 1);
+      const simd16<uint16_t> current(input + j);
+      mismatch = mismatch | (((before & fc) == high) ^ ((current & fc) == low));
     }
-    if (utf16_block_mismatches<big_endian>(p, fc, lead, trail).to_bitmask() !=
-            0 ||
-        (stay == 0 &&
-         scalar::utf16::is_high_surrogate<big_endian>(p[block - 1]) !=
-             scalar::utf16::is_low_surrogate<big_endian>(p[block]))) {
-      break;
-    }
-    i += block;
   }
-  return scalar::utf16::is_high_surrogate<big_endian>(input[i - 1]) ? i - 1 : i;
+  return mismatch.to_bitmask() == 0;
+}
+
+template <endianness big_endian>
+simdutf_never_inline size_t validate_utf16_blocks_from(const char16_t *input,
+                                                       size_t size, size_t i) {
+  constexpr size_t max_run = 16;
+  constexpr size_t max_patience = 512;
+  if (i == 0) {
+    if (size == utf16_block ||
+        scalar::utf16::is_low_surrogate<big_endian>(input[0]) ||
+        !utf16_all_paired<big_endian>(input + 1, 1)) {
+      return 0;
+    }
+    i = utf16_block + 1;
+  }
+  size_t patience = 2;
+  while (i + utf16_block <= size) {
+    size_t left = (size - i) / utf16_block;
+    left = left < patience ? left : patience;
+    while (left != 0) {
+      const size_t run = left < max_run ? left : max_run;
+      if (!utf16_all_paired<big_endian>(input + i, run)) {
+        while (utf16_all_paired<big_endian>(input + i, 1)) {
+          i += utf16_block;
+        }
+        return i - scalar::utf16::is_high_surrogate<big_endian>(input[i - 1]);
+      }
+      i += run * utf16_block;
+      left -= run;
+    }
+    const size_t start = i;
+    if (i + utf16_block <= size &&
+        utf16_no_surrogate_in_block<big_endian>(input + i)) {
+      if (scalar::utf16::is_high_surrogate<big_endian>(input[i - 1])) {
+        return i - 1;
+      }
+      i += utf16_block;
+      while (i + 2 * utf16_block <= size &&
+             utf16_no_surrogate_in_2_blocks<big_endian>(input + i)) {
+        i += 2 * utf16_block;
+      }
+    }
+    patience = i - start < 2 * utf16_block ? patience * 4 : 2;
+    patience = patience < max_patience ? patience : max_patience;
+  }
+  if (i < size &&
+      !utf16_all_paired<big_endian>(input + size - utf16_block, 1)) {
+    return i - scalar::utf16::is_high_surrogate<big_endian>(input[i - 1]);
+  }
+  return size - scalar::utf16::is_high_surrogate<big_endian>(input[size - 1]);
+}
+
+// Returns size if the input is valid. Otherwise, returns the length of a valid
+// prefix that ends at most a block before the first error, or 0 if the size is
+// utf16_block. The size must be at least utf16_blocks_min_size.
+template <endianness big_endian>
+simdutf_really_inline size_t validate_utf16_blocks(const char16_t *input,
+                                                   size_t size) {
+  size_t i = 0;
+  if (size >= 8 * utf16_block &&
+      utf16_no_surrogate_in_2_blocks<big_endian>(input)) {
+    const size_t misalignment = reinterpret_cast<uintptr_t>(input) % 64;
+    i = 2 * utf16_block - misalignment / sizeof(char16_t);
+  }
+  while (i + 2 * utf16_block <= size &&
+         utf16_no_surrogate_in_2_blocks<big_endian>(input + i)) {
+    i += 2 * utf16_block;
+  }
+  if (i + utf16_block <= size &&
+      utf16_no_surrogate_in_block<big_endian>(input + i)) {
+    i += utf16_block;
+  }
+  if (i == size ||
+      (i + utf16_block > size &&
+       utf16_no_surrogate_in_block<big_endian>(input + size - utf16_block))) {
+    return size;
+  }
+  return validate_utf16_blocks_from<big_endian>(input, size, i);
 }
 
 } // namespace utf16
