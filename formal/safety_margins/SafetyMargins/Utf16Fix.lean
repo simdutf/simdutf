@@ -266,12 +266,12 @@ theorem icelake_inBounds (n : Nat) : AllInB n (icelakeAcc n) := by
 
 /-! ## arm64 -/
 
-/-- `utf16fix_block64` at `p`, src/arm64/arm_utf16fix.cpp:101-213: eight
+/-- `utf16fix_block64` at `p`, src/arm64/arm_utf16fix.cpp:101-215: eight
 loads of 8 units at `in + 8 k` (:106-113) and as many stores at `out + 8 k`
 (:116-123); when more than 8 units are wrong, the eight stores again (:188-195)
 and `out[-1]` (:185); otherwise, for each set bit `r < 64` of the mask
 (:204-211), a read of `in[r]` and a write of `out[r - 1]` or `out[r]`. There is
-no lookback load: the carry is `prev_lead`, which starts at 0 (:222). So at
+no lookback load: the carry is `prev_lead`, which starts at 0 (:304). So at
 `p = 0` nothing is written to `out[-1]` (`first_lane`). -/
 def block64Acc (p : Nat) : List Acc :=
   ((List.range 8).flatMap fun k =>
@@ -300,12 +300,12 @@ theorem block64Acc_inB {n p : Nat} (h2 : p + 64 ≤ n) : AllInB n (block64Acc p)
     · simp at ha
       rcases ha with rfl | rfl | rfl <;> simp [Acc.InB] <;> omega
 
-/-- `utf16fix_neon_64bits`, src/arm64/arm_utf16fix.cpp:215-265: scalar for
-`n < 17` (:218-220); otherwise blocks of 64 at `i = 0, 64, ...` while
-`i + 64 <= n` (:227, :245, written here `i + 64 < n + 1`); if there was none,
-`out[0]` and `i = 1` (:231-235, :249-253); blocks of 16 while `i + 16 < n`
-(:236, :254); the final 16-unit block at `n - 16` when `i < n` (:241-243,
-:258-260; always listed here); and `out[n - 1]` (:262). The 16-unit block,
+/-- `utf16fix_neon_64bits`, src/arm64/arm_utf16fix.cpp:293-347: scalar for
+`n < 17` (:296-298); otherwise blocks of 64 at `i = 0, 64, ...` while
+`i + 64 <= n` (:309, :327, written here `i + 64 < n + 1`); if there was none,
+`out[0]` and `i = 1` (:313-317, :331-335); blocks of 16 while `i + 16 < n`
+(:318, :336); the final 16-unit block at `n - 16` when `i < n` (:323-325,
+:340-342; always listed here); and `out[n - 1]` (:344). The 16-unit block,
 :41-80, loads at `in - 1` and `in` (:46-48), rewrites `out[-1]` (:66) and
 stores 16 units at `out` (:74-75, :77-78). -/
 def arm64Acc (n : Nat) : List Acc :=
@@ -330,6 +330,37 @@ theorem arm64_inBounds (n : Nat) : AllInB n (arm64Acc n) := by
     · exact loopBlocks_inB (by split <;> omega)
     · exact finalBlock_inB (by omega)
     · exact tailAcc_inB (by omega)
+
+/-- `utf16fix_neon_64bits` in place with `n ≥ 1024`, `utf16fix_in_place_long`
+(src/arm64/arm_utf16fix.cpp:250): blocks of 64 at `i` while `i + 64 <= n` (:257), and
+between them `utf16_skip_paired_runs` (:221), which only loads: 8 blocks of 64 when
+512 units remain, 16 when 1024 do (:231), and 128 units when 128 do (:241). Then
+blocks of 16 while `i + 16 < n` (:282), the final block and `buf[n - 1]`. The positions
+depend on the data: `ps` (blocks), `rs` (64 units that are only loaded) and `qs`
+(blocks of 16, after at least one block of 64) are any lists that satisfy these
+tests. -/
+def arm64InPlaceAcc (n : Nat) (ps rs qs : List Nat) : List Acc :=
+  ps.flatMap block64Acc ++ rs.flatMap (fun (r : Nat) => [⟨.inp, r, 64⟩]) ++
+    qs.flatMap (fun (q : Nat) => blockAcc 16 q) ++ blockAcc 16 ((n : Int) - 16) ++ tailAcc n
+
+theorem arm64_inPlace_inBounds (n : Nat) (ps rs qs : List Nat) (h : 1024 ≤ n)
+    (hp : ∀ p ∈ ps, p + 64 ≤ n) (hr : ∀ r ∈ rs, r + 64 ≤ n)
+    (hq : ∀ q ∈ qs, 64 ≤ q ∧ q + 16 < n) : AllInB n (arm64InPlaceAcc n ps rs qs) := by
+  unfold arm64InPlaceAcc
+  refine allInB_append (allInB_append (allInB_append (allInB_append ?_ ?_) ?_) ?_) ?_
+  · exact allInB_flatMap fun p hm => block64Acc_inB (hp p hm)
+  · apply allInB_flatMap
+    intro r hm a ha
+    have := hr r hm
+    simp at ha
+    subst ha
+    simp [Acc.InB]; omega
+  · apply allInB_flatMap
+    intro q hm
+    have := hq q hm
+    exact blockAcc_inB (by omega) (by omega)
+  · exact finalBlock_inB (by omega)
+  · exact tailAcc_inB (by omega)
 
 /-! ## lsx and lasx -/
 
