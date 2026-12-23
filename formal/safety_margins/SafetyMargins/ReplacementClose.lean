@@ -395,7 +395,7 @@ theorem trRun_generic (xm : Bool) (ps : List MPath) (hg : gap4 ps = true)
 
 `convert_utf16_to_utf8_with_details` of westmere (src/westmere/implementation.cpp:668-687),
 haswell (src/haswell/implementation.cpp:743-761), arm64
-(src/arm64/implementation.cpp:724-741), ppc64 (src/ppc64/implementation.cpp:528-542), lsx
+(src/arm64/implementation.cpp:724-741), ppc64 (src/ppc64/implementation.cpp:529-543), lsx
 (src/lsx/implementation.cpp:702-719), lasx (src/lasx/implementation.cpp:804-821): the
 vector loop (e.g. src/westmere/sse_convert_utf16_to_utf8.cpp:282-500), then, if it
 did not consume everything, the scalar `convert_with_errors<…, false>`
@@ -987,10 +987,10 @@ section
 variable (xs : List Nat) (cap : Nat)
 
 /-- **`scalar::latin1_to_utf8::convert_safe`**
-(include/simdutf/scalar/latin1_to_utf8/latin1_to_utf8.h:71-117) with fuel:
-`(utf8_pos, end of stores)`. The 16-byte block (:79-99) is copied only when
+(include/simdutf/scalar/latin1_to_utf8/latin1_to_utf8.h:112-158) with fuel:
+`(utf8_pos, end of stores)`. The 16-byte block (:120-140) is copied only when
 `utf8_pos + 16 <= utf8_len`; otherwise one byte, or two when
-`utf8_pos + 2 <= utf8_len` (:101-113). -/
+`utf8_pos + 2 <= utf8_len` (:142-154). -/
 def csLoop : Nat → Nat → Nat → Nat → Nat → Nat × Nat
   | 0, _, _, upos, hi => (upos, hi)
   | f + 1, pos, skip, upos, hi =>

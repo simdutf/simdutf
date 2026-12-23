@@ -73,17 +73,18 @@ inline size_t convert_tail(const char *in, size_t len, char *out) {
     if (len > 24) {
       return convert(in, len, out);
     }
-    uint64_t any = 0;
+    uint64_t words[3];
     for (size_t k = 0; k < 3; k++) {
-      uint64_t word;
-      std::memcpy(&word, in + (8 * k < len - 8 ? 8 * k : len - 8),
-                  sizeof(word));
-      any |= word;
+      std::memcpy(&words[k], in + (8 * k < len - 8 ? 8 * k : len - 8), 8);
     }
-    if ((any & 0x8080808080808080) == 0) {
+    const uint64_t rest = words[1] | words[2];
+    if ((rest & 0x8080808080808080) == 0) {
+      if ((words[0] & 0x8080808080808080) != 0) {
+        return convert(in, len, out);
+      }
       for (size_t k = 0; k < 3; k++) {
         const size_t i = 8 * k < len - 8 ? 8 * k : len - 8;
-        std::memcpy(out + i, in + i, 8);
+        std::memcpy(out + i, &words[k], 8);
       }
       return len;
     }
@@ -91,13 +92,14 @@ inline size_t convert_tail(const char *in, size_t len, char *out) {
     return 0;
   }
   size_t pos = 0;
-  for (size_t i = 0; i + 1 < len; i++) {
-    const uint8_t c = uint8_t(in[i]);
+  uint8_t c = uint8_t(in[0]);
+  for (size_t i = 1; i < len; i++) {
+    const uint8_t next = uint8_t(in[i]);
     out[pos] = char(c < 0x80 ? c : (c >> 6) | 0xc0);
     out[pos + 1] = char((c & 0x3f) | 0x80);
     pos += 1 + (c >> 7);
+    c = next;
   }
-  const uint8_t c = uint8_t(in[len - 1]);
   if (c < 0x80) {
     out[pos] = char(c);
     return pos + 1;
