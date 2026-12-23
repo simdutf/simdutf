@@ -86,8 +86,8 @@ struct utf8_vector_ops {
   static constexpr bool align = false;
   static constexpr size_t min_length = 0;
   // How many non-ASCII blocks in a row start a run, and the length of runs.
-  static constexpr size_t streak_to_run = 3;
-  static constexpr size_t first_run = 4;
+  static constexpr size_t streak_to_run = 5;
+  static constexpr size_t first_run = 2;
   static constexpr size_t max_run = 16;
   using vec = uint8x16_t;
   using tables = arm_utf8_tables;

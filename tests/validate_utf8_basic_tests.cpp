@@ -341,4 +341,25 @@ TEST(errors_after_script_changes) {
   }
 }
 
+TEST(character_cut_off_before_ascii) {
+  for (std::string_view character :
+       {"\xc3\xa9", "\xe4\xb8\xad", "\xc3\xa9\xe4\xb8\xad",
+        "\xf0\x9f\x98\x80"}) {
+    for (size_t shift = 0; shift < 4; shift++) {
+      for (size_t len = 1; len < 1500; len++) {
+        const std::string s = std::string(shift, 'b') + repeat(character, len) +
+                              std::string(300, 'a');
+        const simdutf::result expected =
+            simdutf::scalar::utf8::validate_with_errors(s.data(), s.size());
+        const simdutf::result actual =
+            implementation.validate_utf8_with_errors(s.data(), s.size());
+        ASSERT_EQUAL(actual.error, expected.error);
+        ASSERT_EQUAL(actual.count, expected.count);
+        ASSERT_EQUAL(implementation.validate_utf8(s.data(), s.size()),
+                     expected.error == simdutf::error_code::SUCCESS);
+      }
+    }
+  }
+}
+
 TEST_MAIN

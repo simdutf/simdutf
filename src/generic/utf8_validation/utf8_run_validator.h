@@ -252,13 +252,16 @@ template <class ops> struct utf8_run_validator {
       const vec max = block_max(p);
       if (ops::all_below(max, 0x80)) {
         errors = ops::bit_or(errors, ops::incomplete(load(p - width)));
+        if (ops::any(errors)) {
+          return checked;
+        }
         p += block;
         if (size_t(end - p) >= block && ops::all_below(block_max(p), 0x80)) {
           p = skip_ascii(p + block, end);
         }
+        checked = p;
         run = 1;
         streak = 0;
-        wait = 0;
         continue;
       }
       if (run == 1) {
@@ -312,7 +315,7 @@ template <class ops> struct utf8_run_validator {
       p += blocks * block;
       checked = p;
     }
-    if (p != end) {
+    if (p != end && !ops::all_below(block_max(end - block), 0x80)) {
       errors = ops::bit_or(errors, block_errors(t, end - block));
     }
     return ops::any(errors) || is_cut(end) ? checked : nullptr;
