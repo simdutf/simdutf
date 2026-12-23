@@ -453,21 +453,17 @@ simdutf_warn_unused size_t implementation::convert_valid_utf8_to_utf32(
 simdutf_warn_unused size_t implementation::convert_utf16le_to_latin1(
     const char16_t *buf, size_t len, char *latin1_output) const noexcept {
 
-  return convert_impl(
-      ppc64_convert_utf16_to_latin1<endianness::LITTLE>,
-      scalar::utf16_to_latin1::convert<endianness::LITTLE, const char16_t *,
-                                       char *>,
-      buf, len, latin1_output);
+  return convert_impl(ppc64_convert_utf16_to_latin1<endianness::LITTLE>,
+                      scalar::utf16_short::to_latin1<endianness::LITTLE>, buf,
+                      len, latin1_output);
 }
 
 simdutf_warn_unused size_t implementation::convert_utf16be_to_latin1(
     const char16_t *buf, size_t len, char *latin1_output) const noexcept {
 
-  return convert_impl(
-      ppc64_convert_utf16_to_latin1<endianness::BIG>,
-      scalar::utf16_to_latin1::convert<endianness::BIG, const char16_t *,
-                                       char *>,
-      buf, len, latin1_output);
+  return convert_impl(ppc64_convert_utf16_to_latin1<endianness::BIG>,
+                      scalar::utf16_short::to_latin1<endianness::BIG>, buf, len,
+                      latin1_output);
 }
 
 simdutf_warn_unused result
@@ -510,18 +506,16 @@ simdutf_warn_unused size_t implementation::convert_utf16le_to_utf8(
     const char16_t *buf, size_t len, char *utf8_output) const noexcept {
 
   return convert_impl(ppc64_convert_utf16_to_utf8<endianness::LITTLE>,
-                      scalar::utf16_to_utf8::convert<endianness::LITTLE,
-                                                     const char16_t *, char *>,
-                      buf, len, utf8_output);
+                      scalar::utf16_short::to_utf8<endianness::LITTLE>, buf,
+                      len, utf8_output);
 }
 
 simdutf_warn_unused size_t implementation::convert_utf16be_to_utf8(
     const char16_t *buf, size_t len, char *utf8_output) const noexcept {
 
-  return convert_impl(
-      ppc64_convert_utf16_to_utf8<endianness::BIG>,
-      scalar::utf16_to_utf8::convert<endianness::BIG, const char16_t *, char *>,
-      buf, len, utf8_output);
+  return convert_impl(ppc64_convert_utf16_to_utf8<endianness::BIG>,
+                      scalar::utf16_short::to_utf8<endianness::BIG>, buf, len,
+                      utf8_output);
 }
 
 template <endianness big_endian>
