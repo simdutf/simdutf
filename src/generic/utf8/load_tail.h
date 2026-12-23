@@ -84,7 +84,7 @@ simdutf_really_inline size_t swar_count_code_points(uint64_t w) {
   return count_ones(high & ~(w & ~(w << 1)));
 }
 
-simdutf_really_inline size_t swar_utf16_length(uint64_t w) {
+simdutf_unused simdutf_really_inline size_t swar_utf16_length(uint64_t w) {
   constexpr uint64_t high = 0x8080808080808080;
   return count_ones(high & ~(w & ~(w << 1))) +
          count_ones(high & w & (w << 1) & (w << 2) & (w << 3));
