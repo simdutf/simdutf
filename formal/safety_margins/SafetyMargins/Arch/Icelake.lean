@@ -57,10 +57,10 @@ def swap16 : List Iter := [{ consumed := 32, stores := [.rel 0 32] }]
 theorem m_swap16 : optimalMargin 32 false swap16 = 0 := by decide
 theorem cur_swap16 : swap16.all (Iter.ok (need 32 0 false)) = true := by decide
 
-/-- src/icelake/icelake_utf16fix.cpp:145 and :151, `i + 32 < n` (strict):
+/-- src/icelake/icelake_utf16fix.cpp:224 and :230, `i + 32 < n` (strict):
 `utf16fix_block` stores 32 units at `out + i` (lines 47-55) and possibly one
 unit at `out + i - 1` (line 42), inside what was already written. The final
-block is at `out + n - 32` (lines 149, 155). Same length in and out. -/
+block is at `out + n - 32` (lines 228, 234). Same length in and out. -/
 def utf16fix : List Iter := [{ consumed := 32, stores := [.rel 0 32] }]
 theorem m_utf16fix : optimalMargin 32 true utf16fix = 0 := by decide
 theorem cur_utf16fix : utf16fix.all (Iter.ok (need 32 0 true)) = true := by decide

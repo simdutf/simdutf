@@ -416,15 +416,15 @@ def v_ice_64 : Loop := { B := 64, m := 0, strict := false, loads := [(0, 64)] }
 (`end - ptr >= 64`), and its ASCII skip,
 :408-409 (`end - q >= 64`),
 :412-416 (`end - q >= 256`), :424-425 (`end - q >= 64`). These are `v_ice_64`
-and `v_ice_256`. UTF-16 (units): src/icelake/icelake_utf16_validation.inl.cpp:85-86, :66
-(`end - buf >= 64`, loads at 0 and 32, :40-41) and the runs of :52-58, at most
+and `v_ice_256`. UTF-16 (units): src/icelake/icelake_utf16_validation.inl.cpp:94-95, :75
+(`end - buf >= 64`, loads at 0 and 32, :49-50) and the runs of :61-67, at most
 `(end - buf) / 64` blocks (`ice16_run`); src/icelake/implementation.cpp:545-546, :590-591,
 :644-645, :715-716, :783-784, :864-865
 (`end - buf >= 32`). -/
 def v_ice16_64 : Loop := { B := 64, m := 0, strict := false, loads := [(0, 32), (32, 32)] }
 def v_ice16_32 : Loop := { B := 32, m := 0, strict := false, loads := [(0, 32)] }
 
-/-- Block `k` of a run (src/icelake/icelake_utf16_validation.inl.cpp:53-58) fits. -/
+/-- Block `k` of a run (src/icelake/icelake_utf16_validation.inl.cpp:62-67) fits. -/
 theorem ice16_run (left k : Nat) (h : k < left / 64) : k * 64 + 64 ≤ left := by omega
 
 /-- UTF-32 (units): src/icelake/icelake_utf32_validation.inl.cpp:39-43 (`end - buf >= 64`,

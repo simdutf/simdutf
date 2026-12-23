@@ -28,6 +28,7 @@ masked-off lanes (only the active lanes are listed for `utf16fix_short` and
 the `out - 1` masked store).
 
 Main results: `westmere_inBounds`, `haswell_inBounds`, `icelake_inBounds`,
+`icelake_blocks_inBounds`,
 `arm64_inBounds`, `generic_inBounds` (lsx `N = 8`, lasx `N = 16`),
 `rvv_inBounds` (any `VL ≥ 1`), `scalar_inBounds` (fallback, ppc64), each for
 every `n`.
@@ -231,22 +232,23 @@ theorem haswell_inBounds (n : Nat) : AllInB n (haswellAcc n) := by
 
 /-! ## Ice Lake -/
 
-/-- `utf16fix_short`, src/icelake/icelake_utf16fix.cpp:86-127, for
-`1 ≤ n ≤ 32`: `mask` has the low `n` bits (line 91). The lookback load at
-`in - 1` uses `mask << 1` (lines 95-96), so its active lanes are
+/-- `utf16fix_short`, src/icelake/icelake_utf16fix.cpp:157-198, for
+`1 ≤ n ≤ 32`: `mask` has the low `n` bits (line 162). The lookback load at
+`in - 1` uses `mask << 1` (lines 166-167), so its active lanes are
 `1 .. min n 31` (bit 32 of the shifted 32-bit mask is dropped when `n = 32`),
 within `in[0, n)`, and `in[-1]` is not read; the model takes all of
-`in[0, n)`, a safe over-approximation; the block load (line 97) and the store
-(lines 117-122) use `mask`: `in[0, n)`, `out[0, n)`. Then `out[n - 1]`
-(line 124). -/
+`in[0, n)`, a safe over-approximation; the block load (line 168) and the store
+(lines 188-193) use `mask`: `in[0, n)`, `out[0, n)`. Then `out[n - 1]`
+(line 195). -/
 def icelakeShortAcc (n : Nat) : List Acc :=
   [⟨.inp, 0, n⟩, ⟨.inp, 0, n⟩, ⟨.out, 0, n⟩] ++ tailAcc n
 
-/-- `utf16fix_avx512`, src/icelake/icelake_utf16fix.cpp:129-161: nothing for
-`n = 0` (line 134), `utf16fix_short` for `n < 33` (line 136); otherwise
-`out[0]` (line 140), blocks of 32 at `i = 1, 33, ...` while `i + 32 < n`
-(lines 145, 151), the final block at `n - 32` (lines 149, 155), and
-`out[n - 1]` (line 158). The block, lines 11-57, loads 64 bytes at `in - 1`
+/-- `utf16fix_avx512`, src/icelake/icelake_utf16fix.cpp:200-240: nothing for
+`n = 0` (line 205), `utf16fix_short` for `n < 33` (line 207),
+`utf16fix_blocks` for `n ≥ 64` (line 211, `icelakeBlocksAcc`); otherwise
+`out[0]` (line 219), blocks of 32 at `i = 1, 33, ...` while `i + 32 < n`
+(lines 224, 230), the final block at `n - 32` (lines 228, 234), and
+`out[n - 1]` (line 237). The block, lines 11-57, loads 64 bytes at `in - 1`
 and `in` (lines 20-21), writes `out[-1]` by a masked store at `out - 1` whose
 mask keeps lane 0 only (lines 41-43), and stores 32 units at `out`, masked
 or full (lines 47-55). -/
@@ -264,34 +266,45 @@ theorem icelake_inBounds (n : Nat) : AllInB n (icelakeAcc n) := by
       rcases ha with rfl | rfl <;> simp [Acc.InB]
     · exact fixAcc_inB (by omega)
 
-/-- `utf16fix_avx512` in place, `n ≥ 33`: `utf16fix_in_place`
-(src/icelake/icelake_utf16fix.cpp:60) screens 128 units at `i` while `i + 128 < n`
-(line 65; the loads are in `utf16_pair_errors_64`,
-src/icelake/icelake_utf16_validation.inl.cpp:6-7), reads
-`buf[i - 1]` (src/icelake/icelake_utf16fix.cpp:64), and runs blocks of 32 while `i + 32 < n` (line 75);
-line 145 does the rest. The positions depend on the data, so `ps` and `qs`
-are any lists that satisfy these tests. -/
-def icelakeInPlaceAcc (n : Nat) (ps qs : List Nat) : List Acc :=
-  headAcc ++ ps.flatMap (fun p => [⟨.inp, (p : Int) - 1, 1⟩, ⟨.inp, p, 128⟩]) ++
-    qs.flatMap (fun (q : Nat) => blockAcc 32 q) ++ blockAcc 32 ((n : Int) - 32) ++ tailAcc n
+/-- `utf16fix_blocks`, src/icelake/icelake_utf16fix.cpp:131-151, for `n ≥ 64`:
+blocks of 64 at `p` with `p + 64 ≤ n` (lines 107-109, 114, 136, 140) and at
+`n - 64` (line 146) are loaded, and stored in full or masked (lines 63-66,
+75-76, 87-88, 95-96). The masked store at `out - 1` (line 85) keeps lane 0
+only, and only when the unit before the block is a high surrogate: `prev_lead`
+is 0 for the block at 0. Line 123 writes that unit too. `ps` has the positions
+of the blocks where `out[p - 1]` is written, `qs` the others. For `n > 64`,
+`in[n - 65]` is read (line 145). `in[n - 1]` is read, and `out[n - 1]` written
+(lines 148-149). -/
+def icelakeBlocksAcc (n : Nat) (ps qs : List Nat) : List Acc :=
+  qs.flatMap (fun (q : Nat) => [⟨.inp, q, 64⟩, ⟨.out, q, 64⟩]) ++
+    ps.flatMap (fun (p : Nat) => [⟨.inp, p, 64⟩, ⟨.out, p, 64⟩, ⟨.out, (p : Int) - 1, 1⟩]) ++
+    (if 64 < n then
+      [⟨.inp, (n : Int) - 65, 1⟩, ⟨.inp, (n : Int) - 64, 64⟩, ⟨.out, (n : Int) - 64, 64⟩,
+        ⟨.out, (n : Int) - 65, 1⟩]
+    else []) ++
+    [⟨.inp, (n : Int) - 1, 1⟩, ⟨.out, (n : Int) - 1, 1⟩]
 
-theorem icelake_inPlace_inBounds (n : Nat) (ps qs : List Nat) (h : 33 ≤ n)
-    (hp : ∀ p ∈ ps, 1 ≤ p ∧ p + 128 < n)
-    (hq : ∀ q ∈ qs, 1 ≤ q ∧ q + 32 < n) : AllInB n (icelakeInPlaceAcc n ps qs) := by
-  unfold icelakeInPlaceAcc
-  refine allInB_append (allInB_append (allInB_append (allInB_append ?_ ?_) ?_) ?_) ?_
-  · exact headAcc_inB (by omega)
-  · apply allInB_flatMap
-    intro p hm a ha
-    have := hp p hm
+theorem icelake_blocks_inBounds (n : Nat) (ps qs : List Nat) (h : 64 ≤ n)
+    (hp : ∀ p ∈ ps, 1 ≤ p ∧ p + 64 ≤ n) (hq : ∀ q ∈ qs, q + 64 ≤ n) :
+    AllInB n (icelakeBlocksAcc n ps qs) := by
+  unfold icelakeBlocksAcc
+  refine allInB_append (allInB_append (allInB_append (allInB_flatMap ?_) (allInB_flatMap ?_)) ?_) ?_
+  · intro q hm a ha
+    have := hq q hm
     simp at ha
     rcases ha with rfl | rfl <;> simp [Acc.InB] <;> omega
-  · apply allInB_flatMap
-    intro q hm
-    have := hq q hm
-    exact blockAcc_inB (by omega) (by omega)
-  · exact finalBlock_inB (by omega)
-  · exact tailAcc_inB (by omega)
+  · intro p hm a ha
+    have := hp p hm
+    simp at ha
+    rcases ha with rfl | rfl | rfl <;> simp [Acc.InB] <;> omega
+  · intro a ha
+    split at ha
+    · simp at ha
+      rcases ha with rfl | rfl | rfl | rfl <;> simp [Acc.InB] <;> omega
+    · simp at ha
+  · intro a ha
+    simp at ha
+    rcases ha with rfl | rfl <;> simp [Acc.InB] <;> omega
 
 /-! ## arm64 -/
 

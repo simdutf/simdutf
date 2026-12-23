@@ -1,10 +1,10 @@
 // file included directly
 
 template <endianness big_endian>
-simdutf_really_inline uint64_t utf16_pair_errors_64(const char16_t *in,
-                                                    uint64_t &prev_lead) {
-  const __m512i a = _mm512_loadu_si512((const __m512i *)in);
-  const __m512i b = _mm512_loadu_si512((const __m512i *)(in + 32));
+simdutf_really_inline uint64_t utf16_pair_errors_64(const __m512i a,
+                                                    const __m512i b,
+                                                    uint64_t &prev_lead,
+                                                    uint64_t &trail) {
   const __m512i odd = _mm512_set_epi8(
       127, 125, 123, 121, 119, 117, 115, 113, 111, 109, 107, 105, 103, 101, 99,
       97, 95, 93, 91, 89, 87, 85, 83, 81, 79, 77, 75, 73, 71, 69, 67, 65, 63,
@@ -17,11 +17,20 @@ simdutf_really_inline uint64_t utf16_pair_errors_64(const char16_t *in,
   const __m512i top = _mm512_and_si512(high, _mm512_set1_epi8(char(0xfc)));
   const uint64_t lead =
       _cvtmask64_u64(_mm512_cmpeq_epi8_mask(top, _mm512_set1_epi8(char(0xd8))));
-  const uint64_t trail =
+  trail =
       _cvtmask64_u64(_mm512_cmpeq_epi8_mask(top, _mm512_set1_epi8(char(0xdc))));
   const uint64_t err = ((lead << 1) | prev_lead) ^ trail;
   prev_lead = lead >> 63;
   return err;
+}
+
+template <endianness big_endian>
+simdutf_really_inline uint64_t utf16_pair_errors_64(const char16_t *in,
+                                                    uint64_t &prev_lead) {
+  uint64_t trail;
+  return utf16_pair_errors_64<big_endian>(
+      _mm512_loadu_si512((const __m512i *)in),
+      _mm512_loadu_si512((const __m512i *)(in + 32)), prev_lead, trail);
 }
 
 template <endianness big_endian>
