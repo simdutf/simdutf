@@ -1,0 +1,92 @@
+// file included directly
+
+template <endianness big_endian>
+simdutf_really_inline uint64_t utf16_pair_errors_64(const char16_t *in,
+                                                    uint64_t &prev_lead) {
+  const __m512i a = _mm512_loadu_si512((const __m512i *)in);
+  const __m512i b = _mm512_loadu_si512((const __m512i *)(in + 32));
+  const __m512i odd = _mm512_set_epi8(
+      127, 125, 123, 121, 119, 117, 115, 113, 111, 109, 107, 105, 103, 101, 99,
+      97, 95, 93, 91, 89, 87, 85, 83, 81, 79, 77, 75, 73, 71, 69, 67, 65, 63,
+      61, 59, 57, 55, 53, 51, 49, 47, 45, 43, 41, 39, 37, 35, 33, 31, 29, 27,
+      25, 23, 21, 19, 17, 15, 13, 11, 9, 7, 5, 3, 1);
+  const __m512i select = match_system(big_endian)
+                             ? odd
+                             : _mm512_sub_epi8(odd, _mm512_set1_epi8(1));
+  const __m512i high = _mm512_permutex2var_epi8(a, select, b);
+  const __m512i top = _mm512_and_si512(high, _mm512_set1_epi8(char(0xfc)));
+  const uint64_t lead =
+      _cvtmask64_u64(_mm512_cmpeq_epi8_mask(top, _mm512_set1_epi8(char(0xd8))));
+  const uint64_t trail =
+      _cvtmask64_u64(_mm512_cmpeq_epi8_mask(top, _mm512_set1_epi8(char(0xdc))));
+  const uint64_t err = ((lead << 1) | prev_lead) ^ trail;
+  prev_lead = lead >> 63;
+  return err;
+}
+
+template <endianness big_endian>
+simdutf_really_inline __m512i utf16_minus_d800(const char16_t *buf) {
+  __m512i in = _mm512_loadu_si512((const __m512i *)buf);
+  if (!match_system(big_endian)) {
+    in = _mm512_slli_epi16(in, 8);
+  }
+  return _mm512_sub_epi16(in, _mm512_set1_epi16(uint16_t(0xD800)));
+}
+
+template <endianness big_endian>
+simdutf_really_inline bool no_surrogate_in_64(const char16_t *buf) {
+  const __m512i surr_range = _mm512_set1_epi16(uint16_t(0x0800));
+  return _mm512_cmplt_epu16_mask(
+             _mm512_min_epu16(utf16_minus_d800<big_endian>(buf),
+                              utf16_minus_d800<big_endian>(buf + 32)),
+             surr_range) == 0;
+}
+
+template <endianness big_endian>
+simdutf_never_inline const char16_t *
+skip_valid_utf16_pairs(const char16_t *buf, const char16_t *end) {
+  constexpr size_t min_run = 4;
+  constexpr size_t max_run = 16;
+  size_t run = min_run;
+  uint64_t carry = 0;
+  while (end - buf >= 64) {
+    const size_t left = size_t(end - buf) / 64;
+    const size_t blocks = left < run ? left : run;
+    uint64_t next = carry;
+    uint64_t errors = 0;
+    for (size_t i = 0; i < blocks; i++) {
+      errors |= utf16_pair_errors_64<big_endian>(buf + i * 64, next);
+    }
+    if (errors) {
+      break;
+    }
+    carry = next;
+    buf += blocks * 64;
+    const char16_t *start = buf;
+    while (end - buf >= 64 && no_surrogate_in_64<big_endian>(buf)) {
+      buf += 64;
+    }
+    if (buf == start) {
+      run = max_run;
+    } else if (carry) {
+      return start - 1;
+    } else {
+      run = min_run;
+    }
+  }
+  return buf - carry;
+}
+
+// Skips blocks of 64 code units that are valid. What is skipped does not end
+// with a high surrogate.
+template <endianness big_endian>
+simdutf_really_inline const char16_t *
+skip_valid_utf16_blocks(const char16_t *buf, const char16_t *end) {
+  while (end - buf >= 64) {
+    if (!no_surrogate_in_64<big_endian>(buf)) {
+      return skip_valid_utf16_pairs<big_endian>(buf, end);
+    }
+    buf += 64;
+  }
+  return buf;
+}

@@ -1824,7 +1824,7 @@ theorem via_scalar (xs : List Nat) (pos out : Nat) (h : Via xs pos out)
 
 /-- **A1, vector part + scalar tail.** The `_with_details` wrappers
 (src/westmere/implementation.cpp:668-687, src/haswell/implementation.cpp:742-761,
-src/arm64/implementation.cpp:723-741, src/icelake/implementation.cpp:1413-1427)
+src/arm64/implementation.cpp:723-741, src/icelake/implementation.cpp:1371-1385)
 finish with the scalar `convert_with_errors` on `buf + count`. If the vector
 part stopped at `q` having converted a prefix with no unpaired surrogate,
 not ending with a high surrogate, and written its standard length, an error

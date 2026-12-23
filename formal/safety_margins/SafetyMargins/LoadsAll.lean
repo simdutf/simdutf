@@ -474,9 +474,9 @@ theorem icelake_latin1to32_tied :
     icelake_latin1to32.N = need 16 0 false ∧ icelake_latin1to32.Reads (need 16 0 false) :=
   ⟨Arch.Icelake.cur_latin1to32, rfl, reads_of_fits _ _ (by decide)⟩
 
-/-- src/icelake/implementation.cpp:1667, `pos + 32 <= length`:
-`_mm512_loadu_si512(input + pos)` (:1668). Masked tail `length - pos < 32`
-lanes (:1673-1675). -/
+/-- src/icelake/implementation.cpp:1625, `pos + 32 <= length`:
+`_mm512_loadu_si512(input + pos)` (:1626). Masked tail `length - pos < 32`
+lanes (:1631-1633). -/
 def icelake_swap16 : Loop :=
   { B := 32,
     m := 0,
@@ -488,7 +488,7 @@ theorem icelake_swap16_tied :
     icelake_swap16.N = need 32 0 false ∧ icelake_swap16.Reads (need 32 0 false) :=
   ⟨Arch.Icelake.cur_swap16, rfl, reads_of_fits _ _ (by decide)⟩
 
-/-- src/icelake/icelake_utf16fix.cpp:169 and :175, `for (i = 1; i + 32 < n; i += 32)`:
+/-- src/icelake/icelake_utf16fix.cpp:145 and :151, `for (i = 1; i + 32 < n; i += 32)`:
 64 bytes at `in` and at `in - 1` (`Utf16Fix.icelakeAcc`; the short kernel
 for `n < 33` is masked there). -/
 def icelake_utf16fix : Loop :=
@@ -1363,7 +1363,7 @@ theorem masked_in (r j : Nat) (h : (lowMask r).testBit j = true) : j < r := by
 * icelake_convert_utf32_to_utf16.inl.cpp:87-88, :258-259 (`(16, 32, 15)`);
 * icelake_convert_utf16_to_utf32.inl.cpp:16-17 (`(32, 32, 31)`, `_bzhi_u32`);
 * icelake_convert_utf16_to_utf8.inl.cpp:195-196 (`(32, 32, 31)`);
-* src/icelake/implementation.cpp:1673-1675, `change_endianness_utf16` (`(32, 32, 31)`);
+* src/icelake/implementation.cpp:1631-1633, `change_endianness_utf16` (`(32, 32, 31)`);
 * icelake_utf8_common.inl.cpp:48-51, `SIMDUTF_TAIL`, `gap < 64` (`(64, 64, 63)`);
 * icelake_convert_utf8_to_latin1.inl.cpp:9-11 and
   icelake_convert_valid_utf8_to_latin1.inl.cpp:9-11, `_bzhi_u64` (`(64, 64, 63)`);
