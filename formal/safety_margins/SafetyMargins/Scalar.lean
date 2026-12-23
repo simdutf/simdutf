@@ -1386,7 +1386,6 @@ The loops, by step:
 * `u32to8` with no fast path (UTF-32 → UTF-8, `forward = 15`):
   src/westmere/sse_convert_utf32_to_utf8.cpp:282-311 and :550-581,
   src/haswell/avx2_convert_utf32_to_utf8.cpp:234-263 and :529-560,
-  src/icelake/icelake_convert_utf32_to_utf8.inl.cpp:238-267 and :534-565,
   src/arm64/arm_convert_utf32_to_utf8.cpp:208-239 and :462-495,
   src/lsx/lsx_convert_utf32_to_utf8.cpp:184-215 and :416-449,
   src/lasx/lasx_convert_utf32_to_utf8.cpp:249-280 and :546-579; and

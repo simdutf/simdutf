@@ -51,8 +51,8 @@ def latin1to32 : List Iter := [{ consumed := 16, stores := [.rel 0 16] }]
 theorem m_latin1to32 : optimalMargin 16 false latin1to32 = 0 := by decide
 theorem cur_latin1to32 : latin1to32.all (Iter.ok (need 16 0 false)) = true := by decide
 
-/-- src/icelake/implementation.cpp:1667 (`change_endianness_utf16`),
-`pos + 32 <= length`: one store of 32 units (line 1670); masked tail. -/
+/-- src/icelake/implementation.cpp:1636 (`change_endianness_utf16`),
+`pos + 32 <= length`: one store of 32 units (line 1639); masked tail. -/
 def swap16 : List Iter := [{ consumed := 32, stores := [.rel 0 32] }]
 theorem m_swap16 : optimalMargin 32 false swap16 = 0 := by decide
 theorem cur_swap16 : swap16.all (Iter.ok (need 32 0 false)) = true := by decide
@@ -83,22 +83,24 @@ theorem cur_utf32to1 : utf32to1.all (Iter.ok (need 16 0 false)) = true := by dec
 
 /-! ## UTF-32 to UTF-8 -/
 
-/-- src/icelake/icelake_convert_utf32_to_utf8.inl.cpp:19 and :302
-(`_with_errors`), `end - buf >= 16 + 12`. The haswell code: ASCII path one
-16-byte store (`continue`), 1/2-byte path two 16-byte stores at L of 0 and 8
-units (`pack_1_2_utf8_bytes`), 1/2/3-byte path four 16-byte stores at L of 0,
-4, 8, 12 units (`pack_1_2_3_utf8_bytes`), else scalar for 15 units. No
-half-block fall-through. This is `Kernels.wide16`. -/
-def utf32to8 : List Iter := wide16
-theorem m_utf32to8 : optimalMargin 16 false utf32to8 = 12 := by decide
-theorem cur_utf32to8 : utf32to8.all (Iter.ok (need 16 12 false)) = true := by decide
-/-- m = 11: 12 x U+0800, 4 ASCII, 11 ASCII (27 units, L = 51); the fourth
-store ends at 52. -/
+/-- src/icelake/icelake_convert_utf32_to_utf8.inl.cpp:50-81, `len - i >= 32`,
+32 units per iteration. ASCII path: one 32-byte store (lines 55-57). Otherwise,
+with `len - i >= 80` (line 64), two 64-byte stores (lines 73, 77) at L of 0 and
+16 units. The rest (lines 83-114) uses masked loads of at most the units left
+and masked stores of the bytes that they produce. -/
+def utf32to8_ascii : List Iter := [{ consumed := 32, stores := [.rel 0 32] }]
+def utf32to8 : List Iter :=
+  utf32to8_ascii ++ [{ consumed := 32, stores := [.rel 0 64, .rel 16 64] }]
+theorem m_utf32to8 : optimalMargin 32 false utf32to8 = 48 := by decide
+theorem cur_utf32to8_ascii : utf32to8_ascii.all (Iter.ok (need 32 0 false)) = true := by decide
+theorem cur_utf32to8 : utf32to8.all (Iter.ok (need 32 48 false)) = true := by decide
+/-- m = 47: one 2-byte unit and 78 ASCII (79 units, L = 80); the second store
+ends at 81. -/
 theorem wit_utf32to8 :
-    let it : Iter := { consumed := 16, stores := [.rel 0 16, .rel 4 16, .rel 8 16, .rel 12 16] }
-    let xs := List.replicate 12 3 ++ ascii 4 ++ ascii 11
-    it ∈ utf32to8 ∧ xs.length = need 16 11 false ∧
-    written (need 16 11 false) (fun _ => it) 1 xs = L xs + 1 := by decide
+    let it : Iter := { consumed := 32, stores := [.rel 0 64, .rel 16 64] }
+    let xs := [2] ++ ascii 78
+    it ∈ utf32to8 ∧ xs.length = need 32 47 false ∧
+    written (need 32 47 false) (fun _ => it) 1 xs = L xs + 1 := by decide
 
 /-! ## UTF-32 to UTF-16 -/
 
