@@ -218,65 +218,49 @@ simdutf_really_inline bool utf16fix_block64(char16_t *out, const char16_t *in,
 // follow rogue-unit by Yagiz Nizipli (@anonrig):
 // https://github.com/anonrig/rogue-unit
 template <endianness big_endian>
-simdutf_never_inline size_t utf16_skip_paired_runs(const char16_t *in, size_t n,
-                                                   uint8x16_t &prev_lead,
-                                                   bool &paired) {
-  constexpr size_t max_runs = 64;
-  uint8x16_t last = prev_lead;
-  size_t i = 0;
-  paired = true;
-  for (size_t runs = 1; n - i >= 512;
-       runs = runs < max_runs ? runs * 4 : runs) {
-    for (size_t r = 0; r < runs && n - i >= 512; r++) {
-      const size_t blocks = n - i >= 1024 ? 16 : 8;
-      uint8x16_t lead = last;
-      if (!arm_utf16_all_paired<big_endian>(in + i, blocks, lead)) {
-        paired = false;
-        prev_lead = last;
-        return i;
-      }
-      last = lead;
-      i += blocks * 64;
-    }
-    if (n - i >= 128 && arm_utf16_no_surrogate_128<big_endian>(in + i, last)) {
-      break;
-    }
-  }
-  prev_lead = last;
-  return i;
-}
-
-template <endianness big_endian>
 simdutf_never_inline void utf16fix_in_place_long(char16_t *buf, size_t n) {
-  constexpr size_t calm_units = 128 * 64;
+  constexpr size_t calm_units = 2048;
+  constexpr size_t max_run = 16;
+  constexpr size_t max_patience = 512;
   size_t i = 0;
-  uint8x16_t prev_lead = vdupq_n_u8(0);
   size_t calm = 0;
-  size_t pairs_end = n;
+  size_t patience = 1;
   int pair_blocks = 0;
-  while (i + 64 <= n) {
-    const bool screened = pair_blocks == 0;
-    const bool fixed = utf16fix_block64<big_endian, true>(
-        buf + i, buf + i, prev_lead, pair_blocks);
-    i += 64;
-    if (fixed) {
-      calm = i + calm_units;
-      if (screened && pairs_end != i - 64) {
-        pair_blocks = 0;
-      }
-      pairs_end = i;
-    } else if (screened && pair_blocks != 0) {
-      if (pairs_end == i - 64 && i >= calm && n - i >= 512) {
-        bool paired;
-        i += utf16_skip_paired_runs<big_endian>(buf + i, n - i, prev_lead,
-                                                paired);
-        pair_blocks = 0;
-        if (!paired) {
+  uint8x16_t prev_lead = vdupq_n_u8(0);
+  while (n - i >= 64) {
+    if (i < calm || n - i < 128) {
+      do {
+        if (utf16fix_block64<big_endian, true>(buf + i, buf + i, prev_lead,
+                                               pair_blocks)) {
           calm = i + calm_units;
-          pair_blocks = 8;
         }
+        i += 64;
+      } while (i < calm && n - i >= 64);
+      continue;
+    }
+    const size_t start = i;
+    while (n - i >= 128 &&
+           arm_utf16_no_surrogate_128<big_endian>(buf + i, prev_lead)) {
+      prev_lead = vdupq_n_u8(0);
+      i += 128;
+    }
+    patience = i - start < 256 ? patience * 4 : 2;
+    patience = patience < max_patience ? patience : max_patience;
+    size_t left = (n - i) / 128 * 2;
+    left = left < patience ? left : patience;
+    const size_t longest = patience == 4 ? 2 : max_run;
+    while (left != 0) {
+      const size_t run = left < longest ? left : longest;
+      uint8x16_t lead = prev_lead;
+      if (!arm_utf16_all_paired<big_endian>(buf + i, run, lead)) {
+        calm = i + calm_units;
+        pair_blocks = int(run);
+        patience = 1;
+        break;
       }
-      pairs_end = i + size_t(pair_blocks) * 64;
+      prev_lead = lead;
+      i += run * 64;
+      left -= run;
     }
   }
   for (; i + 16 < n; i += 16) {
