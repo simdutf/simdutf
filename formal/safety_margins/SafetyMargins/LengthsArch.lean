@@ -73,9 +73,9 @@ theorem blk32to16_eq (N : Nat) (f : Nat → Nat) :
 
 /-- westmere: the loop `for (; pos + 4 <= length; pos += 4)` (src/westmere/implementation.cpp:1249),
 `count += 4 + (16 - count_ones(bitmask)) / 4` (:1251-1256), then the scalar
-`utf16_length_from_utf32` (:1258-1259). haswell: the loop
+`utf16_length_from_utf32` (:1265-1266). haswell: the loop
 `for (; pos + 8 <= length; pos += 8)` (src/haswell/implementation.cpp:1374),
-`count += 8 + (32 - count_ones(bitmask)) / 4` (:1375-1381), then :1383-1384. -/
+`count += 8 + (32 - count_ones(bitmask)) / 4` (:1375-1381), then :1391-1392. -/
 def x86_16of32 (N : Nat) (xs : List Nat) : Nat :=
   sumTo (fun b => blk32to16 N (fun i => g xs (b * N + i))) (xs.length / N) +
     scal sc16of32 (xs.drop (xs.length / N * N))

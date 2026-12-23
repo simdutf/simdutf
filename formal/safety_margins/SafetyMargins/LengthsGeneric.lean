@@ -10,15 +10,15 @@ every input of the unit type.
 
 | model | C++ | used by (`N`) | theorem |
 |---|---|---|---|
-| `genCount16` | `utf16::count_code_points`, src/generic/utf16.h:6-21 | westmere, haswell, arm64, ppc64 (32) | `genCount16_eq` |
-| `genU8of16` | `utf16::utf8_length_from_utf16`, src/generic/utf16.h:23-47 | ppc64 (32) | `genU8of16_eq` |
+| `genCount16` | `utf16::count_code_points`, src/generic/utf16.h:6-30 | westmere, haswell, arm64, ppc64 (32) | `genCount16_eq` |
+| `genU8of16` | `utf16::utf8_length_from_utf16`, src/generic/utf16.h:32-56 | ppc64 (32) | `genU8of16_eq` |
 | `genCount8` | `utf8::count_code_points`, src/generic/utf8.h@0c96a1cb:8-17 | see below (64) | `genCount8_eq` |
 | `genU16of8` | `utf8::utf16_length_from_utf8`, src/generic/utf8.h:80-95 | arm64, ppc64 (64) | `genU16of8_eq` |
 | `bmCount8` | `utf8::count_code_points_bytemask`, src/generic/utf8.h@0c96a1cb:19-69 | westmere (16), haswell (32) | `bmCount8_eq` |
 | `bmU16of8` | src/generic/utf8/utf16_length_from_utf8_bytemask.h:8-48 | westmere, lsx (16), haswell, lasx (32) | `bmU16of8_eq` |
-| `bmU8of16` | src/generic/utf16/utf8_length_from_utf16_bytemask.h:8-85 | westmere, lsx (8), haswell, lasx (16) | `bmU8of16_eq` |
+| `bmU8of16` | src/generic/utf16/utf8_length_from_utf16_bytemask.h:8-109 | westmere, lsx (8), haswell, lasx (16) | `bmU8of16_eq` |
 | `bmCount16` | src/generic/utf16/count_code_points_bytemask.h:8-53 | lsx (8), lasx (16) | `bmCount16_eq` |
-| `genU8of32` | `utf32::utf8_length_from_utf32`, src/generic/utf32.h:10-131 | westmere (4), haswell (8), icelake (16), ppc64 (4); lsx (4), lasx (8) with unsigned compares | `genU8of32_eq` |
+| `genU8of32` | `utf32::utf8_length_from_utf32`, src/generic/utf32.h:10-155 | westmere (4), haswell (8), icelake (16), ppc64 (4); lsx (4), lasx (8) with unsigned compares | `genU8of32_eq` |
 
 `genCount8` is `utf32_length_from_utf8` on westmere, haswell, arm64, ppc64,
 lsx and lasx, and `count_utf8`/`latin1_length_from_utf8` on arm64, ppc64 and
@@ -45,12 +45,12 @@ set_option autoImplicit false
 
 /-- `not_in_range(0xDC00, 0xDFFF)` (src/generic/utf16.h:16). -/
 def nirLo (u : Nat) : Bool := decide (u > 0xDFFF ∨ u < 0xDC00)
-/-- `lteq(0x7F)`, `lteq(0x7FF)`, `not_in_range(0xD800, 0xDFFF)` (src/generic/utf16.h:34-36). -/
+/-- `lteq(0x7F)`, `lteq(0x7FF)`, `not_in_range(0xD800, 0xDFFF)` (src/generic/utf16.h:43-45). -/
 def asc (u : Nat) : Bool := decide (u ≤ 0x7F)
 def two (u : Nat) : Bool := decide (u ≤ 0x7FF)
 def notPair (u : Nat) : Bool := decide (u > 0xDFFF ∨ u < 0xD800)
 /-- The contribution of a lane to `2 * fourbyte + 3 * threebyte + 2 * twobyte + ascii`
-(src/generic/utf16.h:38-43). -/
+(src/generic/utf16.h:47-52). -/
 def lane8 (u : Nat) : Nat :=
   2 * (1 - ind (notPair u)) + 3 * ind (notPair u && !two u) + 2 * ind (two u && !asc u) + ind (asc u)
 /-- `min((input & 0xfc00) ^ 0xdc00, one)`
@@ -106,11 +106,11 @@ theorem block_model (w lane tl : Nat → Nat) (n : Nat) (hn : 0 < n) (xs : List 
 
 theorem div_mul_le (a N : Nat) : a / N * N ≤ a := Nat.div_mul_le_self a N
 
-/-! ## `utf16::count_code_points` (src/generic/utf16.h:6-21) -/
+/-! ## `utf16::count_code_points` (src/generic/utf16.h:6-30) -/
 
 /-- The loop `for (; pos < size / 32 * 32; pos += 32)` (src/generic/utf16.h:11) runs
 `size / 32` times; each block adds `count_ones(not_pair) / 2` (:16-17), two
-bits per lane; then the scalar `count_code_points` (:19-20). -/
+bits per lane; then the scalar `count_code_points` (:28-29). -/
 def genCount16 (xs : List Nat) : Nat :=
   sumTo (fun b => (2 * sumTo (fun i => ind (nirLo (g xs (b * 32 + i)))) 32) / 2) (xs.length / 32) +
     scal sc32of16 (xs.drop (xs.length / 32 * 32))
@@ -119,9 +119,9 @@ theorem genCount16_eq (xs : List Nat) (hu : U16 xs) : genCount16 xs = L (xs.map 
   block_model w32 (fun u => ind (nirLo u)) sc32of16 65536 (by decide) xs hu (fun u h => (lane16 u h).1)
     (fun u h => (u16_ok u h).2) 32 _ (div_mul_le _ _) _ (fun b _ => half_two _)
 
-/-! ## `utf16::utf8_length_from_utf16` (src/generic/utf16.h:23-47) -/
+/-! ## `utf16::utf8_length_from_utf16` (src/generic/utf16.h:32-56) -/
 
-/-- One block (src/generic/utf16.h:34-43): the four counts from the three
+/-- One block (src/generic/utf16.h:43-52): the four counts from the three
 bitmasks (two bits per lane), `fourbyte_count = 32 - count_ones(not_pair_mask) / 2`. -/
 def genU8blk (f : Nat → Nat) : Nat :=
   let ascii := (2 * sumTo (fun i => ind (asc (f i))) 32) / 2
@@ -130,8 +130,8 @@ def genU8blk (f : Nat → Nat) : Nat :=
   let fourb := 32 - (2 * sumTo (fun i => ind (notPair (f i))) 32) / 2
   2 * fourb + 3 * threeb + 2 * twob + ascii
 
-/-- The loop `for (; pos < size / 32 * 32; pos += 32)` (src/generic/utf16.h:29), then
-the scalar `utf8_length_from_utf16` (:45-46). -/
+/-- The loop `for (; pos < size / 32 * 32; pos += 32)` (src/generic/utf16.h:38), then
+the scalar `utf8_length_from_utf16` (:54-55). -/
 def genU8of16 (xs : List Nat) : Nat :=
   sumTo (fun b => genU8blk (fun i => g xs (b * 32 + i))) (xs.length / 32) +
     scal sc8of16 (xs.drop (xs.length / 32 * 32))
@@ -278,7 +278,7 @@ theorem bmU16of8_eq (N : Nat) (xs : List Nat) (hb : Bytes xs) : bmU16of8 N xs = 
     (fun _ _ => rfl)
 
 /-! ## `utf8_length_from_utf16_bytemask`
-(src/generic/utf16/utf8_length_from_utf16_bytemask.h:8-85) -/
+(src/generic/utf16/utf8_length_from_utf16_bytemask.h:8-109) -/
 
 /-- `v_count += c0; v_count += c1; v_count += vector_u16(is_surrogate)` (:67-69)
 on one 16-bit lane: the increment is `(c0 + c1 + vsur) % 65536`. -/
@@ -291,8 +291,8 @@ def incU8of16 (N : Nat) (xs : List Nat) (b i : Nat) : Nat :=
 
 /-- `count = size / N * N` (:21); the loop `for (; pos < size / N * N; pos += N)`
 (src/generic/utf16/utf8_length_from_utf16_bytemask.h:28) with the count-down
-flush (:25-26, :71-76); `if (iteration > 0) count += v_count.sum()` (:79-81);
-the scalar `utf8_length_from_utf16` (:83-84). -/
+flush (:25-26, :71-76); `if (iteration > 0) count += v_count.sum()` (:79-105);
+the scalar `utf8_length_from_utf16` (:107-108). -/
 def bmU8of16 (N : Nat) (xs : List Nat) : Nat :=
   let B := xs.length / N
   let s := fLoopDown N 65536 (65535 / 2) (incU8of16 N xs) B
@@ -345,7 +345,7 @@ theorem bmCount16_eq (N : Nat) (xs : List Nat) (hu : U16 xs) : bmCount16 N xs = 
   exact block_model w32 t2 sc32of16 65536 (by decide) xs hu (fun u h => (lane16 u h).2.2.1)
     (fun u h => (u16_ok u h).2) N _ (div_mul_le _ _) _ (fun _ _ => rfl)
 
-/-! ## `utf32::utf8_length_from_utf32` (src/generic/utf32.h:10-131) -/
+/-! ## `utf32::utf8_length_from_utf32` (src/generic/utf32.h:10-155) -/
 
 /-- One `acc += min(one, in & m)` (src/generic/utf32.h:69-82, :111-113, without
 unsigned compares) or `acc -= as_vector_u32(in > c)` (:54-67, :107-109, with
@@ -402,7 +402,7 @@ def inc2 (uc : Bool) (N base : Nat) (xs : List Nat) (b i : Nat) : Nat :=
 (:38-39, :43-44), `counter += acc.sum()` (:88). Section 2: `blocks =
 length / N` of what is left (:96-97), `max_iterations = UINT32_MAX /
 max_increment` (:94-95). Then `counter += consumed` (:123-128) and the scalar
-`utf8_length_from_utf32` (:130). The outer loops are `outer`, with fuel
+`utf8_length_from_utf32` (:154). The outer loops are `outer`, with fuel
 `blocks`. -/
 def genU8of32 (uc : Bool) (N : Nat) (xs : List Nat) : Nat :=
   let B1 := xs.length / (N * 4)
