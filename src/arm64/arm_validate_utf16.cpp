@@ -52,6 +52,35 @@ arm_utf16_no_surrogate_128(const char16_t *input, const uint8x16_t prev_lead) {
 }
 
 template <endianness big_endian>
+simdutf_really_inline uint8x16_t arm_utf16_add_mismatches(
+    uint8x16_t sum, const char16_t *input, uint8x16_t &prev_lead) {
+  const uint8x16_t top =
+      vandq_u8(arm_utf16_high_bytes<big_endian>(input), vdupq_n_u8(0xfc));
+  const uint8x16_t lead = vceqq_u8(top, vdupq_n_u8(0xd8));
+  const uint8x16_t trail = vceqq_u8(top, vdupq_n_u8(0xdc));
+  sum = vabaq_u8(sum, vextq_u8(prev_lead, lead, 15), trail);
+  prev_lead = lead;
+  return sum;
+}
+
+// A mismatch adds 255 to a lane: no lane wraps to zero in 255 blocks or fewer.
+template <endianness big_endian>
+simdutf_really_inline bool arm_utf16_all_paired(const char16_t *input,
+                                                size_t blocks,
+                                                uint8x16_t &prev_lead) {
+  uint8x16_t e0 = vdupq_n_u8(0);
+  uint8x16_t e1 = e0, e2 = e0, e3 = e0;
+  for (size_t b = 0; b < blocks; b++, input += 64) {
+    e0 = arm_utf16_add_mismatches<big_endian>(e0, input, prev_lead);
+    e1 = arm_utf16_add_mismatches<big_endian>(e1, input + 16, prev_lead);
+    e2 = arm_utf16_add_mismatches<big_endian>(e2, input + 32, prev_lead);
+    e3 = arm_utf16_add_mismatches<big_endian>(e3, input + 48, prev_lead);
+  }
+  return !any_lane_set(
+      vreinterpretq_u16_u8(vorrq_u8(vorrq_u8(e0, e1), vorrq_u8(e2, e3))));
+}
+
+template <endianness big_endian>
 simdutf_really_inline uint8x16_t
 arm_utf16_pair_errors_64(const char16_t *input, uint8x16_t &prev_lead) {
   const uint8x16_t v_d8 = vdupq_n_u8(0xd8);
@@ -83,19 +112,14 @@ template <endianness big_endian>
 simdutf_really_inline const char16_t *
 arm_validate_utf16_blocks(const char16_t *input, const char16_t *limit,
                           uint8x16_t &prev_lead) {
-  int pair_steps = 4;
+  constexpr int pair_steps = 4;
   while (limit - input >= 128) {
-    if (arm_utf16_no_surrogate_128<big_endian>(input, prev_lead)) {
-      pair_steps = 4;
-      do {
-        prev_lead = vdupq_n_u8(0);
-        input += 128;
-        if (limit - input < 128) {
-          goto last_blocks;
-        }
-      } while (arm_utf16_no_surrogate_128<big_endian>(input, prev_lead));
-    } else if (pair_steps < 32) {
-      pair_steps *= 2;
+    while (arm_utf16_no_surrogate_128<big_endian>(input, prev_lead)) {
+      prev_lead = vdupq_n_u8(0);
+      input += 128;
+      if (limit - input < 128) {
+        goto last_blocks;
+      }
     }
     for (int i = 0; i < pair_steps && limit - input >= 128; i++) {
       uint8x16_t lead = prev_lead;

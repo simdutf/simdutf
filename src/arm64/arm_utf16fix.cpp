@@ -99,7 +99,7 @@ simdutf_really_inline uint64_t get_mask(uint8x16_t illse0, uint8x16_t illse1,
 // function might be faster than alternative implementations working on small
 // blocks of input.
 template <endianness big_endian, bool inplace>
-simdutf_really_inline void utf16fix_block64(char16_t *out, const char16_t *in,
+simdutf_really_inline bool utf16fix_block64(char16_t *out, const char16_t *in,
                                             uint8x16_t &prev_lead,
                                             int &pair_blocks) {
   const uint8_t *src = reinterpret_cast<const uint8_t *>(in);
@@ -134,7 +134,7 @@ simdutf_really_inline void utf16fix_block64(char16_t *out, const char16_t *in,
                  vminq_u8(vsubq_u8(h2, v_d8), vsubq_u8(h3, v_d8)));
     if (vminvq_u8(vminq_u8(smallest, vmvnq_u8(carry))) >= 8) {
       prev_lead = vdupq_n_u8(0);
-      return;
+      return false;
     }
     pair_blocks = 8;
   } else {
@@ -193,7 +193,7 @@ simdutf_really_inline void utf16fix_block64(char16_t *out, const char16_t *in,
       vst1q_u8(dst + 80, vbslq_u8(vzip2q_u8(fix2, fix2), rep, b5));
       vst1q_u8(dst + 96, vbslq_u8(vzip1q_u8(fix3, fix3), rep, b6));
       vst1q_u8(dst + 112, vbslq_u8(vzip2q_u8(fix3, fix3), rep, b7));
-      return;
+      return true;
     }
     // Given that ARM has a fast bitreverse instruction, we can
     // reverse once and then use clz to find the first bit set.
@@ -209,6 +209,84 @@ simdutf_really_inline void utf16fix_block64(char16_t *out, const char16_t *in,
       out[r - !is_low] = replacement;
       matches = clear_least_significant_bit(matches);
     }
+    return true;
+  }
+  return false;
+}
+
+// The pair runs and the longer wait before looking for text without surrogates
+// follow rogue-unit by Yagiz Nizipli (@anonrig):
+// https://github.com/anonrig/rogue-unit
+template <endianness big_endian>
+simdutf_never_inline size_t utf16_skip_paired_runs(const char16_t *in, size_t n,
+                                                   uint8x16_t &prev_lead,
+                                                   bool &paired) {
+  constexpr size_t max_runs = 64;
+  uint8x16_t last = prev_lead;
+  size_t i = 0;
+  paired = true;
+  for (size_t runs = 1; n - i >= 512;
+       runs = runs < max_runs ? runs * 4 : runs) {
+    for (size_t r = 0; r < runs && n - i >= 512; r++) {
+      const size_t blocks = n - i >= 1024 ? 16 : 8;
+      uint8x16_t lead = last;
+      if (!arm_utf16_all_paired<big_endian>(in + i, blocks, lead)) {
+        paired = false;
+        prev_lead = last;
+        return i;
+      }
+      last = lead;
+      i += blocks * 64;
+    }
+    if (n - i >= 128 && arm_utf16_no_surrogate_128<big_endian>(in + i, last)) {
+      break;
+    }
+  }
+  prev_lead = last;
+  return i;
+}
+
+template <endianness big_endian>
+simdutf_never_inline void utf16fix_in_place_long(char16_t *buf, size_t n) {
+  constexpr size_t calm_units = 128 * 64;
+  size_t i = 0;
+  uint8x16_t prev_lead = vdupq_n_u8(0);
+  size_t calm = 0;
+  size_t pairs_end = n;
+  int pair_blocks = 0;
+  while (i + 64 <= n) {
+    const bool screened = pair_blocks == 0;
+    const bool fixed = utf16fix_block64<big_endian, true>(
+        buf + i, buf + i, prev_lead, pair_blocks);
+    i += 64;
+    if (fixed) {
+      calm = i + calm_units;
+      if (screened && pairs_end != i - 64) {
+        pair_blocks = 0;
+      }
+      pairs_end = i;
+    } else if (screened && pair_blocks != 0) {
+      if (pairs_end == i - 64 && i >= calm && n - i >= 512) {
+        bool paired;
+        i += utf16_skip_paired_runs<big_endian>(buf + i, n - i, prev_lead,
+                                                paired);
+        pair_blocks = 0;
+        if (!paired) {
+          calm = i + calm_units;
+          pair_blocks = 8;
+        }
+      }
+      pairs_end = i + size_t(pair_blocks) * 64;
+    }
+  }
+  for (; i + 16 < n; i += 16) {
+    utf16fix_block<big_endian, true>(buf + i, buf + i);
+  }
+  if (i < n) {
+    utf16fix_block<big_endian, true>(buf + n - 16, buf + n - 16);
+  }
+  if (scalar::utf16::is_high_surrogate<big_endian>(buf[n - 1])) {
+    buf[n - 1] = scalar::utf16::replacement<big_endian>();
   }
 }
 
@@ -218,15 +296,16 @@ void utf16fix_neon_64bits(const char16_t *in, size_t n, char16_t *out) {
   if (n < 17) {
     return scalar::utf16::to_well_formed_utf16<big_endian>(in, n, out);
   }
+  if (in == out && n >= 1024) {
+    utf16fix_in_place_long<big_endian>(out, n);
+    return;
+  }
   size_t i = 0;
   uint8x16_t prev_lead = vdupq_n_u8(0);
   int pair_blocks = 0;
 
   /* duplicate code to have the compiler specialise utf16fix_block() */
   if (in == out) {
-    if (n >= 64) {
-      i = arm_validate_utf16_blocks<big_endian>(in, in + n, prev_lead) - in;
-    }
     for (; i + 64 <= n; i += 64) {
       utf16fix_block64<big_endian, true>(out + i, in + i, prev_lead,
                                          pair_blocks);
