@@ -22,6 +22,7 @@ public:
                 internal::instruction_set::AVX512BW |
                 internal::instruction_set::AVX512CD |
                 internal::instruction_set::AVX512VL |
+                internal::instruction_set::AVX512VBMI |
                 internal::instruction_set::AVX512VBMI2 |
                 internal::instruction_set::AVX512VPOPCNTDQ) {}
 
