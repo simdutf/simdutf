@@ -1,3 +1,4 @@
+#if SIMDUTF_FEATURE_UTF16 || SIMDUTF_FEATURE_UTF32 || SIMDUTF_FEATURE_LATIN1
 namespace simdutf {
 namespace SIMDUTF_IMPLEMENTATION {
 namespace {
@@ -52,6 +53,7 @@ simdutf_really_inline kind classify(const char *in, size_t size) {
   return kind::other;
 }
 
+  #if SIMDUTF_FEATURE_UTF16
 template <endianness endian>
 simdutf_really_inline void widen_ascii(const char *in, size_t size,
                                        char16_t *output) {
@@ -69,7 +71,9 @@ simdutf_really_inline void widen_ascii(const char *in, size_t size,
     }
   }
 }
+  #endif // SIMDUTF_FEATURE_UTF16
 
+  #if SIMDUTF_FEATURE_UTF32
 simdutf_really_inline void widen_ascii(const char *in, size_t size,
                                        char32_t *output) {
   if (size >= width) {
@@ -84,8 +88,11 @@ simdutf_really_inline void widen_ascii(const char *in, size_t size,
     }
   }
 }
+  #endif // SIMDUTF_FEATURE_UTF32
 
 } // namespace utf8_short
 } // unnamed namespace
 } // namespace SIMDUTF_IMPLEMENTATION
 } // namespace simdutf
+#endif // SIMDUTF_FEATURE_UTF16 || SIMDUTF_FEATURE_UTF32 ||
+       // SIMDUTF_FEATURE_LATIN1
