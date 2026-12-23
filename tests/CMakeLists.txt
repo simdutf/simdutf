@@ -39,6 +39,11 @@ if(WIN32 AND BUILD_SHARED_LIBS)
         "$<TARGET_FILE:simdutf>"      # <--this is in-file
         "$<TARGET_FILE_DIR:random_fuzzer>")                 # <--this is out-file path
 endif()
+add_cpp_test(short_inputs_tests)
+target_link_libraries(short_inputs_tests
+  PUBLIC simdutf::tests::helpers
+         simdutf::tests::reference)
+
 add_cpp_test(special_tests)
 target_link_libraries(special_tests
   PUBLIC simdutf::tests::helpers
