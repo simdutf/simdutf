@@ -61,9 +61,10 @@ pay for a window.
 
 - The model is a transcription by hand of the control flow of the C++. Lean does not read the C++.
 - A kernel takes linear time in the length that it is given.
-- `Kernel` (`Base64.lean`): with `only_full_chunks`, `base64_to_binary_details` leaves no full
-  quantum in its window (with garbage accepted, before the first `=`), writes three bytes per
-  quantum, and stops at the start, at the end or right after a base64 character.
+- `Kernel` (`Base64.lean`): with `only_full_chunks`, `base64_to_binary_details` either stops right
+  after a `=` with garbage accepted (as on `AAAA=AAA`), or leaves no full quantum in its window
+  (with garbage accepted, before the first `=`), writes three bytes per quantum, and stops at the
+  start, at the end or right after a base64 character.
 - `Kernel16` (`Transcode.lean`): `convert_utf16_to_utf8_with_errors` stops near the first error.
   Otherwise `convert_utf16_to_utf8_with_replacement_safe` would be quadratic on lone surrogates.
 - Integers do not overflow. The atomic function uses its buffer of 4096 bytes, not the smaller one

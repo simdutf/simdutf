@@ -105,8 +105,13 @@ static void check_early_exit(const implementation &impl) {
   char *map = static_cast<char *>(mmap(nullptr, readable + guard,
                                        PROT_READ | PROT_WRITE,
                                        MAP_PRIVATE | MAP_ANON, -1, 0));
-  if (map == MAP_FAILED || mprotect(map + readable, guard, PROT_NONE) != 0) {
+  if (map == MAP_FAILED) {
     fail(impl, "cannot map memory");
+    return;
+  }
+  if (mprotect(map + readable, guard, PROT_NONE) != 0) {
+    munmap(map, readable + guard);
+    fail(impl, "cannot protect memory");
     return;
   }
   const char16_t fill[] = {u'a', u'\u00e9', u'\u4e00'};
