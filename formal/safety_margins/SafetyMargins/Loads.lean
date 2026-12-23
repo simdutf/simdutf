@@ -72,12 +72,19 @@ theorem fwd_eq_cap (cap N r : Nat) (hc : cap < N) (hr : N ≤ r) : fwd cap r = c
 
 /-! ## UTF-32 → UTF-8 -/
 
-/-- src/arm64/arm_convert_utf32_to_utf8.cpp:11 (plain) and :260
+/-- src/arm64/arm_convert_utf32_to_utf8.cpp:96 (plain) and :311
 (`_with_errors`), `while (end - buf > std::ptrdiff_t(16 + safety_margin))`, margin 3:
-`vld1q_u32(buf)` and `vld1q_u32(buf + 4)` (:12-13, :261-262); scalar fallback
-`forward = 15` (:208-213, :462-467). -/
+`vld1q_u32(buf)` and `vld1q_u32(buf + 4)` (:97-98, :312-313).
+Blocks with a code point above U+FFFF have their own loop (:43):
+`arm64_utf32to8_any`. -/
 def arm64_utf32to8 : LoopLoads :=
-  { B := 16, m := 3, strict := true, loads := [(0, 4), (4, 4)], scalarCap := some 15 }
+  { B := 16, m := 3, strict := true, loads := [(0, 4), (4, 4)] }
+
+/-- src/arm64/arm_convert_utf32_to_utf8.cpp:43, `end - buf >= 16 + 12`, both
+functions: four loads (:45-48). -/
+def arm64_utf32to8_any : LoopLoads :=
+  { B := 16, m := 12, strict := false,
+    loads := [(0, 4), (4, 4), (8, 4), (12, 4)] }
 
 /-- src/lsx/lsx_convert_utf32_to_utf8.cpp:14 (plain) and :241
 (`_with_errors`), `end - buf > 16 + safety_margin`, margin 3:
@@ -159,7 +166,7 @@ def icelake_latin1to8 : LoopLoads :=
 
 /-- Every loop above. -/
 def allLoops : List LoopLoads :=
-  [arm64_utf32to8, lsx_utf32to8, lasx_utf32to8, westmere_utf32to8_err,
+  [arm64_utf32to8, arm64_utf32to8_any, lsx_utf32to8, lasx_utf32to8, westmere_utf32to8_err,
    westmere_utf32to8, westmere_utf32to16, westmere_utf32to16_err,
    haswell_utf32to16, haswell_latin1to8, lasx_latin1to8, arm64_latin1to8,
    icelake_latin1to8]
@@ -168,7 +175,7 @@ def allLoops : List LoopLoads :=
 
 theorem table :
     allLoops.map (fun l => (l.guaranteed, l.reach)) =
-      [(20, 8), (20, 8), (28, 16), (20, 8),
+      [(20, 8), (28, 16), (20, 8), (28, 16), (20, 8),
        (28, 16), (20, 16), (8, 8),
        (8, 8), (24, 16), (24, 16), (16, 16),
        (96, 64)] := by decide
@@ -197,10 +204,13 @@ theorem scalar_ok (cap N : Nat) (hc : cap < N) :
 
 theorem arm64_utf32to8_tied :
     Arch.Arm64.utf32to8.all (Iter.ok (need 16 3 true)) = true ∧
-    (∀ n, need 16 3 true ≤ n → ∀ p ∈ arm64_utf32to8.loads, p.1 + p.2 ≤ n) ∧
-    (∀ r k, need 16 3 true ≤ r → k < fwd 15 r → k < r) :=
-  ⟨Arch.Arm64.ok_utf32to8, fits_spec _ _ (by decide),
-   scalar_ok 15 _ (by decide)⟩
+    (∀ n, need 16 3 true ≤ n → ∀ p ∈ arm64_utf32to8.loads, p.1 + p.2 ≤ n) :=
+  ⟨Arch.Arm64.ok_utf32to8, fits_spec _ _ (by decide)⟩
+
+theorem arm64_utf32to8_any_tied :
+    Arch.Arm64.utf32to8_any.all (Iter.ok (need 16 12 false)) = true ∧
+    (∀ n, need 16 12 false ≤ n → ∀ p ∈ arm64_utf32to8_any.loads, p.1 + p.2 ≤ n) :=
+  ⟨Arch.Arm64.cur_utf32to8_any, fits_spec _ _ (by decide)⟩
 
 theorem lsx_utf32to8_tied :
     Kernels.utf32to8_lsx.all (Iter.ok (need 16 3 true)) = true ∧

@@ -1385,7 +1385,6 @@ The loops, by step:
   src/ppc64/ppc64_convert_utf16_to_utf32.cpp:58-82.
 * `u32to8` with no fast path (UTF-32 → UTF-8, `forward = 15`):
   src/icelake/icelake_convert_utf32_to_utf8.inl.cpp:238-267 and :534-565,
-  src/arm64/arm_convert_utf32_to_utf8.cpp:208-239 and :462-495,
   src/lsx/lsx_convert_utf32_to_utf8.cpp:184-215 and :416-449,
   src/lasx/lasx_convert_utf32_to_utf8.cpp:249-280 and :546-579; and
   src/ppc64/ppc64_convert_utf32_to_utf8.cpp:119-149, whose checks are skipped
