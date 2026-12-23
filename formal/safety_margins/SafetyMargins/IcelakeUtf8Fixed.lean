@@ -4,7 +4,7 @@ Ice Lake UTF-8 → UTF-32 and UTF-8 → Latin-1, on the bytes and the masks.
 
 **UTF-32** (src/icelake/icelake_from_utf8.inl.cpp,
 src/icelake/icelake_from_valid_utf8.inl.cpp, src/icelake/icelake_macros.inl.cpp,
-and the callers in src/icelake/implementation.cpp:1212-1347). Each 16-byte
+and the callers in src/icelake/implementation.cpp:1223-1358). Each 16-byte
 lane of a block stores, masked, `count_ones(leading_bytes)` units: the bytes
 of the lane that are not continuation bytes (`expand_and_identify`,
 src/icelake/icelake_utf8_common.inl.cpp:735-750; `SIMDUTF_ICELAKE_TRANSCODE16`,
@@ -18,11 +18,11 @@ the function returns; the model takes its verdicts as arbitrary functions
 `chk` (error after checking the bytes below `n`) and `chkEnd` (error after the
 last check and `check_eof`), so the theorems hold for every verdict and need
 no proof of the checker. `convert_utf8_to_utf32_with_errors` rewinds and
-converts from the start of the output (implementation.cpp:1277-1280), at most
+converts from the start of the output (implementation.cpp:1288-1291), at most
 `L` of a suffix of the input.
 
 **Latin-1** (src/icelake/icelake_convert_utf8_to_latin1.inl.cpp,
-src/icelake/icelake_convert_valid_utf8_to_latin1.inl.cpp, implementation.cpp:1124-1151).
+src/icelake/icelake_convert_valid_utf8_to_latin1.inl.cpp, implementation.cpp:1135-1162).
 A block stores `popcount(retain)` bytes, the ASCII and continuation bytes. The
 check `(nonascii ^ leading) == (leading << 1 | next_leading)` makes that
 `L` of the block minus a lead in byte 63 plus the lead carried in
@@ -92,12 +92,12 @@ def fixed32 (cc : Bool) (chk : Nat → Bool) (chkEnd : Bool) (xs : List Nat) (f 
       ⟨r.pos + adv, r.out + n, !chkEnd, max r.wEnd (r.out + n), max r.rEnd xs.length⟩
   else ⟨r.pos, r.out, !chkEnd, r.wEnd, max r.rEnd xs.length⟩
 
-/-- Skip the continuation bytes at `p` (implementation.cpp:1232-1234). -/
+/-- Skip the continuation bytes at `p` (implementation.cpp:1243-1245). -/
 def skipC (xs : List Nat) : Nat → Nat → Nat
   | 0, p => p
   | f + 1, p => if p < xs.length ∧ isCont (xs.getD p 0) = true then skipC xs f (p + 1) else p
 
-/-- `convert_utf8_to_utf32` (implementation.cpp:1212-1246): the furthest store end. -/
+/-- `convert_utf8_to_utf32` (implementation.cpp:1223-1257): the furthest store end. -/
 def conv32 (chk : Nat → Bool) (chkEnd : Bool) (xs : List Nat) : Nat :=
   let r := fixed32 false chk chkEnd xs xs.length
   if r.ok = false then r.wEnd
@@ -105,10 +105,10 @@ def conv32 (chk : Nat → Bool) (chkEnd : Bool) (xs : List Nat) : Nat :=
     let q := skipC xs xs.length r.pos
     max r.wEnd (r.out + sc8 .u32 xs.length (xs.drop q))
 
-/-- `convert_utf8_to_utf32_with_errors` (implementation.cpp:1248-1312). On an
-error: the position adjustment and the fourth-continuation test (:1257-1270),
+/-- `convert_utf8_to_utf32_with_errors` (implementation.cpp:1259-1323). On an
+error: the position adjustment and the fourth-continuation test (:1268-1281),
 then `rewind_and_convert_with_errors(pos, buf + pos, len - pos, utf32)`, which
-stores from the start of the output (:1277-1280). -/
+stores from the start of the output (:1288-1291). -/
 def conv32err (chk : Nat → Bool) (chkEnd : Bool) (xs : List Nat) : Nat :=
   let r := fixed32 true chk chkEnd xs xs.length
   if r.ok = false then
@@ -122,7 +122,7 @@ def conv32err (chk : Nat → Bool) (chkEnd : Bool) (xs : List Nat) : Nat :=
     let q := skipC xs xs.length r.pos
     max r.wEnd (r.out + sc8 .u32 xs.length (xs.drop q))
 
-/-- `convert_valid_utf8_to_utf32` (implementation.cpp:1314-1347). -/
+/-- `convert_valid_utf8_to_utf32` (implementation.cpp:1325-1358). -/
 def conv32valid (xs : List Nat) : Nat :=
   let r := fixed32 false (fun _ => false) false xs xs.length
   let q := skipC xs xs.length r.pos
@@ -364,10 +364,10 @@ def runL1 (v : Bool) (xs : List Nat) : Nat → Nat → Nat → Bool → RunL
         ⟨r.pos, r.out, r.e, r.ok, max (out + w) r.wEnd, max (pos + (view xs pos).length) r.rEnd⟩
     else ⟨pos, out, e, true, out, pos⟩
 
-/-- `convert_utf8_to_latin1` (implementation.cpp:1124-1127). -/
+/-- `convert_utf8_to_latin1` (implementation.cpp:1135-1138). -/
 def convL1 (xs : List Nat) : Nat := (runL1 true xs xs.length 0 0 false).wEnd
 
-/-- `convert_utf8_to_latin1_with_errors` (implementation.cpp:1129-1146): unless
+/-- `convert_utf8_to_latin1_with_errors` (implementation.cpp:1140-1157): unless
 the kernel converted everything, the scalar `convert_with_errors` resumes at
 `inbuf = buf + pos - next_leading` (lines 75, 89, 97 of the kernel), at the
 cursor. -/
@@ -376,7 +376,7 @@ def convL1err (xs : List Nat) : Nat :=
   if r.ok = true ∧ r.e = false then r.wEnd
   else max r.wEnd (r.out + sc8 .l1 xs.length (xs.drop (r.pos - ind r.e)))
 
-/-- `convert_valid_utf8_to_latin1` (implementation.cpp:1148-1151). -/
+/-- `convert_valid_utf8_to_latin1` (implementation.cpp:1159-1162). -/
 def convL1valid (xs : List Nat) : Nat := (runL1 false xs xs.length 0 0 false).wEnd
 
 section L1

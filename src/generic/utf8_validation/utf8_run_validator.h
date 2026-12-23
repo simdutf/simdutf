@@ -17,7 +17,8 @@ template <class ops> struct utf8_run_validator {
   static_assert(vectors == 2 || vectors == 4, "unsupported block size");
   static constexpr size_t block = vectors * width;
   // The last block of the input is loaded whole, with the 3 bytes before it.
-  static constexpr size_t min_length = block + width;
+  static constexpr size_t min_length =
+      ops::min_length > block + width ? ops::min_length : block + width;
   static constexpr size_t max_wait = 63;
 
   simdutf_really_inline static vec load(const uint8_t *p) {
@@ -222,7 +223,8 @@ template <class ops> struct utf8_run_validator {
 
   // Returns nullptr if the input is valid. Otherwise, returns a pointer: the
   // error is in the character that contains the byte before it, or later.
-  // Everything before p has to be ASCII.
+  // Everything before p has to be ASCII, and p is input or at least a vector
+  // after it.
   simdutf_never_inline static const uint8_t *
   find_error_from(const uint8_t *input, const uint8_t *p, const uint8_t *end) {
     const tables t = ops::load_tables();
@@ -323,9 +325,9 @@ template <class ops> struct utf8_run_validator {
     const uint8_t *p = input;
     if constexpr (ops::align) {
       const size_t offset = reinterpret_cast<uintptr_t>(input) % width;
-      if (offset != 0 && offset <= width - 3 && length >= 2 * width + block &&
-          ops::all_below(load(input), 0x80)) {
-        p += width - offset;
+      if (offset != 0 && length >= 2 * width + block &&
+          ops::all_below(ops::max(load(input), load(input + width)), 0x80)) {
+        p += 2 * width - offset;
       }
     }
     p = skip_ascii(p, end);
@@ -343,7 +345,7 @@ template <class ops> struct utf8_run_validator {
   static const uint8_t *advance_to_error(const uint8_t *input, const uint8_t *p,
                                          const uint8_t *end) {
     const tables t = ops::load_tables();
-    if (size_t(p - input) < 3) {
+    if (p == input) {
       if (ops::any(first_errors(t, input))) {
         return input;
       }

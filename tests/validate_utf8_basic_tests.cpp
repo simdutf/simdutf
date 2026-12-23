@@ -298,4 +298,47 @@ TEST(errors_in_long_inputs) {
   }
 }
 
+TEST(errors_after_script_changes) {
+  constexpr size_t lead = 64;
+  const std::string scripts[] = {
+      std::string(400, 'a'), repeat("\xc3\xa9", 1400),
+      repeat("\xe4\xb8\xad", 1500), repeat("a\xc3\xa9\xe4\xb8\xad", 900),
+      repeat("\xf0\x9f\x98\x80", 600)};
+  std::vector<std::string> texts;
+  for (const std::string &first : scripts) {
+    for (const std::string &second : scripts) {
+      for (const std::string &third : scripts) {
+        texts.push_back(first + second + third + "abc" + second);
+      }
+    }
+  }
+  size_t step = 0;
+  for (const std::string &text : texts) {
+    for (size_t offset = 0; offset < lead; offset += 7) {
+      std::string s = std::string(offset, 'b') + text;
+      ASSERT_TRUE(implementation.validate_utf8(s.data() + offset, text.size()));
+      ASSERT_EQUAL(
+          implementation
+              .validate_utf8_with_errors(s.data() + offset, text.size())
+              .count,
+          text.size());
+      for (std::string_view pattern : tail_patterns) {
+        step = (step + 379) % (text.size() - pattern.size());
+        const size_t pos = step;
+        s.replace(offset + pos, pattern.size(), pattern);
+        const char *p = s.data() + offset;
+        const simdutf::result expected =
+            simdutf::scalar::utf8::validate_with_errors(p, text.size());
+        const simdutf::result actual =
+            implementation.validate_utf8_with_errors(p, text.size());
+        ASSERT_EQUAL(actual.error, expected.error);
+        ASSERT_EQUAL(actual.count, expected.count);
+        ASSERT_EQUAL(implementation.validate_utf8(p, text.size()),
+                     expected.error == simdutf::error_code::SUCCESS);
+        s.replace(offset + pos, pattern.size(), text, pos, pattern.size());
+      }
+    }
+  }
+}
+
 TEST_MAIN

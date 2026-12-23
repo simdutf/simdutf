@@ -233,7 +233,7 @@ theorem westmere_utf32tolatin1_err_tied :
 /-- src/generic/utf16/change_endianness.h:10, `pos < size / 32 * 32`:
 `simd16x32` at `in + pos` (:11), four 16-byte loads, 32 units
 (src/simdutf/westmere/simd16-inl.h:163-167). Called by the westmere
-`change_endianness_utf16`, src/westmere/implementation.cpp:1022. -/
+`change_endianness_utf16`, src/westmere/implementation.cpp:1030. -/
 def westmere_changeEndianness : Loop :=
   { B := 32,
     m := 0,
@@ -474,9 +474,9 @@ theorem icelake_latin1to32_tied :
     icelake_latin1to32.N = need 16 0 false ∧ icelake_latin1to32.Reads (need 16 0 false) :=
   ⟨Arch.Icelake.cur_latin1to32, rfl, reads_of_fits _ _ (by decide)⟩
 
-/-- src/icelake/implementation.cpp:1667, `pos + 32 <= length`:
-`_mm512_loadu_si512(input + pos)` (:1668). Masked tail `length - pos < 32`
-lanes (:1673-1675). -/
+/-- src/icelake/implementation.cpp:1678, `pos + 32 <= length`:
+`_mm512_loadu_si512(input + pos)` (:1679). Masked tail `length - pos < 32`
+lanes (:1684-1686). -/
 def icelake_swap16 : Loop :=
   { B := 32,
     m := 0,
@@ -1363,7 +1363,7 @@ theorem masked_in (r j : Nat) (h : (lowMask r).testBit j = true) : j < r := by
 * icelake_convert_utf32_to_utf16.inl.cpp:87-88, :258-259 (`(16, 32, 15)`);
 * icelake_convert_utf16_to_utf32.inl.cpp:16-17 (`(32, 32, 31)`, `_bzhi_u32`);
 * icelake_convert_utf16_to_utf8.inl.cpp:195-196 (`(32, 32, 31)`);
-* src/icelake/implementation.cpp:1673-1675, `change_endianness_utf16` (`(32, 32, 31)`);
+* src/icelake/implementation.cpp:1684-1686, `change_endianness_utf16` (`(32, 32, 31)`);
 * icelake_utf8_common.inl.cpp:48-51, `SIMDUTF_TAIL`, `gap < 64` (`(64, 64, 63)`);
 * icelake_convert_utf8_to_latin1.inl.cpp:9-11 and
   icelake_convert_valid_utf8_to_latin1.inl.cpp:9-11, `_bzhi_u64` (`(64, 64, 63)`);

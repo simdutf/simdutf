@@ -196,8 +196,8 @@ theorem walk_errors (byte : Int → Nat) (cont : Nat → Bool) (h0 : cont (byte 
 stepping again only on a continuation byte; the first byte is checked at
 :403-405. Every step reached has `k ≤ c`. The comment at :419-422 says callers
 pass a block boundary at least 64 bytes in; Ice Lake does not
-(src/icelake/implementation.cpp:378 sets `count = 64 - misalignment`, which can be 1, 2
-or 3, and :391-393 rewinds from it), but this theorem, which needs only `1 ≤ c`,
+(src/icelake/implementation.cpp:389 sets `count = 64 - misalignment`, which can be 1, 2
+or 3, and :402-404 rewinds from it), but this theorem, which needs only `1 ≤ c`,
 keeps those reads inside the input. -/
 theorem walk_counts (byte : Int → Nat) (cont : Nat → Bool) (h0 : cont (byte 0) = false)
     (c k : Nat) (hc : 1 ≤ c)
@@ -342,7 +342,7 @@ def v_utf16_ascii : Loop := { B := 32, m := 0, strict := false, loads := [(0, 32
 theorem as_ascii_test (pos size : Nat) (hm : pos % 32 = 0) (h : pos < size / 32 * 32) :
     pos + 32 ≤ size := by omega
 
-/-- `validate_utf16_blocks`, haswell only (src/haswell/implementation.cpp:259),
+/-- `validate_utf16_blocks`, haswell only (src/haswell/implementation.cpp:267),
 src/generic/utf16/validate_utf16_blocks.h:26-76, with `N = 16` units per
 register: the head block at `input + 1` (:41-43) and the loop
 `i + 64 < size` (:53), whose blocks load at `p + j N` and `p + j N - 1` (:16-17,
@@ -403,8 +403,8 @@ def v_lasx_utf32 : Loop := { B := 8, m := 0, strict := true, loads := [(0, 8)] }
 def v_lasx_head : Loop := { B := 1, m := 0, strict := false, loads := [(0, 1)] }
 
 /-- Ice Lake, unmasked loads. ASCII: src/icelake/icelake_ascii_validation.inl.cpp:27-35
-(`end - buf >= 256`) and :37-38 (`>= 64`); src/icelake/implementation.cpp:490-494 and
-:501-502 (same tests, `_with_errors`). -/
+(`end - buf >= 256`) and :37-38 (`>= 64`); src/icelake/implementation.cpp:501-505 and
+:512-513 (same tests, `_with_errors`). -/
 def v_ice_256 : Loop :=
   { B := 256, m := 0, strict := false, loads := [(0, 64), (64, 64), (128, 64), (192, 64)] }
 def v_ice_64 : Loop := { B := 64, m := 0, strict := false, loads := [(0, 64)] }
@@ -412,26 +412,26 @@ def v_ice_64 : Loop := { B := 64, m := 0, strict := false, loads := [(0, 64)] }
 /-- UTF-8, `find_error_short` and `find_error_block`
 (src/icelake/icelake_utf8_validation.inl.cpp:205-206 with `i + 64 <= len`, :224-228 with
 `len >= 256`, :288-289 and :296-299 with `end - input >= 64`; the rest is
-`ice_fast`); `validate_utf8_with_counts`, src/icelake/implementation.cpp:381-382
+`ice_fast`); `validate_utf8_with_counts`, src/icelake/implementation.cpp:392-393
 (`end - ptr >= 64`), and its ASCII skip,
-:405-406 (`end - q >= 64`),
-:409-413 (`end - q >= 256`), :421-422 (`end - q >= 64`). These are `v_ice_64`
-and `v_ice_256`. UTF-16 (units): src/icelake/implementation.cpp:639-641 (`end - buf >= 64`,
-loads at 0 and 32), :542-543, :587-588, :689-690, :759-760, :826-827, :906-907
+:416-417 (`end - q >= 64`),
+:420-424 (`end - q >= 256`), :432-433 (`end - q >= 64`). These are `v_ice_64`
+and `v_ice_256`. UTF-16 (units): src/icelake/implementation.cpp:650-652 (`end - buf >= 64`,
+loads at 0 and 32), :553-554, :598-599, :700-701, :770-771, :837-838, :917-918
 (`end - buf >= 32`). -/
 def v_ice16_64 : Loop := { B := 64, m := 0, strict := false, loads := [(0, 32), (32, 32)] }
 def v_ice16_32 : Loop := { B := 32, m := 0, strict := false, loads := [(0, 32)] }
 
 /-- UTF-32 (units): src/icelake/icelake_utf32_validation.inl.cpp:39-43 (`end - buf >= 64`,
-four registers of 16) and :62-63 (`>= 16`); src/icelake/implementation.cpp:1027-1031
-(`buf + 48 <= end` with `end = buf + len - 16`, :998, so 64 units remain) and
-:1045-1046 (`buf <= end`, 16 units), with the first full block :997-1004
+four registers of 16) and :62-63 (`>= 16`); src/icelake/implementation.cpp:1038-1042
+(`buf + 48 <= end` with `end = buf + len - 16`, :1009, so 64 units remain) and
+:1056-1057 (`buf <= end`, 16 units), with the first full block :1008-1015
 (`len >= 16`). -/
 def v_ice32_64 : Loop :=
   { B := 64, m := 0, strict := false, loads := [(0, 16), (16, 16), (32, 16), (48, 16)] }
 def v_ice32_16 : Loop := { B := 16, m := 0, strict := false, loads := [(0, 16)] }
 
-/-- The shifted `end` of src/icelake/implementation.cpp:998: `buf + 48 <= buf0 + len - 16`
+/-- The shifted `end` of src/icelake/implementation.cpp:1009: `buf + 48 <= buf0 + len - 16`
 is 64 units remaining, `buf <= buf0 + len - 16` is 16. -/
 theorem ice32_end (b0 len b : Nat) (h16 : 16 ≤ len) :
     (b + 48 ≤ b0 + len - 16 → b + 64 ≤ b0 + len) ∧ (b ≤ b0 + len - 16 → b + 16 ≤ b0 + len) := by
@@ -459,8 +459,8 @@ theorem masked_in (c lo hi n i : Nat) (h : c + hi ≤ n) (hi' : lo ≤ i ∧ i <
 
 /-- The alignment heads load lanes `0 .. adjustment - 1`:
 `64 - misalignment` bytes with `len ≥ 64` (src/icelake/icelake_ascii_validation.inl.cpp:17-22),
-`(64 - misalignment) / 2` units with `len ≥ 32` (src/icelake/implementation.cpp:530-534,
-:573-578, :625-629, :743-748, :812-816, :890-895), `(64 - misalignment) / 4`
+`(64 - misalignment) / 2` units with `len ≥ 32` (src/icelake/implementation.cpp:541-545,
+:584-589, :636-640, :754-759, :823-827, :901-906), `(64 - misalignment) / 4`
 units with `len ≥ 16` (src/icelake/icelake_utf32_validation.inl.cpp:26-31), with
 `0 < misalignment < 64`. -/
 theorem ice_heads (misal len : Nat) (h1 : 0 < misal) (h2 : misal < 64) :
@@ -492,7 +492,7 @@ theorem ice_fast_back (pos align : Nat) (h : align < 64) :
     3 ≤ pos + step ∧ step ≤ 64 := by
   simp only; split <;> omega
 
-/-- `validate_utf8_with_counts` head (src/icelake/implementation.cpp:362-367): lanes
+/-- `validate_utf8_with_counts` head (src/icelake/implementation.cpp:373-378): lanes
 `misalignment .. 63` of `aligned = ptr - misalignment`, i.e. bytes
 `0 .. 63 - misalignment` of the input (`len ≥ 1024`). -/
 theorem ice_counts_head (misal len : Nat) (h2 : misal < 64) (hl : 1024 ≤ len) (i : Nat)
@@ -500,8 +500,8 @@ theorem ice_counts_head (misal len : Nat) (h2 : misal < 64) (hl : 1024 ≤ len) 
 
 /-- The masked tails load lanes `0 .. end - ptr - 1` with `end - ptr` below the
 block (src/icelake/icelake_utf8_validation.inl.cpp:208-210, :237-239, :268-270, :336-338;
-src/icelake/implementation.cpp:435-436, :509-511, :550-552,
-:596-598, :711-713, :783-785, :855-857, :935-937, :1069-1071;
+src/icelake/implementation.cpp:446-447, :520-522, :561-563,
+:607-609, :722-724, :794-796, :866-868, :946-948, :1080-1082;
 src/icelake/icelake_ascii_validation.inl.cpp:42-44;
 src/icelake/icelake_utf32_validation.inl.cpp:71-73). -/
 theorem ice_tail (p e i : Nat) (hp : p ≤ e) (hi : i < e - p) : p + i < e := by omega

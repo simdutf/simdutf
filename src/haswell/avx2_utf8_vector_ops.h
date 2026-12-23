@@ -6,6 +6,8 @@ namespace utf8_validation {
 struct utf8_vector_ops {
   static constexpr size_t vectors_per_block = 2;
   static constexpr bool align = true;
+  // Shorter inputs are left to the other validator.
+  static constexpr size_t min_length = 1024;
   // How many non-ASCII blocks in a row start a run, and the length of runs.
   static constexpr size_t streak_to_run = 4;
   static constexpr size_t first_run = 2;

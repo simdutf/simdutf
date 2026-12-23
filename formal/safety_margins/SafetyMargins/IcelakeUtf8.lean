@@ -1215,12 +1215,12 @@ def guard (xs : List Nat) (pos : Nat) : Bool :=
   decide (pos < xs.length) && isCont (xs.getD pos 0) && decide (64 ≤ pos) &&
     isCont (xs.getD (pos - 1) 0) && isCont (xs.getD (pos - 2) 0) && isCont (xs.getD (pos - 3) 0)
 
-/-- `convert_utf8_to_utf16{le,be}` (src/icelake/implementation.cpp:1155-1174):
+/-- `convert_utf8_to_utf16{le,be}` (src/icelake/implementation.cpp:1166-1185):
 the furthest store end. A failing block returns 0 after the stores already
 made. -/
 def conv16 (xs : List Nat) (f : Nat) : Nat := (run16 true xs f 0 0).wEnd
 
-/-- `convert_utf8_to_utf16{le,be}_with_errors` (implementation.cpp:1176-1186,
+/-- `convert_utf8_to_utf16{le,be}_with_errors` (implementation.cpp:1187-1197,
 icelake_convert_utf8_to_utf16.inl.cpp:42-84): on failure at `in`, the guard,
 then `rewind_and_convert_with_errors(in - init_in, in, final_in - in, out)`
 stores at the cursor. -/
@@ -1230,7 +1230,7 @@ def conv16err (xs : List Nat) (f : Nat) : Nat :=
   else if guard xs r.pos then r.wEnd
   else max r.wEnd (r.out + rewind .u16 xs r.pos r.pos)
 
-/-- `convert_valid_utf8_to_utf16{le,be}` (implementation.cpp:1188-1210). -/
+/-- `convert_valid_utf8_to_utf16{le,be}` (implementation.cpp:1199-1221). -/
 def conv16valid (xs : List Nat) (f : Nat) : Nat := (run16 false xs f 0 0).wEnd
 
 /-- Where a block may start for the error path to be safe (`EndOK` of the

@@ -242,7 +242,7 @@ theorem wR_unpaired (r : List Nat) (ic : Nat) (h : UnpairedAt r ic) :
 (src/generic/utf16_to_utf8/utf16_to_utf8_with_replacement.h:13-31) on input
 `xs`: `pos` units consumed, `out` bytes committed. A kernel call
 (`convert_utf16_to_utf8_with_details`, e.g.
-src/westmere/implementation.cpp:669-687) on `r = xs.drop pos` either succeeds
+src/westmere/implementation.cpp:677-695) on `r = xs.drop pos` either succeeds
 (the loop `break`s) or reports `SURROGATE` at `ic` having written
 `oc = utf8_length_from_utf16` of the units before it (`output_count`); the
 driver adds `oc`, writes the 3 bytes of U+FFFD and resumes at `ic + 1`. -/

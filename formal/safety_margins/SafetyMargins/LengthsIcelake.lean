@@ -6,12 +6,12 @@ src/icelake/icelake_utf8_length_from_utf16.inl.cpp).
 | model | C++ (src/icelake/implementation.cpp unless noted) | theorem |
 |---|---|---|
 | `iceCount16` | `count_utf16le/be` = `utf32_length_from_utf16le/be` (src/icelake/implementation.cpp@0c96a1cb:1629-1700, :1793-1801) | `iceCount16_eq` |
-| `iceCount8` | `count_utf8` = `latin1_length_from_utf8` = `utf32_length_from_utf8` (src/icelake/implementation.cpp:1766-1834, :1838-1841, :2149-2152) | `iceCount8_eq` |
+| `iceCount8` | `count_utf8` = `latin1_length_from_utf8` = `utf32_length_from_utf8` (src/icelake/implementation.cpp:1777-1845, :1849-1852, :2160-2163) | `iceCount8_eq` |
 | `ice8of16` | `icelake_utf8_length_from_utf16` (src/icelake/icelake_utf8_length_from_utf16.inl.cpp@0c96a1cb:1-112), for `utf8_length_from_utf16le/be` (src/icelake/implementation.cpp@0c96a1cb:1781-1789) | `ice8of16_eq`: the per-unit sum on 33 units or more, **`countRepl`** below |
-| `ice16of8` | `utf16_length_from_utf8` (src/icelake/implementation.cpp:1971-2045) | `ice16of8_eq` |
+| `ice16of8` | `utf16_length_from_utf8` (src/icelake/implementation.cpp:1982-2056) | `ice16of8_eq` |
 | `iceLatin1` | `utf8_length_from_latin1` (src/icelake/implementation.cpp@0c96a1cb:1805-1886) | `iceLatin1_eq` |
 | `ice16of32` | `utf16_length_from_utf32` (src/icelake/implementation.cpp@0c96a1cb:2006-2037) | `ice16of32_eq` |
-| `genU8of32 false 16` | `utf8_length_from_utf32` (src/icelake/implementation.cpp:2103-2106) | `LengthsGeneric.genU8of32_eq` |
+| `genU8of32 false 16` | `utf8_length_from_utf32` (src/icelake/implementation.cpp:2114-2117) | `LengthsGeneric.genU8of32_eq` |
 
 Masked tails: `_bzhi_u32/_u64(~0, r)` keeps lanes `0 .. r - 1`;
 `maskz_loadu` reads zeros elsewhere; the masked compares and the
@@ -30,7 +30,7 @@ per-unit sum is 2 (`ice8of16_witness`). It is never below the per-unit sum
 UTF-16 the two agree.
 
 The byte table of `utf16_length_from_utf8`
-(src/icelake/implementation.cpp:1976-1999, `iceTbl`) is indexed
+(src/icelake/implementation.cpp:1987-2010, `iceTbl`) is indexed
 by the high nibble: `_mm512_srli_epi32(utf8, 4)` then `& 0xf` leaves in each
 byte its own high nibble (the bits shifted in from the next byte are
 cleared); that is read from the C++.
@@ -93,16 +93,16 @@ theorem cont8_eq (b : Nat) (h : b < 256) : 1 - ind (cont8 b) = w01 b ∧ ind (co
 /-- The popcount of the continuation mask of 64-byte block `b`. -/
 def contBlk (xs : List Nat) (b _l : Nat) : Nat := sumTo (fun j => ind (cont8 (g xs (b * 64 + j)))) 64
 
-/-- **icelake `count_utf8`** (src/icelake/implementation.cpp:1766-1834).
-`answer = length / 64 * 64` (:1769-1771). The loop `while (i + 64 <= length)` (:1777)
-runs once when `length >= 64`: `iterations = (length - i) / 64` (:1778) and
+/-- **icelake `count_utf8`** (src/icelake/implementation.cpp:1777-1845).
+`answer = length / 64 * 64` (:1780-1782). The loop `while (i + 64 <= length)` (:1788)
+runs once when `length >= 64`: `iterations = (length - i) / 64` (:1789) and
 the two inner loops (`grp_sep`) end at `i + 64 iterations`, after which
-`i + 64 > length`. The unrolled loop `for (; i + 8 * 64 <= max_i; i += 8 * 64)` (:1781)
-adds the eight popcounts into `unrolled_popcount` (:1798-1812); the single loop
-`for (; i <= max_i; i += 64)` (:1814) subtracts each from `answer` (:1815-1819);
-`answer -= reduce_add(unrolled_popcount)` (:1822). If `i == length` return
-(:1824-1826); else the masked tail adds `length - i` minus its continuation
-bytes (:1828-1832). The `size_t` subtractions do not wrap: what is subtracted
+`i + 64 > length`. The unrolled loop `for (; i + 8 * 64 <= max_i; i += 8 * 64)` (:1792)
+adds the eight popcounts into `unrolled_popcount` (:1809-1823); the single loop
+`for (; i <= max_i; i += 64)` (:1825) subtracts each from `answer` (:1826-1830);
+`answer -= reduce_add(unrolled_popcount)` (:1833). If `i == length` return
+(:1835-1837); else the masked tail adds `length - i` minus its continuation
+bytes (:1839-1843). The `size_t` subtractions do not wrap: what is subtracted
 is at most `answer`. -/
 def iceCount8 (xs : List Nat) : Nat :=
   let it := xs.length / 64
@@ -288,10 +288,10 @@ theorem icelake_not_SLSpec : ¬ ReplacementRest.SLSpec ice8of16 := by
 
 /-! ## `utf16_length_from_utf8` -/
 
-/-- `utf8_length_128` (src/icelake/implementation.cpp:1976-1999), indexed by the high nibble. -/
+/-- `utf8_length_128` (src/icelake/implementation.cpp:1987-2010), indexed by the high nibble. -/
 def iceTbl : List Nat := [1, 1, 1, 1, 1, 1, 1, 1, 0, 0, 0, 0, 1, 1, 1, 2]
 
-/-- `t2 = shuffle_epi8(char_length, t1)`, `t1` the high nibble (:2009-2012). -/
+/-- `t2 = shuffle_epi8(char_length, t1)`, `t1` the high nibble (:2020-2023). -/
 def iceT2 (b : Nat) : Nat := iceTbl.getD (b / 16) 0
 
 theorem iceT2_all : (List.range 256).all (fun b => iceT2 b == w16 b && decide (iceT2 b ≤ 2)) = true := by
@@ -309,13 +309,13 @@ theorem iceT2_le (b : Nat) (h : b < 256) : iceT2 b ≤ 2 := by
 
 def incIce16 (xs : List Nat) (b i : Nat) : Nat := iceT2 (g xs (b * 64 + i))
 
-/-- **icelake `utf16_length_from_utf8`** (src/icelake/implementation.cpp:1971-2045).
-The loop `for (; pos + 64 <= length; pos += 64)` (:2008) adds `t2` into the 8-bit
-`local` (:2009-2013) and flushes it into the 64-bit `counters` with `sad`
-every `max_iterations = 255 / 2` iterations (:2002, :2015-2020); if
+/-- **icelake `utf16_length_from_utf8`** (src/icelake/implementation.cpp:1982-2056).
+The loop `for (; pos + 64 <= length; pos += 64)` (:2019) adds `t2` into the 8-bit
+`local` (:2020-2024) and flushes it into the 64-bit `counters` with `sad`
+every `max_iterations = 255 / 2` iterations (:2013, :2026-2031); if
 `pos < length` the masked tail adds `t2` of the remaining bytes (`maskz_shuffle`
-zeroes the others, :2023-2033); then `counters += sad(local)` (:2034) and the
-sum of the counters (:2036-2044). -/
+zeroes the others, :2034-2044); then `counters += sad(local)` (:2045) and the
+sum of the counters (:2047-2055). -/
 def ice16of8 (xs : List Nat) : Nat :=
   let B := xs.length / 64
   let s := fLoop 64 256 (255 / 2) (incIce16 xs) B
@@ -368,7 +368,7 @@ theorem ice16of8_eq (xs : List Nat) (hb : Bytes xs) : ice16of8 xs = L (xs.map w1
 
 /-! ## `utf8_length_from_latin1` -/
 
-/-- The unrolled step (src/icelake/implementation.cpp:1926-1929) is four
+/-- The unrolled step (src/icelake/implementation.cpp:1937-1940) is four
 `runner = sub(runner, mask_set1(0, mask, 0xFF))` on one lane: `lane4_eq`. -/
 theorem ice_lat4 (r : Nat) (p1 p2 p3 p4 : Bool) :
     lane4 r p1 p2 p3 p4 = (r + (ind p1 + ind p2 + ind p3 + ind p4)) % 256 := lane4_eq r p1 p2 p3 p4
