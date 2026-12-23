@@ -195,7 +195,7 @@ struct validating_transcoder {
     return count;
   }
 
-  static simdutf_never_inline size_t
+  static simdutf_really_inline size_t
   convert_short_vectorized(const char *in, size_t size, char *latin1_output) {
     switch (utf8_short::classify(in, size)) {
     case utf8_short::kind::ascii:
@@ -206,6 +206,45 @@ struct validating_transcoder {
     default:
       return 0;
     }
+  }
+
+  static simdutf_never_inline result
+  convert_short_with_errors(const char *in, size_t size, char *latin1_output) {
+    const size_t howmany = convert_short_vectorized(in, size, latin1_output);
+    if (howmany != 0) {
+      return result(error_code::SUCCESS, howmany);
+    }
+    return scalar::utf8_to_latin1::convert_with_errors(in, size, latin1_output);
+  }
+
+  static simdutf_never_inline result tail_with_errors(size_t prior_bytes,
+                                                      const char *in,
+                                                      size_t size,
+                                                      char *latin1_output) {
+    if (size < 64) {
+      const size_t howmany = convert_short_vectorized(in, size, latin1_output);
+      if (howmany != 0) {
+        return result(error_code::SUCCESS, howmany);
+      }
+    }
+    return scalar::utf8_to_latin1::rewind_and_convert_with_errors(
+        prior_bytes, in, size, latin1_output);
+  }
+
+  static simdutf_never_inline size_t
+  convert_valid_tail(const char *in, size_t size, char *latin1_output) {
+    size_t written = 0;
+    if (size >= 64) {
+      const size_t split = utf8_short::split_point(in);
+      written = convert_short<false>(in, split, latin1_output);
+      in += split;
+      size -= split;
+    }
+    if (size < 64) {
+      return written + convert_short<false>(in, size, latin1_output + written);
+    }
+    return written + scalar::utf8_to_latin1::convert_valid(
+                         in, size, latin1_output + written);
   }
 
   template <bool validate = true>
@@ -312,12 +351,7 @@ struct validating_transcoder {
   simdutf_really_inline result convert_with_errors(const char *in, size_t size,
                                                    char *latin1_output) {
     if (size < 64) {
-      const size_t howmany = convert_short_vectorized(in, size, latin1_output);
-      if (howmany != 0) {
-        return result(error_code::SUCCESS, howmany);
-      }
-      return scalar::utf8_to_latin1::convert_with_errors(in, size,
-                                                         latin1_output);
+      return convert_short_with_errors(in, size, latin1_output);
     }
     size_t pos = 0;
     char *start{latin1_output};
@@ -379,19 +413,11 @@ struct validating_transcoder {
     if (pos == size) {
       return result(error_code::SUCCESS, latin1_output - start);
     }
-    if (size - pos < 64) {
-      const size_t howmany =
-          convert_short_vectorized(in + pos, size - pos, latin1_output);
-      if (howmany != 0) {
-        return result(error_code::SUCCESS, latin1_output + howmany - start);
-      }
-    }
     // rewind_and_convert_with_errors will seek a potential error from in+pos
     // onward, with the ability to go back up to pos bytes, and read size-pos
     // bytes forward.
     SIMDUTF_VZEROUPPER();
-    result res = scalar::utf8_to_latin1::rewind_and_convert_with_errors(
-        pos, in + pos, size - pos, latin1_output);
+    result res = tail_with_errors(pos, in + pos, size - pos, latin1_output);
     if (res.error) { // In case of error, we want the error position
       res.count += pos;
       return res;

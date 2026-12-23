@@ -46,20 +46,10 @@ simdutf_really_inline size_t convert_valid(const char *in, size_t size,
       validating_transcoder::convert_ascii_tail(in, pos, size, latin1_output);
   pos += ascii;
   latin1_output += ascii;
-  if (size - pos >= 64) {
-    const size_t split = utf8_short::split_point(in + pos);
-    latin1_output += validating_transcoder::convert_short<false>(
-        in + pos, split, latin1_output);
-    pos += split;
-  }
-  if (size - pos < 64) {
-    latin1_output += validating_transcoder::convert_short<false>(
+  if (pos < size) {
+    latin1_output += validating_transcoder::convert_valid_tail(
         in + pos, size - pos, latin1_output);
-    return latin1_output - start;
   }
-  size_t howmany = scalar::utf8_to_latin1::convert_valid(in + pos, size - pos,
-                                                         latin1_output);
-  latin1_output += howmany;
   return latin1_output - start;
 }
 

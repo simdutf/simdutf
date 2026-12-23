@@ -224,7 +224,7 @@ struct validating_transcoder {
   }
 
   template <endianness endian>
-  static simdutf_never_inline size_t
+  static simdutf_really_inline size_t
   convert_short_vectorized(const char *in, size_t size,
                            char16_t *utf16_output) {
     switch (utf8_short::classify(in, size)) {
@@ -236,6 +236,51 @@ struct validating_transcoder {
     default:
       return 0;
     }
+  }
+
+  template <endianness endian>
+  static simdutf_never_inline result convert_short_with_errors(
+      const char *in, size_t size, char16_t *utf16_output) {
+    const size_t howmany =
+        convert_short_vectorized<endian>(in, size, utf16_output);
+    if (howmany != 0) {
+      return result(error_code::SUCCESS, howmany);
+    }
+    return scalar::utf8_to_utf16::convert_with_errors<endian>(in, size,
+                                                              utf16_output);
+  }
+
+  template <endianness endian>
+  static simdutf_never_inline result
+  tail_with_errors(size_t prior_bytes, const char *in, size_t size,
+                   char16_t *utf16_output) {
+    if (size < 64) {
+      const size_t howmany =
+          convert_short_vectorized<endian>(in, size, utf16_output);
+      if (howmany != 0) {
+        return result(error_code::SUCCESS, howmany);
+      }
+    }
+    return scalar::utf8_to_utf16::rewind_and_convert_with_errors<endian>(
+        prior_bytes, in, size, utf16_output);
+  }
+
+  template <endianness endian>
+  static simdutf_never_inline size_t
+  convert_valid_tail(const char *in, size_t size, char16_t *utf16_output) {
+    size_t written = 0;
+    if (size >= 64) {
+      const size_t split = utf8_short::split_point(in);
+      written = convert_short<endian, false>(in, split, utf16_output);
+      in += split;
+      size -= split;
+    }
+    if (size < 64) {
+      return written +
+             convert_short<endian, false>(in, size, utf16_output + written);
+    }
+    return written + scalar::utf8_to_utf16::convert_valid<endian>(
+                         in, size, utf16_output + written);
   }
 
   template <endianness endian, bool validate = true>
@@ -373,13 +418,7 @@ struct validating_transcoder {
   simdutf_really_inline result convert_with_errors(const char *in, size_t size,
                                                    char16_t *utf16_output) {
     if (size < 64) {
-      const size_t howmany =
-          convert_short_vectorized<endian>(in, size, utf16_output);
-      if (howmany != 0) {
-        return result(error_code::SUCCESS, howmany);
-      }
-      return scalar::utf8_to_utf16::convert_with_errors<endian>(in, size,
-                                                                utf16_output);
+      return convert_short_with_errors<endian>(in, size, utf16_output);
     }
     size_t pos = 0;
     char16_t *start{utf16_output};
@@ -472,19 +511,12 @@ struct validating_transcoder {
     if (pos == size) {
       return result(error_code::SUCCESS, utf16_output - start);
     }
-    if (size - pos < 64) {
-      const size_t howmany =
-          convert_short_vectorized<endian>(in + pos, size - pos, utf16_output);
-      if (howmany != 0) {
-        return result(error_code::SUCCESS, utf16_output + howmany - start);
-      }
-    }
     // rewind_and_convert_with_errors will seek a potential error from in+pos
     // onward, with the ability to go back up to pos bytes, and read size-pos
     // bytes forward.
     SIMDUTF_VZEROUPPER();
-    result res = scalar::utf8_to_utf16::rewind_and_convert_with_errors<endian>(
-        pos, in + pos, size - pos, utf16_output);
+    result res =
+        tail_with_errors<endian>(pos, in + pos, size - pos, utf16_output);
     if (res.error) { // In case of error, we want the error position
       res.count += pos;
       return res;
