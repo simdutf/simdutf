@@ -120,9 +120,10 @@ SIMDUTF_POP_DISABLE_WARNINGS
   #include "simdutf/scalar/utf32_to_latin1/valid_utf32_to_latin1.h"
 #endif // SIMDUTF_FEATURE_UTF32 && SIMDUTF_FEATURE_LATIN1
 
-#if SIMDUTF_FEATURE_UTF16
+#if SIMDUTF_FEATURE_UTF16 && (SIMDUTF_FEATURE_UTF8 || SIMDUTF_FEATURE_LATIN1)
   #include "utf16_short_conversions.h"
-#endif // SIMDUTF_FEATURE_UTF16
+#endif // SIMDUTF_FEATURE_UTF16 && (SIMDUTF_FEATURE_UTF8 ||
+       // SIMDUTF_FEATURE_LATIN1)
 
 #include "implementation.cpp"
 
