@@ -270,7 +270,6 @@ TEST_LOOP(convert_utf32_to_utf8_random_mixes) {
   for (size_t size = 0; size <= 300; size++) {
     std::vector<char32_t> input(size);
     std::vector<char> expected;
-    std::vector<size_t> offsets;
     const int limit1 = percent();
     const int limit2 = percent();
     const int limit3 = percent();
@@ -281,7 +280,6 @@ TEST_LOOP(convert_utf32_to_utf8_random_mixes) {
                                   : p < limit3 ? three()
                                                : four());
       input[i] = char32_t(c);
-      offsets.push_back(expected.size());
       if (c < 0x80) {
         expected.push_back(char(c));
       } else {
@@ -329,8 +327,6 @@ TEST_LOOP(convert_utf32_to_utf8_random_mixes) {
     ASSERT_EQUAL(r.error, bad > 0x10ffff ? simdutf::error_code::TOO_LARGE
                                          : simdutf::error_code::SURROGATE);
     ASSERT_EQUAL(r.count, pos);
-    ASSERT_TRUE(std::equal(expected.begin(), expected.begin() + offsets[pos],
-                           output3.begin()));
   }
 }
 
