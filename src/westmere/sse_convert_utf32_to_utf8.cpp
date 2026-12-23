@@ -37,59 +37,87 @@ simdutf_really_inline char *sse_pack_utf32_to_utf8(const __m128i bytes,
   return utf8_output + row[0];
 }
 
-// Converts blocks of 16 code points from one that has a code point above
-// U+FFFF. If the next one has one too, does several blocks before looking
-// again. Stops before a block that has an invalid code point. There must be 12
-// code points left after each block, as proved in formal/safety_margins.
+// Converts ASCII, 16 code points at a time. There must be 12 code points left
+// after each block, like in the loop that calls this.
+simdutf_really_inline void sse_convert_ascii_utf32_to_utf8(const char32_t *&buf,
+                                                           const char32_t *end,
+                                                           char *&utf8_output) {
+  while (end - buf >= 16 + 12) {
+    const __m128i *ptr = reinterpret_cast<const __m128i *>(buf);
+    const __m128i in0 = _mm_loadu_si128(ptr);
+    const __m128i in1 = _mm_loadu_si128(ptr + 1);
+    const __m128i in2 = _mm_loadu_si128(ptr + 2);
+    const __m128i in3 = _mm_loadu_si128(ptr + 3);
+    const __m128i any =
+        _mm_or_si128(_mm_or_si128(in0, in1), _mm_or_si128(in2, in3));
+    if (!_mm_testz_si128(any, _mm_set1_epi32(int32_t(0xffffff80)))) {
+      break;
+    }
+    _mm_storeu_si128(reinterpret_cast<__m128i *>(utf8_output),
+                     _mm_packus_epi16(_mm_packus_epi32(in0, in1),
+                                      _mm_packus_epi32(in2, in3)));
+    buf += 16;
+    utf8_output += 16;
+  }
+}
+
+// Converts blocks of 8 code points from one that has a code point above U+FFFF.
+// While the next ones have one too, does more and more blocks before looking
+// again. Goes on through ASCII, and stops before a block that has an invalid
+// code point. There must be 12 code points left after 16 code points, as proved
+// in formal/safety_margins.
 simdutf_never_inline std::pair<const char32_t *, char *>
 sse_convert_utf32_to_utf8_any_length(const char32_t *buf, const char32_t *end,
                                      char *utf8_output) {
   size_t blocks = 1;
+  size_t run = 1;
   while (end - buf >= 16 + 12) {
+    const __m128i *ptr = reinterpret_cast<const __m128i *>(buf);
+    const __m128i in0 = _mm_loadu_si128(ptr);
+    const __m128i in1 = _mm_loadu_si128(ptr + 1);
     if (blocks == 0) {
-      const __m128i *ptr = reinterpret_cast<const __m128i *>(buf);
-      const __m128i any = _mm_or_si128(
-          _mm_or_si128(_mm_loadu_si128(ptr), _mm_loadu_si128(ptr + 1)),
-          _mm_or_si128(_mm_loadu_si128(ptr + 2), _mm_loadu_si128(ptr + 3)));
-      if (_mm_testz_si128(any, _mm_set1_epi32(int32_t(0xffff0000)))) {
+      const __m128i any = _mm_or_si128(in0, in1);
+      if (_mm_testz_si128(any, _mm_set1_epi32(int32_t(0xffffff80)))) {
+        const __m128i packed = _mm_packus_epi32(in0, in1);
+        _mm_storel_epi64(reinterpret_cast<__m128i *>(utf8_output),
+                         _mm_packus_epi16(packed, packed));
+        buf += 8;
+        utf8_output += 8;
+        sse_convert_ascii_utf32_to_utf8(buf, end, utf8_output);
+        run = 1;
+        continue;
+      }
+      const __m128i next =
+          _mm_or_si128(_mm_loadu_si128(ptr + 2), _mm_loadu_si128(ptr + 3));
+      if (_mm_testz_si128(_mm_or_si128(any, next),
+                          _mm_set1_epi32(int32_t(0xffff0000)))) {
         break;
       }
-      blocks = 8;
+      blocks = run;
+      run = run < 16 ? 2 * run : run;
     }
     blocks--;
-    __m128i in[4], bytes[4], codes[4];
-    __m128i max = _mm_set1_epi32(0x10ffff);
-    __m128i surrogates = _mm_setzero_si128();
-    for (size_t i = 0; i < 4; i++) {
-      in[i] = _mm_loadu_si128((const __m128i *)(buf + 4 * i));
-      max = _mm_max_epu32(max, in[i]);
-      surrogates = _mm_or_si128(
-          surrogates,
-          _mm_cmpeq_epi32(
-              _mm_and_si128(in[i], _mm_set1_epi32(int32_t(0xfffff800))),
-              _mm_set1_epi32(0xd800)));
-    }
-    const __m128i in_range = _mm_cmpeq_epi32(max, _mm_set1_epi32(0x10ffff));
+    const __m128i v_10ffff = _mm_set1_epi32(0x10ffff);
+    const __m128i in_range = _mm_cmpeq_epi32(
+        _mm_max_epu32(_mm_max_epu32(in0, in1), v_10ffff), v_10ffff);
+    const __m128i v_fffff800 = _mm_set1_epi32(int32_t(0xfffff800));
+    const __m128i v_d800 = _mm_set1_epi32(0xd800);
+    const __m128i surrogates =
+        _mm_or_si128(_mm_cmpeq_epi32(_mm_and_si128(in0, v_fffff800), v_d800),
+                     _mm_cmpeq_epi32(_mm_and_si128(in1, v_fffff800), v_d800));
     if (simdutf_unlikely(_mm_movemask_epi8(_mm_andnot_si128(
                              surrogates, in_range)) != 0xffff)) {
       break;
     }
-    for (size_t i = 0; i < 4; i++) {
-      bytes[i] = sse_expand_utf32_to_utf8(in[i], codes[i]);
-    }
-    const uint32_t codes01 =
-        uint32_t(_mm_movemask_epi8(_mm_packs_epi16(codes[0], codes[1])));
-    const uint32_t codes23 =
-        uint32_t(_mm_movemask_epi8(_mm_packs_epi16(codes[2], codes[3])));
+    __m128i codes0, codes1;
+    const __m128i bytes0 = sse_expand_utf32_to_utf8(in0, codes0);
+    const __m128i bytes1 = sse_expand_utf32_to_utf8(in1, codes1);
+    const uint32_t codes =
+        uint32_t(_mm_movemask_epi8(_mm_packs_epi16(codes0, codes1)));
+    utf8_output = sse_pack_utf32_to_utf8(bytes0, uint8_t(codes), utf8_output);
     utf8_output =
-        sse_pack_utf32_to_utf8(bytes[0], uint8_t(codes01), utf8_output);
-    utf8_output =
-        sse_pack_utf32_to_utf8(bytes[1], uint8_t(codes01 >> 8), utf8_output);
-    utf8_output =
-        sse_pack_utf32_to_utf8(bytes[2], uint8_t(codes23), utf8_output);
-    utf8_output =
-        sse_pack_utf32_to_utf8(bytes[3], uint8_t(codes23 >> 8), utf8_output);
-    buf += 16;
+        sse_pack_utf32_to_utf8(bytes1, uint8_t(codes >> 8), utf8_output);
+    buf += 8;
   }
   return std::make_pair(buf, utf8_output);
 }
@@ -620,7 +648,7 @@ sse_convert_utf32_to_utf8_bmp_with_errors(const char32_t *buf, size_t len,
 std::pair<const char32_t *, char *>
 sse_convert_utf32_to_utf8(const char32_t *buf, size_t len, char *utf8_output) {
   const char32_t *end = buf + len;
-  while (true) {
+  while (end - buf >= 16 + 12) {
     std::pair<const char32_t *, char *> ret =
         sse_convert_utf32_to_utf8_bmp(buf, size_t(end - buf), utf8_output);
     if (ret.first == nullptr || end - ret.first < 16 + 12) {
@@ -634,6 +662,7 @@ sse_convert_utf32_to_utf8(const char32_t *buf, size_t len, char *utf8_output) {
     buf = ret.first;
     utf8_output = ret.second;
   }
+  return std::make_pair(buf, utf8_output);
 }
 
 // The count is the number of code points read. The scalar code finds the
@@ -643,7 +672,7 @@ sse_convert_utf32_to_utf8_with_errors(const char32_t *buf, size_t len,
                                       char *utf8_output) {
   const char32_t *start = buf;
   const char32_t *end = buf + len;
-  while (true) {
+  while (end - buf >= 16 + 12) {
     std::pair<result, char *> bmp = sse_convert_utf32_to_utf8_bmp_with_errors(
         buf, size_t(end - buf), utf8_output);
     buf += bmp.first.count;
@@ -660,4 +689,6 @@ sse_convert_utf32_to_utf8_with_errors(const char32_t *buf, size_t len,
     }
     buf = ret.first;
   }
+  return std::make_pair(result(error_code::SUCCESS, size_t(buf - start)),
+                        utf8_output);
 }

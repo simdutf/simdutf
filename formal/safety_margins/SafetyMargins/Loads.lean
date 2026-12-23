@@ -106,17 +106,18 @@ The scalar alignment prologue (:7, :299) tests `buf < end` per unit. -/
 def lasx_utf32to8 : LoopLoads :=
   { B := 16, m := 11, strict := true, loads := [(0, 8), (8, 8)], scalarCap := some 15 }
 
-/-- src/westmere/sse_convert_utf32_to_utf8.cpp:412, `_with_errors`,
+/-- src/westmere/sse_convert_utf32_to_utf8.cpp:440, `_with_errors`,
 `end - buf >= 16 + safety_margin`, margin 4: `_mm_loadu_si128(buf)` and
-`(__m128i *)buf + 1` (:414-415). -/
+`(__m128i *)buf + 1` (:442-443). -/
 def westmere_utf32to8_err : LoopLoads :=
   { B := 16, m := 4, strict := false, loads := [(0, 4), (4, 4)] }
 
-/-- src/westmere/sse_convert_utf32_to_utf8.cpp:118, plain function (margin 12,
+/-- src/westmere/sse_convert_utf32_to_utf8.cpp:146, plain function (margin 12,
 not lowered; listed as the companion of the `_with_errors` loop):
-`(__m128i *)buf + 0, 1` (:124-126) and, when the first 8 are ASCII,
-`+ 2, 3` (:157-158). The blocks with a code point above U+FFFF have the same
-loop test and loads (:48, :52-53, :64). -/
+`(__m128i *)buf + 0, 1` (:152-154) and, when the first 8 are ASCII,
+`+ 2, 3` (:185-186). The ASCII blocks have the same loop test and loads
+(:45, :47-50), and so do the ones with a code point above U+FFFF, 8 at a time
+(:74, :76-77, :91). -/
 def westmere_utf32to8 : LoopLoads :=
   { B := 16, m := 12, strict := false,
     loads := [(0, 4), (4, 4), (8, 4), (12, 4)] }

@@ -80,11 +80,11 @@ theorem cur_utf32to1 : utf32to1.all (Iter.ok (need 32 0 false)) = true := by dec
 from the per-lane unpack of `out0`/`out1`), scalar fallback of at most 16 units
 (15 plus the low half of a pair). Same table as `Kernels.wide16`.
 
-src/haswell/avx2_convert_utf32_to_utf8.cpp:105 (plain) and :356
+src/haswell/avx2_convert_utf32_to_utf8.cpp:120 (plain) and :371
 (`_with_errors`): the same paths on the packed 16-unit register, without the
 scalar fallback. Blocks with a code point above U+FFFF have their own loop
-(:49, same test), with the stores of the 1/2/3-byte path: 16 bytes (:33) at L of
-0, 4, 8 and 12 units. -/
+(:51, same test), with the stores of the 1/2/3-byte path: 16 bytes (:33) at L of
+0, 4, 8 and 12 units, or one store of exactly 16 bytes for ASCII (:58). -/
 def utf16to8 : List Iter := wide16
 def utf32to8 : List Iter := wide16
 

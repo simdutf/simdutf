@@ -38,23 +38,38 @@ simdutf_really_inline char *avx2_pack_utf32_to_utf8(const __m128i bytes,
 }
 
 // Converts blocks of 16 code points from one that has a code point above
-// U+FFFF. If the next one has one too, does several blocks before looking
-// again. Stops before a block that has an invalid code point. There must be 12
+// U+FFFF. While the next ones have one too, does more and more blocks before
+// looking again. Goes on through ASCII, and stops before a block that has an
+// invalid code point. There must be 12
 // code points left after each block, as proved in formal/safety_margins.
 simdutf_never_inline std::pair<const char32_t *, char *>
 avx2_convert_utf32_to_utf8_any_length(const char32_t *buf, const char32_t *end,
                                       char *utf8_output) {
   size_t blocks = 1;
+  size_t run = 1;
   const __m256i v_10ffff = _mm256_set1_epi32(0x10ffff);
   while (end - buf >= 16 + 12) {
     const __m256i in0 = _mm256_loadu_si256((const __m256i *)buf);
     const __m256i in1 = _mm256_loadu_si256((const __m256i *)(buf + 8));
+    const __m256i any = _mm256_or_si256(in0, in1);
+    if (_mm256_testz_si256(any, _mm256_set1_epi32(int32_t(0xffffff80)))) {
+      const __m256i packed =
+          _mm256_permute4x64_epi64(_mm256_packus_epi32(in0, in1), 0b11011000);
+      _mm_storeu_si128(reinterpret_cast<__m128i *>(utf8_output),
+                       _mm_packus_epi16(_mm256_castsi256_si128(packed),
+                                        _mm256_extracti128_si256(packed, 1)));
+      buf += 16;
+      utf8_output += 16;
+      blocks = 0;
+      run = 1;
+      continue;
+    }
     if (blocks == 0) {
-      if (_mm256_testz_si256(_mm256_or_si256(in0, in1),
-                             _mm256_set1_epi32(int32_t(0xffff0000)))) {
+      if (_mm256_testz_si256(any, _mm256_set1_epi32(int32_t(0xffff0000)))) {
         break;
       }
-      blocks = 8;
+      blocks = run;
+      run = run < 8 ? 2 * run : run;
     }
     blocks--;
     const __m256i in_range = _mm256_cmpeq_epi32(
@@ -592,7 +607,7 @@ avx2_convert_utf32_to_utf8_bmp_with_errors(const char32_t *buf, size_t len,
 std::pair<const char32_t *, char *>
 avx2_convert_utf32_to_utf8(const char32_t *buf, size_t len, char *utf8_output) {
   const char32_t *end = buf + len;
-  while (true) {
+  while (end - buf >= 16 + 12) {
     std::pair<const char32_t *, char *> ret =
         avx2_convert_utf32_to_utf8_bmp(buf, size_t(end - buf), utf8_output);
     if (ret.first == nullptr || end - ret.first < 16 + 12) {
@@ -606,6 +621,7 @@ avx2_convert_utf32_to_utf8(const char32_t *buf, size_t len, char *utf8_output) {
     buf = ret.first;
     utf8_output = ret.second;
   }
+  return std::make_pair(buf, utf8_output);
 }
 
 // The count is the number of code points read. The scalar code finds the
@@ -615,7 +631,7 @@ avx2_convert_utf32_to_utf8_with_errors(const char32_t *buf, size_t len,
                                        char *utf8_output) {
   const char32_t *start = buf;
   const char32_t *end = buf + len;
-  while (true) {
+  while (end - buf >= 16 + 12) {
     std::pair<result, char *> bmp = avx2_convert_utf32_to_utf8_bmp_with_errors(
         buf, size_t(end - buf), utf8_output);
     buf += bmp.first.count;
@@ -632,4 +648,6 @@ avx2_convert_utf32_to_utf8_with_errors(const char32_t *buf, size_t len,
     }
     buf = ret.first;
   }
+  return std::make_pair(result(error_code::SUCCESS, size_t(buf - start)),
+                        utf8_output);
 }

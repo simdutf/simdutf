@@ -32,16 +32,18 @@ theorem wit_utf16to8 :
 
 /-! ## UTF-32 to UTF-8 -/
 
-/-- src/westmere/sse_convert_utf32_to_utf8.cpp:118, plain function, loop
+/-- src/westmere/sse_convert_utf32_to_utf8.cpp:146, plain function, loop
 `end - buf >= 16 + 12`; the ASCII test over 16 units falls through to the
-second pair of registers (:166-185). It has no scalar fallback, which the table
-allows. Blocks with a code point above U+FFFF have their own loop (:48, same
-test) in both functions: four stores of 16 bytes (:33) at L of 0, 4, 8 and 12
-units (`utf32to8_any`). -/
+second pair of registers (:194-213). It has no scalar fallback, which the table
+allows. Blocks with a code point above U+FFFF have their own loop (:74, same
+test) in both functions: 8 units at a time, two stores of 16 bytes (:33) at L of
+0 and 4 units, or 8 bytes for ASCII (:82), then ASCII blocks of 16 (:45, same
+test) with one store of exactly 16 bytes (:56) (`utf32to8_any`). -/
 def utf32to8 : List Iter := Kernels.utf32to8_westmere
 def utf32to8_any : List Iter :=
-  [{ consumed := 16, stores := [.rel 0 16, .rel 4 16, .rel 8 16, .rel 12 16] }]
-theorem m_utf32to8_any : optimalMargin 16 false utf32to8_any = 12 := by decide
+  [{ consumed := 8, stores := [.rel 0 16, .rel 4 16] },
+   { consumed := 8, stores := [.rel 0 8] }, { consumed := 16, stores := [.rel 0 16] }]
+theorem m_utf32to8_any : optimalMargin 16 false utf32to8_any = 4 := by decide
 theorem cur_utf32to8_any : utf32to8_any.all (Iter.ok (need 16 12 false)) = true := by decide
 
 theorem m_utf32to8 : optimalMargin 16 false utf32to8 = 12 := by decide
@@ -52,9 +54,9 @@ theorem wit_utf32to8 :
     it ∈ utf32to8 ∧ xs.length = need 16 11 false ∧
       written (need 16 11 false) (fun _ => it) 1 xs = L xs + 1 := by decide
 
-/-- src/westmere/sse_convert_utf32_to_utf8.cpp:412, `_with_errors`, loop
+/-- src/westmere/sse_convert_utf32_to_utf8.cpp:440, `_with_errors`, loop
 `end - buf >= 16 + 4`; ASCII path stores 16 bytes for 8 units and
-`continue`s (:432-442). -/
+`continue`s (:460-470). -/
 def utf32to8_err : List Iter := Kernels.utf32to8_westmere_err
 
 theorem m_utf32to8_err : optimalMargin 16 false utf32to8_err = 4 := by decide
