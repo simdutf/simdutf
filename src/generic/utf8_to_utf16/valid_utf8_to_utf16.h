@@ -82,7 +82,12 @@ simdutf_warn_unused size_t convert_valid(const char *input, size_t size,
   if (pos == size) {
     return utf16_output - start;
   }
-  utf16_output += validating_transcoder::convert_valid_tail<endian>(
+  if (size - pos < 64) {
+    utf16_output += validating_transcoder::convert_short<endian, false>(
+        input + pos, size - pos, utf16_output);
+    return utf16_output - start;
+  }
+  utf16_output += scalar::utf8_to_utf16::convert_valid<endian>(
       input + pos, size - pos, utf16_output);
   return utf16_output - start;
 }

@@ -267,25 +267,6 @@ struct validating_transcoder {
         prior_bytes, in, size, utf16_output);
   }
 
-  template <endianness endian>
-  static simdutf_never_inline size_t
-  convert_valid_tail(const char *in, size_t size, char16_t *utf16_output) {
-    size_t written = 0;
-    if (size >= 64) {
-      const size_t split = utf8_short::split_point(in);
-      written = convert_short<endian, false>(in, split, utf16_output);
-      in += split;
-      size -= split;
-    }
-    if (size < 64) {
-      return written +
-             convert_short<endian, false>(in, size, utf16_output + written);
-    }
-    SIMDUTF_VZEROUPPER();
-    return written + scalar::utf8_to_utf16::convert_valid<endian>(
-                         in, size, utf16_output + written);
-  }
-
   template <endianness endian, bool validate = true>
   static simdutf_never_inline size_t convert_short(const char *in, size_t size,
                                                    char16_t *utf16_output) {
