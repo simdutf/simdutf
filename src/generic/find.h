@@ -3,40 +3,75 @@ namespace SIMDUTF_IMPLEMENTATION {
 namespace {
 namespace util {
 
-// Fewer characters than a vector holds, but at least one: 8 bytes at a time,
-// then one by one.
-template <typename char_type>
-simdutf_really_inline const char_type *
-find_short(const char_type *start, const char_type *end,
-           char_type character) noexcept {
-  if (*start == character) {
-    return start;
+template <typename word_type, typename char_type>
+simdutf_really_inline word_type matching_lanes(const char_type *p,
+                                               word_type needle) {
+  static constexpr word_type low = word_type(
+      sizeof(char_type) == 1 ? 0x7f7f7f7f7f7f7f7f : 0x7fff7fff7fff7fff);
+  word_type word;
+  std::memcpy(&word, p, sizeof(word));
+  word ^= needle;
+  return word_type(~(((word & low) + low) | word | low));
+}
+
+template <typename word_type, typename char_type>
+simdutf_really_inline const char_type *first_matching_lane(const char_type *p,
+                                                           word_type lanes) {
+#if SIMDUTF_IS_BIG_ENDIAN
+  size_t i = 0;
+  while ((lanes >> (8 * sizeof(word_type) - 8 * sizeof(char_type) -
+                    8 * sizeof(char_type) * i)) == 0) {
+    i++;
   }
-  constexpr size_t step = sizeof(uint64_t) / sizeof(char_type);
-  constexpr uint64_t ones =
+  return p + i;
+#else
+  return p + size_t(trailing_zeroes(uint64_t(lanes))) / (8 * sizeof(char_type));
+#endif
+}
+
+template <size_t step, typename char_type>
+simdutf_really_inline const char_type *find_short(const char_type *start,
+                                                 const char_type *end,
+                                                 char_type character) noexcept {
+  const size_t size = size_t(end - start);
+  static constexpr size_t per_word = sizeof(uint64_t) / sizeof(char_type);
+  static constexpr uint64_t ones =
       sizeof(char_type) == 1 ? 0x0101010101010101 : 0x0001000100010001;
-  constexpr uint64_t highs = ones << (8 * sizeof(char_type) - 1);
   const uint64_t needle = ones * (sizeof(char_type) == 1 ? uint8_t(character)
                                                          : uint16_t(character));
-  for (; size_t(end - start) >= step; start += step) {
-    uint64_t word;
-    std::memcpy(&word, start, sizeof(word));
-    word ^= needle;
-    // Non-zero if and only if a character of word is zero. The lowest bit set
-    // is then in the first such character, in little-endian order.
-    const uint64_t zeros = (word - ones) & ~word & highs;
-    if (zeros != 0) {
-#if SIMDUTF_IS_BIG_ENDIAN
-      break; // the loop below locates it
-#else
-      return start + size_t(trailing_zeroes(zeros)) / (8 * sizeof(char_type));
-#endif
+  if (size >= per_word) {
+    for (size_t k = 0; k < step / per_word; k++) {
+      const size_t i =
+          k * per_word < size - per_word ? k * per_word : size - per_word;
+      const uint64_t lanes = matching_lanes(start + i, needle);
+      if (lanes != 0) {
+        return first_matching_lane(start + i, lanes);
+      }
+    }
+    return end;
+  }
+  if constexpr (sizeof(char_type) == 1) {
+    if (size >= 4) {
+      const uint32_t needle32 = uint32_t(needle);
+      uint32_t lanes = matching_lanes(start, needle32);
+      if (lanes != 0) {
+        return first_matching_lane(start, lanes);
+      }
+      lanes = matching_lanes(start + size - 4, needle32);
+      if (lanes != 0) {
+        return first_matching_lane(start + size - 4, lanes);
+      }
+      return end;
     }
   }
-  for (; start < end; ++start) {
-    if (*start == character) {
-      return start;
-    }
+  if (start[0] == character) {
+    return start;
+  }
+  if (start[size / 2] == character) {
+    return start + size / 2;
+  }
+  if (start[size - 1] == character) {
+    return start + size - 1;
   }
   return end;
 }
@@ -61,7 +96,7 @@ simdutf_really_inline const char_type *find_impl(const char_type *start,
   // to_bitmask() has one bit per byte
   constexpr int bits = int(sizeof(char_type));
   if (size_t(end - start) < step) {
-    return find_short(start, end, character);
+    return find_short<step>(start, end, character);
   }
   const vector needle = vector::splat(unsigned_type(character));
 
