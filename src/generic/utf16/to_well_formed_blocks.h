@@ -86,8 +86,8 @@ replace_lone_surrogates(const char16_t *in, char16_t *out, size_t blocks) {
       uint16_t(scalar::utf16::swap_if_needed<big_endian>(char16_t(0xd800))));
   const simd16<uint16_t> low(
       uint16_t(scalar::utf16::swap_if_needed<big_endian>(char16_t(0xdc00))));
-  const simd16<uint16_t> replacement(
-      uint16_t(scalar::utf16::replacement<big_endian>()));
+  const uint16_t fffd = scalar::utf16::replacement<big_endian>();
+  const simd16<uint16_t> replacement(fffd);
   simd16<bool> any = simd16<bool>(false);
   simd16<uint16_t> before(in - 1);
   simd16<uint16_t> current(in);
