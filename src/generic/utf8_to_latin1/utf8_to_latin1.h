@@ -221,16 +221,19 @@ struct validating_transcoder {
   static simdutf_never_inline result tail_with_errors(size_t prior_bytes,
                                                       const char *in,
                                                       size_t size,
-                                                      char *latin1_output) {
+                                                      char *latin1_output,
+                                                      size_t written) {
     if (size < 64) {
       const size_t howmany = convert_short_vectorized(in, size, latin1_output);
       if (howmany != 0) {
-        return result(error_code::SUCCESS, howmany);
+        return result(error_code::SUCCESS, written + howmany);
       }
     }
     SIMDUTF_VZEROUPPER();
-    return scalar::utf8_to_latin1::rewind_and_convert_with_errors(
+    result res = scalar::utf8_to_latin1::rewind_and_convert_with_errors(
         prior_bytes, in, size, latin1_output);
+    res.count += res.error ? prior_bytes : written;
+    return res;
   }
 
   static simdutf_never_inline size_t convert_valid_tail(const char *in,
@@ -422,14 +425,8 @@ struct validating_transcoder {
     // onward, with the ability to go back up to pos bytes, and read size-pos
     // bytes forward.
     SIMDUTF_VZEROUPPER();
-    result res = tail_with_errors(pos, in + pos, size - pos, latin1_output);
-    if (res.error) { // In case of error, we want the error position
-      res.count += pos;
-      return res;
-    }
-    // In case of success, we want the number of words written
-    latin1_output += res.count;
-    return result(error_code::SUCCESS, latin1_output - start);
+    return tail_with_errors(pos, in + pos, size - pos, latin1_output,
+                            latin1_output - start);
   }
 
   simdutf_really_inline bool errors() const {

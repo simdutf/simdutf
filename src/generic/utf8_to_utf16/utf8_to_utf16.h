@@ -254,17 +254,20 @@ struct validating_transcoder {
   static simdutf_never_inline result tail_with_errors(size_t prior_bytes,
                                                       const char *in,
                                                       size_t size,
-                                                      char16_t *utf16_output) {
+                                                      char16_t *utf16_output,
+                                                      size_t written) {
     if (size < 64) {
       const size_t howmany =
           convert_short_vectorized<endian>(in, size, utf16_output);
       if (howmany != 0) {
-        return result(error_code::SUCCESS, howmany);
+        return result(error_code::SUCCESS, written + howmany);
       }
     }
     SIMDUTF_VZEROUPPER();
-    return scalar::utf8_to_utf16::rewind_and_convert_with_errors<endian>(
+    result res = scalar::utf8_to_utf16::rewind_and_convert_with_errors<endian>(
         prior_bytes, in, size, utf16_output);
+    res.count += res.error ? prior_bytes : written;
+    return res;
   }
 
   template <endianness endian, bool validate = true>
@@ -500,15 +503,8 @@ struct validating_transcoder {
     // onward, with the ability to go back up to pos bytes, and read size-pos
     // bytes forward.
     SIMDUTF_VZEROUPPER();
-    result res =
-        tail_with_errors<endian>(pos, in + pos, size - pos, utf16_output);
-    if (res.error) { // In case of error, we want the error position
-      res.count += pos;
-      return res;
-    }
-    // In case of success, we want the number of words written
-    utf16_output += res.count;
-    return result(error_code::SUCCESS, utf16_output - start);
+    return tail_with_errors<endian>(pos, in + pos, size - pos, utf16_output,
+                                    utf16_output - start);
   }
 
   simdutf_really_inline bool errors() const {
