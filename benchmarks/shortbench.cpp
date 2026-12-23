@@ -11,6 +11,7 @@
 #include <fstream>
 #include <functional>
 #include <iostream>
+#include <random>
 #include <span>
 #include <string>
 #include <vector>
@@ -408,6 +409,69 @@ void print_table_row(size_t size, time_stats stats, bool has_events) {
   }
 }
 
+bool takes_utf8(const std::string &name) {
+  return name.rfind("validate_utf8", 0) == 0 ||
+         name.rfind("convert_utf8", 0) == 0 ||
+         name.rfind("count_utf8", 0) == 0 ||
+         name.find("_from_utf8") != std::string::npos;
+}
+
+bool is_continuation(char c) { return (uint8_t(c) & 0xc0) == 0x80; }
+
+std::vector<std::span<const char>>
+random_slices(const std::vector<char> &data, size_t min_size, size_t max_size,
+              size_t count, uint32_t seed, bool utf8) {
+  std::mt19937 gen(seed);
+  std::uniform_int_distribution<size_t> size_dist(min_size, max_size);
+  std::vector<std::span<const char>> slices;
+  for (size_t i = 0; i < count; i++) {
+    const size_t size = size_dist(gen);
+    size_t start =
+        std::uniform_int_distribution<size_t>(0, data.size() - size)(gen) &
+        ~size_t(3);
+    size_t end = start + size;
+    if (utf8) {
+      while (start < end && is_continuation(data[start])) {
+        start++;
+      }
+      while (end > start && end < data.size() && is_continuation(data[end])) {
+        end--;
+      }
+    }
+    slices.emplace_back(data.data() + start, end - start);
+  }
+  return slices;
+}
+
+void bench_random(const BenchmarkFunc &func, const std::vector<char> &data,
+                  std::vector<char> &output, size_t min_size, size_t max_size,
+                  size_t count, uint32_t seed, bool has_events) {
+  const auto slices = random_slices(data, min_size, max_size, count, seed,
+                                    takes_utf8(func.name));
+  std::vector<std::function<size_t()>> calls;
+  for (const auto &slice : slices) {
+    calls.push_back(
+        func.maker(slice, std::span<char>(output.data(), output.size())));
+  }
+  size_t next = 0;
+  auto cycling = [&calls, &next]() -> size_t {
+    const size_t r = calls[next]();
+    next = next + 1 == calls.size() ? 0 : next + 1;
+    return r;
+  };
+  time_stats stats = bench(cycling, calls.size());
+  if (has_events) {
+    printf("%-26s %zu-%zu bytes, %zu inputs, seed %u: %.1f ns/call, %.1f "
+           "cycles/call, %.1f ins/call\n",
+           func.name.c_str(), min_size, max_size, count, seed,
+           stats.elapsed_ns(), stats.cycles(), stats.instructions());
+  } else {
+    printf("%-26s %zu-%zu bytes, %zu inputs, seed %u: %.1f ns/call\n",
+           func.name.c_str(), min_size, max_size, count, seed,
+           stats.elapsed_ns());
+  }
+}
+
 int main(int argc, char *argv[]) {
   const bool has_events = collector.has_events();
   if (!has_events) {
@@ -422,6 +486,10 @@ int main(int argc, char *argv[]) {
   size_t step = 10;
   bool list_functions = false;
   bool all_functions = false;
+  size_t random_min = 0;
+  size_t random_max = 0;
+  size_t random_count = 4096;
+  uint32_t seed = 1234;
 
   for (int i = 1; i < argc; ++i) {
     if (strcmp(argv[i], "--max-size") == 0 && i + 1 < argc) {
@@ -432,6 +500,19 @@ int main(int argc, char *argv[]) {
       step = std::stoull(argv[++i]);
       if (step < 1)
         step = 1;
+    } else if (strcmp(argv[i], "--random") == 0 && i + 2 < argc) {
+      random_min = std::stoull(argv[++i]);
+      random_max = std::stoull(argv[++i]);
+      if (random_max < random_min || random_max == 0) {
+        std::cerr << "--random needs min <= max and max > 0" << std::endl;
+        return EXIT_FAILURE;
+      }
+    } else if (strcmp(argv[i], "--count") == 0 && i + 1 < argc) {
+      random_count = std::stoull(argv[++i]);
+      if (random_count < 1)
+        random_count = 1;
+    } else if (strcmp(argv[i], "--seed") == 0 && i + 1 < argc) {
+      seed = uint32_t(std::stoul(argv[++i]));
     } else if (strcmp(argv[i], "--list") == 0) {
       list_functions = true;
     } else if (strcmp(argv[i], "--all") == 0) {
@@ -446,6 +527,15 @@ int main(int argc, char *argv[]) {
                    "validate_utf8)"
                 << std::endl;
       std::cout << "  --step <step>        Step size for sizes (default 10)"
+                << std::endl;
+      std::cout << "  --random <min> <max> Call the function on --count inputs "
+                   "of random sizes in [min, max] bytes, in turn"
+                << std::endl;
+      std::cout << "  --count <n>          Number of random inputs (default "
+                   "4096)"
+                << std::endl;
+      std::cout << "  --seed <s>           Seed for the random inputs (default "
+                   "1234)"
                 << std::endl;
       std::cout << "  --all                Run all available functions"
                 << std::endl;
@@ -500,6 +590,31 @@ int main(int argc, char *argv[]) {
       file_size = data.size();
       actual_max = simdutf::detail::min(max_size, file_size);
       input_desc = std::string("file: ") + filename;
+    }
+
+    if (random_max > 0) {
+      max_size = std::max(max_size, random_max);
+      if (!filename) {
+        data = std::vector<char>(max_size, 0);
+      } else if (data.size() < random_max) {
+        std::cerr << "The input file is shorter than --random max" << std::endl;
+        return EXIT_FAILURE;
+      }
+      std::vector<char> output(4 * max_size);
+      printf("# Random sizes on %s, current system: %.*s\n",
+             input_desc.c_str(),
+             int(simdutf::get_active_implementation()->name().size()),
+             simdutf::get_active_implementation()->name().data());
+      if (all_functions) {
+        for (const auto &func : available_functions) {
+          bench_random(func, data, output, random_min, random_max,
+                       random_count, seed, has_events);
+        }
+      } else {
+        bench_random(*selected_func, data, output, random_min, random_max,
+                     random_count, seed, has_events);
+      }
+      return EXIT_SUCCESS;
     }
 
     std::vector<char> output(4 * max_size);
