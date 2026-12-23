@@ -22,3 +22,62 @@ request.
 
 Before submitting a pull request, a human being must have read and approved the
 code.
+
+## Check the Lean proof when you change a transcoding loop
+
+The SIMD kernels write full vectors, which can extend past the output of the
+iteration. The safety margins of the loops keep these writes inside the output
+buffer. Many margins are the smallest safe value: one less overflows the
+buffer. [formal/safety_margins](formal/safety_margins/README.md) proves them in
+Lean 4.
+
+The Lean files are a hand transcription of the C++. `lake build` does not read
+the C++, so **it still passes when the C++ has changed and the proof no longer
+applies**. You must compare the two yourself.
+
+Check the proof when you change any of the following:
+
+- `src/generic/utf8_to_utf16/`, `src/generic/utf8_to_utf32/`,
+  `src/generic/utf8_to_latin1/` (including the `*_leading_bytes` and
+  `safety_margin` constants);
+- the `*_convert_*` files of any kernel in `src/` (arm64, haswell, icelake,
+  lasx, lsx, ppc64, rvv, westmere), and the conversion functions in their
+  `implementation.cpp`;
+- the `utf16fix` and `to_well_formed` functions;
+- `src/utf8_to_utf16_with_replacement.inl.h` and the `_safe` and
+  `_with_replacement` functions;
+- the validators and `src/generic/buf_block_reader.h`;
+- the length functions (`*_length_from_*`, `count_utf*`);
+- the scalar converters in `include/simdutf/scalar/`;
+- the lookup tables in `src/tables/`.
+
+Base64 is not covered.
+
+What to do:
+
+1. Find the model: `grep -rn "name_of_the_file" formal/safety_margins/SafetyMargins`.
+   The Lean comments cite the C++ as `file:line`.
+2. Compare the model with the new code: which paths exist, how many units each
+   one loads, stores and consumes, the loop test, and the margin.
+3. If they differ, update the model and the proof. Do this before you lower a
+   margin or add a path with a wider store. Do not change a margin to a value
+   that is not proved.
+4. Update the cited line numbers, and the README if a margin changed.
+5. If you changed a table in `src/tables/`, run `extract_tables.py`.
+6. Run:
+
+   ```sh
+   cd formal/safety_margins
+   lake build
+   python3 check_citations.py --quiet
+   ```
+
+   `check_citations.py` only checks that the cited lines exist and that cited
+   loop tests are loops. It does not check that the model matches the code.
+7. Run the C++ tests with `-DSIMDUTF_SANITIZE=ON` on the kernels you changed.
+
+Do not use `sorry` or add axioms. If you cannot update the proof, say so in the
+pull request and name the functions that the proof no longer covers.
+
+A citation such as `file@0c96a1cb:line` means that the model describes that
+older version of the file: the current code is not covered (README, section 6).
