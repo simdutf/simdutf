@@ -163,25 +163,28 @@ struct validating_transcoder {
     return size - start;
   }
 
+  template <bool validate>
   static simdutf_never_inline size_t
   convert_short_1_2_byte(const char *in, size_t size, char *latin1_output) {
     char buffer[80] = {};
     std::memcpy(buffer, in, size);
     simd8x64<int8_t> input(reinterpret_cast<const int8_t *>(buffer));
-    validating_transcoder checker;
-    auto zero = simd8<uint8_t>{uint8_t(0)};
-    if constexpr (simd8x64<uint8_t>::NUM_CHUNKS == 2) {
-      checker.check_utf8_bytes(input.chunks[0], zero);
-      checker.check_utf8_bytes(input.chunks[1], input.chunks[0]);
-    } else if constexpr (simd8x64<uint8_t>::NUM_CHUNKS == 4) {
-      checker.check_utf8_bytes(input.chunks[0], zero);
-      checker.check_utf8_bytes(input.chunks[1], input.chunks[0]);
-      checker.check_utf8_bytes(input.chunks[2], input.chunks[1]);
-      checker.check_utf8_bytes(input.chunks[3], input.chunks[2]);
-    }
     const uint64_t utf8_continuation_mask = input.lt(-65 + 1);
-    if ((utf8_continuation_mask & 1) || checker.errors()) {
-      return 0;
+    if constexpr (validate) {
+      validating_transcoder checker;
+      auto zero = simd8<uint8_t>{uint8_t(0)};
+      if constexpr (simd8x64<uint8_t>::NUM_CHUNKS == 2) {
+        checker.check_utf8_bytes(input.chunks[0], zero);
+        checker.check_utf8_bytes(input.chunks[1], input.chunks[0]);
+      } else if constexpr (simd8x64<uint8_t>::NUM_CHUNKS == 4) {
+        checker.check_utf8_bytes(input.chunks[0], zero);
+        checker.check_utf8_bytes(input.chunks[1], input.chunks[0]);
+        checker.check_utf8_bytes(input.chunks[2], input.chunks[1]);
+        checker.check_utf8_bytes(input.chunks[3], input.chunks[2]);
+      }
+      if ((utf8_continuation_mask & 1) || checker.errors()) {
+        return 0;
+      }
     }
     char output[80];
     char *out = output;
@@ -192,6 +195,20 @@ struct validating_transcoder {
     return count;
   }
 
+  static simdutf_never_inline size_t
+  convert_short_vectorized(const char *in, size_t size, char *latin1_output) {
+    switch (utf8_short::classify(in, size)) {
+    case utf8_short::kind::ascii:
+      std::memcpy(latin1_output, in, size);
+      return size;
+    case utf8_short::kind::one_two_byte:
+      return convert_short_1_2_byte<true>(in, size, latin1_output);
+    default:
+      return 0;
+    }
+  }
+
+  template <bool validate = true>
   static simdutf_never_inline size_t convert_short(const char *in, size_t size,
                                                    char *latin1_output) {
     switch (utf8_short::classify(in, size)) {
@@ -199,9 +216,13 @@ struct validating_transcoder {
       std::memcpy(latin1_output, in, size);
       return size;
     case utf8_short::kind::one_two_byte:
-      return convert_short_1_2_byte(in, size, latin1_output);
+      return convert_short_1_2_byte<validate>(in, size, latin1_output);
     default:
-      return scalar::utf8_to_latin1::convert(in, size, latin1_output);
+      if constexpr (validate) {
+        return scalar::utf8_to_latin1::convert(in, size, latin1_output);
+      } else {
+        return scalar::utf8_to_latin1::convert_valid(in, size, latin1_output);
+      }
     }
   }
 
@@ -290,7 +311,11 @@ struct validating_transcoder {
 
   simdutf_really_inline result convert_with_errors(const char *in, size_t size,
                                                    char *latin1_output) {
-    if (size < 64) { // too short for the main loop
+    if (size < 64) {
+      const size_t howmany = convert_short_vectorized(in, size, latin1_output);
+      if (howmany != 0) {
+        return result(error_code::SUCCESS, howmany);
+      }
       return scalar::utf8_to_latin1::convert_with_errors(in, size,
                                                          latin1_output);
     }
@@ -353,6 +378,13 @@ struct validating_transcoder {
     latin1_output += ascii;
     if (pos == size) {
       return result(error_code::SUCCESS, latin1_output - start);
+    }
+    if (size - pos < 64) {
+      const size_t howmany =
+          convert_short_vectorized(in + pos, size - pos, latin1_output);
+      if (howmany != 0) {
+        return result(error_code::SUCCESS, latin1_output + howmany - start);
+      }
     }
     // rewind_and_convert_with_errors will seek a potential error from in+pos
     // onward, with the ability to go back up to pos bytes, and read size-pos

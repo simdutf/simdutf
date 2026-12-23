@@ -8,6 +8,10 @@ using namespace simd;
 template <endianness endian>
 simdutf_warn_unused size_t convert_valid(const char *input, size_t size,
                                          char16_t *utf16_output) noexcept {
+  if (size < 64) {
+    return validating_transcoder::convert_short<endian, false>(input, size,
+                                                               utf16_output);
+  }
   // The implementation is not specific to haswell and should be moved to the
   // generic directory.
   size_t pos = 0;
@@ -76,6 +80,17 @@ simdutf_warn_unused size_t convert_valid(const char *input, size_t size,
   pos += ascii;
   utf16_output += ascii;
   if (pos == size) {
+    return utf16_output - start;
+  }
+  if (size - pos >= 64) {
+    const size_t split = utf8_short::split_point(input + pos);
+    utf16_output += validating_transcoder::convert_short<endian, false>(
+        input + pos, split, utf16_output);
+    pos += split;
+  }
+  if (size - pos < 64) {
+    utf16_output += validating_transcoder::convert_short<endian, false>(
+        input + pos, size - pos, utf16_output);
     return utf16_output - start;
   }
   utf16_output += scalar::utf8_to_utf16::convert_valid<endian>(

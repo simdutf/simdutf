@@ -7,6 +7,10 @@ using namespace simd;
 
 simdutf_warn_unused size_t convert_valid(const char *input, size_t size,
                                          char32_t *utf32_output) noexcept {
+  if (size < 64) {
+    return validating_transcoder::convert_short<false>(input, size,
+                                                       utf32_output);
+  }
   size_t pos = 0;
   char32_t *start{utf32_output};
   const size_t safety_margin = 16; // to avoid overruns!

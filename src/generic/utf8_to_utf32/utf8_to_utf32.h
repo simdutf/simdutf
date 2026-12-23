@@ -158,13 +158,28 @@ struct validating_transcoder {
     return size - start;
   }
 
+  static simdutf_never_inline size_t
+  convert_short_vectorized(const char *in, size_t size,
+                           char32_t *utf32_output) {
+    if (utf8_short::classify(in, size) == utf8_short::kind::ascii) {
+      utf8_short::widen_ascii(in, size, utf32_output);
+      return size;
+    }
+    return 0;
+  }
+
+  template <bool validate = true>
   static simdutf_never_inline size_t convert_short(const char *in, size_t size,
                                                    char32_t *utf32_output) {
     if (utf8_short::classify(in, size) == utf8_short::kind::ascii) {
       utf8_short::widen_ascii(in, size, utf32_output);
       return size;
     }
-    return scalar::utf8_to_utf32::convert(in, size, utf32_output);
+    if constexpr (validate) {
+      return scalar::utf8_to_utf32::convert(in, size, utf32_output);
+    } else {
+      return scalar::utf8_to_utf32::convert_valid(in, size, utf32_output);
+    }
   }
 
   simdutf_really_inline size_t convert(const char *in, size_t size,
@@ -266,7 +281,11 @@ struct validating_transcoder {
 
   simdutf_really_inline result convert_with_errors(const char *in, size_t size,
                                                    char32_t *utf32_output) {
-    if (size < 64) { // too short for the main loop
+    if (size < 64) {
+      const size_t howmany = convert_short_vectorized(in, size, utf32_output);
+      if (howmany != 0) {
+        return result(error_code::SUCCESS, howmany);
+      }
       return scalar::utf8_to_utf32::convert_with_errors(in, size, utf32_output);
     }
     size_t pos = 0;
