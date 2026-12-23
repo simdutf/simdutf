@@ -54,7 +54,7 @@ simdutf_really_inline bool no_surrogate_in_64(const char16_t *buf) {
 template <endianness big_endian>
 simdutf_never_inline const char16_t *
 skip_valid_utf16_pairs(const char16_t *buf, const char16_t *end) {
-  constexpr size_t min_run = 4;
+  constexpr size_t min_run = 1;
   constexpr size_t max_run = 16;
   size_t run = min_run;
   uint64_t carry = 0;
@@ -71,15 +71,12 @@ skip_valid_utf16_pairs(const char16_t *buf, const char16_t *end) {
     }
     carry = next;
     buf += blocks * 64;
-    const char16_t *start = buf;
+    run = run * 4 < max_run ? run * 4 : max_run;
     while (end - buf >= 64 && no_surrogate_in_64<big_endian>(buf)) {
+      if (carry) {
+        return buf - 1;
+      }
       buf += 64;
-    }
-    if (buf == start) {
-      run = max_run;
-    } else if (carry) {
-      return start - 1;
-    } else {
       run = min_run;
     }
   }
@@ -91,11 +88,23 @@ skip_valid_utf16_pairs(const char16_t *buf, const char16_t *end) {
 template <endianness big_endian>
 simdutf_really_inline const char16_t *
 skip_valid_utf16_blocks(const char16_t *buf, const char16_t *end) {
-  while (end - buf >= 64) {
-    if (!no_surrogate_in_64<big_endian>(buf)) {
-      return skip_valid_utf16_pairs<big_endian>(buf, end);
+  while (true) {
+    while (end - buf >= 64 && no_surrogate_in_64<big_endian>(buf)) {
+      buf += 64;
+    }
+    if (end - buf < 64) {
+      return buf;
+    }
+    uint64_t lead = 0;
+    if (utf16_pair_errors_64<big_endian>(buf, lead)) {
+      return buf;
+    }
+    if (lead) {
+      return skip_valid_utf16_pairs<big_endian>(buf + 63, end);
     }
     buf += 64;
+    if (end - buf >= 64 && !no_surrogate_in_64<big_endian>(buf)) {
+      return skip_valid_utf16_pairs<big_endian>(buf, end);
+    }
   }
-  return buf;
 }
