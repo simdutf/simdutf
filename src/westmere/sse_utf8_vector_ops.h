@@ -7,6 +7,7 @@ struct utf8_vector_ops {
   static constexpr size_t vectors_per_block = 4;
   static constexpr bool align = false;
   static constexpr size_t min_length = 0;
+  static constexpr size_t max_single_pass = 0;
   // How many non-ASCII blocks in a row start a run, and the length of runs.
   static constexpr size_t streak_to_run = 4;
   static constexpr size_t first_run = 2;

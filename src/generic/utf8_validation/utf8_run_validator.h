@@ -221,6 +221,26 @@ template <class ops> struct utf8_run_validator {
     return p;
   }
 
+  // Like find_error_from, for short inputs: only branches at the end.
+  simdutf_really_inline static const uint8_t *single_pass(const tables &t,
+                                                          const uint8_t *input,
+                                                          const uint8_t *p,
+                                                          const uint8_t *end) {
+    const uint8_t *const start = p;
+    vec errors = ops::splat(0);
+    if (p == input) {
+      errors = first_errors(t, p);
+      p += width;
+    }
+    for (; size_t(end - p) >= width; p += width) {
+      errors = ops::bit_or(errors, errors_at(t, p));
+    }
+    if (p != end) {
+      errors = ops::bit_or(errors, errors_at(t, end - width));
+    }
+    return ops::any(errors) || is_cut(end) ? start : nullptr;
+  }
+
   // Returns nullptr if the input is valid. Otherwise, returns a pointer: the
   // error is in the character that contains the byte before it, or later.
   // Everything before p has to be ASCII, and p is input or at least a vector
@@ -228,6 +248,9 @@ template <class ops> struct utf8_run_validator {
   simdutf_never_inline static const uint8_t *
   find_error_from(const uint8_t *input, const uint8_t *p, const uint8_t *end) {
     const tables t = ops::load_tables();
+    if (size_t(end - p) <= ops::max_single_pass) {
+      return single_pass(t, input, p, end);
+    }
     const uint8_t *checked = p;
     vec errors = ops::splat(0);
     if (p == input) {
