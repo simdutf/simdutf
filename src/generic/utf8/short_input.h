@@ -18,16 +18,25 @@ simdutf_really_inline size_t overlapping(size_t k, size_t size) {
 simdutf_really_inline kind classify(const char *in, size_t size) {
   using vec = simd8<uint8_t>;
   if (size >= width) {
-    vec any = vec::splat(0);
+    constexpr size_t half = 32 / width;
+    vec first = vec::splat(0);
+    vec last = vec::splat(0);
     vec high = vec::splat(0);
-    for (size_t k = 0; k < 64 / width; k++) {
+    for (size_t k = 0; k < half; k++) {
       const vec v = vec::load(
           reinterpret_cast<const uint8_t *>(in + overlapping<width>(k, size)));
-      any = any | v;
-      high = high | v.gt_bits(vec::splat(0xdf));
+      const vec w = vec::load(reinterpret_cast<const uint8_t *>(
+          in + overlapping<width>(half + k, size)));
+      first = first | v;
+      last = last | w;
+      high = high | v.gt_bits(vec::splat(0xdf)) | w.gt_bits(vec::splat(0xdf));
     }
-    if (any.is_ascii()) {
+    if ((first | last).is_ascii()) {
       return kind::ascii;
+    }
+    // The scalar code skips ASCII quickly.
+    if (first.is_ascii() || last.is_ascii()) {
+      return kind::other;
     }
     return high.any_bits_set_anywhere() ? kind::other : kind::one_two_byte;
   }
