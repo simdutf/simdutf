@@ -164,9 +164,9 @@ def changeEndianness : List Iter := [{ consumed := 32, stores := [.rel 0 32] }]
 theorem m_changeEndianness : optimalMargin 32 false changeEndianness = 0 := by decide
 theorem cur_changeEndianness : changeEndianness.all (Iter.ok (need 32 0 false)) = true := by decide
 
-/-- src/westmere/sse_utf16fix.cpp:66 and :72, `i + 8 < n` (strict): one
+/-- src/westmere/sse_utf16fix.cpp:117 and :123, `i + 8 < n` (strict): one
 8-unit store at `out + i` (:46, :48); the write to `out[-1]` is behind the
-cursor. The final block at `out + n - 8` (:70, :76) ends at `n`. -/
+cursor. The final block at `out + n - 8` (:121, :127) ends at `n`. -/
 def utf16fix : List Iter := [{ consumed := 8, stores := [.rel 0 8] }]
 theorem m_utf16fix : optimalMargin 8 true utf16fix = 0 := by decide
 theorem cur_utf16fix : utf16fix.all (Iter.ok (need 8 0 true)) = true := by decide
