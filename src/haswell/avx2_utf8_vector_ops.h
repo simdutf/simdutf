@@ -61,8 +61,8 @@ struct utf8_vector_ops {
                   shift_in_zeros<3>(v));
   }
   simdutf_really_inline static vec errors(const tables &t, const uint8_t *p,
-                                          vec v, vec before) {
-    return errors(t, v, load(p - 1), v.prev<2>(before), v.prev<3>(before));
+                                          vec v, vec) {
+    return errors(t, v, load(p - 1), load(p - 2), load(p - 3));
   }
 };
 
