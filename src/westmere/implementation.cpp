@@ -97,6 +97,7 @@ must_be_2_3_continuation(const simd8<uint8_t> prev2,
 #include "generic/buf_block_reader.h"
 #if SIMDUTF_FEATURE_UTF8 || SIMDUTF_FEATURE_DETECT_ENCODING
   #include "generic/utf8_validation/utf8_lookup4_algorithm.h"
+  #include "generic/utf8_validation/utf8_short_x86.h"
   #include "generic/utf8_validation/utf8_validator.h"
 #endif // SIMDUTF_FEATURE_UTF8 || SIMDUTF_FEATURE_DETECT_ENCODING
 #if SIMDUTF_FEATURE_ASCII

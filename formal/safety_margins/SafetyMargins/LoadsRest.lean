@@ -49,7 +49,7 @@ is covered here, in `LoadsAll`, or is a scalar loop whose reads are guarded
 as `guarded_read` states); RVV semantics (`vsetvl` returns
 `1 ≤ vl ≤ AVL`; a unit-stride load of `vl` elements touches `vl` elements);
 AVX-512 masked loads suppress faults on masked-off lanes; the vector
-validators return `input_count = length` on success (src/generic/utf8_validation/utf8_validator.h:301).
+validators return `input_count = length` on success (src/generic/utf8_validation/utf8_validator.h:192).
 
 Skipped: the Ice Lake UTF-8 decoders (another file); the Ice Lake
 `validate_utf16be*` loops are listed with their LE twins (same tests, a byte
@@ -214,8 +214,8 @@ theorem rewind_validate_range (n c extra : Nat) (hc : c ≤ n) (he : extra ≤ c
     c - extra + ((n - c) + extra) = n := by omega
 
 /-- The callers of the rewinds pass `count < length` on an error
-(src/generic/utf8_validation/utf8_validator.h:223-229: `count` is the index of a full block, minus
-one; :238-244: `count` is the index of the remainder, `< length`, minus one), so
+(src/generic/utf8_validation/utf8_validator.h:107-113: `count` is the index of a full block, minus
+one; :122-128: `count` is the index of the remainder, `< length`, minus one), so
 the first read `byte[count]` of `rewind_and_validate_with_errors` is inside. -/
 theorem rewind_caller (len idx : Nat) (h : idx < len) : idx - 1 < len := by omega
 
@@ -317,7 +317,7 @@ theorem check_remainder_in (len idx W : Nat) (hidx : idx ≤ len) (hrem : len - 
 /-! ### Fixed-test validator loops, as `LoadsAll.Loop` -/
 
 /-- Full blocks of `generic_validate_utf8`, `_with_errors`, `_with_counts` and
-`generic_validate_ascii*` (src/generic/utf8_validation/utf8_validator.h:161-165, :219-220, :267-268;
+`generic_validate_ascii*` (src/generic/utf8_validation/utf8_validator.h:50-54, :103-104, :158-159;
 src/generic/ascii_validation.h:54-55, :78-79; src/arm64/arm_validate_utf8_with_counts.cpp:59,
 whose remainder is `get_remainder` at :84-85): `has_full_block` is
 `idx < len - 64` (src/generic/buf_block_reader.h:46), at least 65 bytes. -/
@@ -330,7 +330,7 @@ def v_utf16_16 : Loop := { B := 16, m := 0, strict := false, loads := [(0, 8), (
 def v_utf16_32 : Loop := { B := 32, m := 0, strict := false, loads := [(0, 16), (16, 16)] }
 
 /-- The ASCII skip of `generic_validate_utf8`
-(src/generic/utf8_validation/utf8_validator.h:170-178, `block_index() + 128 < length`):
+(src/generic/utf8_validation/utf8_validator.h:59-67, `block_index() + 128 < length`):
 two blocks at once. -/
 def v_pairs : Loop := { B := 128, m := 0, strict := true, loads := [(0, 64), (64, 64)] }
 
@@ -342,7 +342,7 @@ def v_utf16_ascii : Loop := { B := 32, m := 0, strict := false, loads := [(0, 32
 theorem as_ascii_test (pos size : Nat) (hm : pos % 32 = 0) (h : pos < size / 32 * 32) :
     pos + 32 ≤ size := by omega
 
-/-- `validate_utf16_blocks`, haswell only (src/haswell/implementation.cpp:259),
+/-- `validate_utf16_blocks`, haswell only (src/haswell/implementation.cpp:260),
 src/generic/utf16/validate_utf16_blocks.h:26-76, with `N = 16` units per
 register: the head block at `input + 1` (:41-43) and the loop
 `i + 64 < size` (:53), whose blocks load at `p + j N` and `p + j N - 1` (:16-17,
@@ -669,7 +669,7 @@ success (:185-187); `maximal_subpart(input + pos + ic, rem - ic)` (:194-196).
 Each next `pos` is at most `length` (`skip ≤` its range, `msubC_spec`), and
 `finish_with_scalar` reads `(pos, length - pos)` (:89-108). That the validators
 return the length on success is read from them
-(src/generic/utf8_validation/utf8_validator.h:301). -/
+(src/generic/utf8_validation/utf8_validator.h:192). -/
 theorem tr_calls_in (len pos window vb ic sk : Nat) (hp : pos < len)
     (hw : window ≤ len - pos - 32) (hvb : vb < window) (hic : ic ≤ len - pos)
     (hsk1 : sk ≤ len - pos - vb) :
