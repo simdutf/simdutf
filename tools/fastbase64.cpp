@@ -327,6 +327,7 @@ bool CommandLine::decode_to(std::FILE *fpout) {
       0; // the pos variable keeps track of the position in the input file.
   // Its purpose is to provide a position for error messages.
   size_t offset = 0;
+  bool padded = false; // whether we have decoded the padding characters
   simdutf::base64_options options =
       ignore_garbage ? simdutf::base64_options::base64_default_accept_garbage
                      : simdutf::base64_options::base64_default;
@@ -337,8 +338,23 @@ bool CommandLine::decode_to(std::FILE *fpout) {
        p.second + offset > 0;
        p = load_chunk(input_data.data(), chunk_size, offset)) {
     size_t total_input = p.second + offset;
-    // if p.first is false, we have reached the end of the file.
-    if (!p.first) {
+    if (padded) {
+      // Only ignorable characters may follow the padding.
+      for (size_t i = 0; i < total_input; ++i) {
+        if (!simdutf::base64_ignorable(input_data[i], options)) {
+          fprintf(stderr, "Invalid base64 character at position %zu.\n",
+                  pos + i);
+          return false;
+        }
+      }
+      pos += total_input;
+      offset = 0;
+      continue;
+    }
+    // if p.first is false, we have reached the end of the file. When we ignore
+    // garbage, the input stops with the first '=' if any.
+    if (!p.first || (ignore_garbage && std::memchr(input_data.data(), '=',
+                                                   total_input) != nullptr)) {
       // Final chunk: use loose mode.
       simdutf::full_result r = simdutf::base64_to_binary_details(
           input_data.data(), total_input, output_buffer.data(), options,
@@ -384,11 +400,11 @@ bool CommandLine::decode_to(std::FILE *fpout) {
     }
     if (r.input_count == 0) {
       // No progress made, compact the buffer by selecting all valid base64
-      // characters
+      // characters, and the padding
       size_t write_index = 0;
       for (size_t i = 0; i < total_input; ++i) {
         char c = input_data[i];
-        if (simdutf::base64_valid(c, options)) {
+        if (simdutf::base64_valid_or_padding(c, options)) {
           input_data[write_index++] = c;
         }
       }
@@ -398,6 +414,7 @@ bool CommandLine::decode_to(std::FILE *fpout) {
       pos += removed;
     } else {
       write_to_file_descriptor(fpout, output_buffer.data(), r.output_count);
+      padded = r.output_count % 3 != 0;
       // Carry over unconsumed input bytes for the next iteration.
       offset = total_input - r.input_count;
       if (offset > 0) {

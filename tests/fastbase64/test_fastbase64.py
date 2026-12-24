@@ -731,6 +731,77 @@ def test_super_sparse_decoding(fast_path, core_path):
                      f'got {len(dec)} bytes, expected {len(expected)}')
 
 # ---------------------------------------------------------------------------
+# Padding at and across chunk boundaries
+# ---------------------------------------------------------------------------
+def test_padding_and_chunks(fast_path, core_path):
+    """The result must not depend on where the chunks of 65536 bytes end."""
+    print("\n=== Padding and chunk boundaries ===")
+    CHUNK = 65536
+
+    def decode(tool, options, data):
+        rc, out, _ = run([tool, '-d'] + options, input=data,
+                         expect_failure=True)
+        return (True, out) if rc == 0 else (False, b'')
+
+    def check(label, tool, options, small, large, prefix=b''):
+        success, out = decode(tool, options, small)
+        expected = (success, prefix + out if success else b'')
+        got = decode(tool, options, large)
+        if got == expected:
+            return True
+        fail(f'{label}: {small!r}',
+             f'got {got[0]} and {len(got[1])} bytes, '
+             f'expected {expected[0]} and {len(expected[1])} bytes')
+        return False
+
+    # What is accepted and what is not, in a single chunk.
+    for data, options, expected in [
+        (b'QQ==', [], (True, b'A')),
+        (b'QQ==\n \n', [], (True, b'A')),
+        (b'QQ= =', [], (True, b'A')),
+        (b'QQ==QUJD', [], (False, b'')),
+        (b'QQ==\nQUJD', [], (False, b'')),
+        (b'QQ===', [], (False, b'')),
+        (b'QQ=', [], (False, b'')),
+        (b'QUI=QUJD', ['--ignore-garbage'], (True, b'AB')),
+    ]:
+        for tool, name in [(fast_path, 'fastbase64'), (core_path, 'coreutils')]:
+            if decode(tool, options, data) == expected:
+                ok(f'{name}: {options} {data!r}')
+            else:
+                fail(f'{name}: {options} {data!r}')
+
+    ends = [b'QQ==', b'QUI=', b'QQ==QUJD', b'QUI=QUJD', b'QQ==\n', b'QQ==\nQUJD',
+            b'QQ == QUJD', b'QQ===', b'QUI==', b'QQ= =', b'QQ=', b'QQ', b'Q',
+            b'QQ==!', b'QUJD=', b'QUJD=QUJD']
+    for options in [[], ['--ignore-garbage']]:
+        success = True
+        # The first chunk ends after k bytes of the end.
+        for end in ends:
+            for k in range(len(end) + 1):
+                groups = (CHUNK - k) // 4
+                prefix = b'QUJD' * groups + b' ' * (CHUNK - k - 4 * groups)
+                success &= check(f'chunk ends after {k} bytes', fast_path,
+                                 options, end, prefix + end, b'ABC' * groups)
+        # What follows the padding is in the chunks after it.
+        for start in [b'QQ==', b'QUI=', b'QUJD=', b'=', b'QUJDQUI=']:
+            for more in [b'QUJD', b'!!!!', b'    ', b'====']:
+                success &= check(f'followed by {more!r}', fast_path, options,
+                                 start + more, start + more * 40000)
+        # Spaces separate the last characters and the padding.
+        for start, end in [(b'QQ=', b'='), (b'QQ', b'=='), (b'Q', b'Q=='),
+                           (b'QQ=', b'=='), (b'QQ=', b''), (b'Q', b''),
+                           (b'QQ=', b'QUJD'), (b'QU', b'I=QUJD'),
+                           (b'QUJDQQ=', b'=')]:
+            for spaces in [CHUNK - 4, CHUNK - 3, CHUNK - 2, CHUNK - 1, CHUNK,
+                           2 * CHUNK]:
+                success &= check(f'{spaces} spaces inside', fast_path, options,
+                                 start + b'    ' + end,
+                                 start + b' ' * spaces + end)
+        if success:
+            ok(f'padding does not depend on chunks {options}')
+
+# ---------------------------------------------------------------------------
 def test_error_conditions(fast_path, core_path):
     print("\n=== Error conditions ===")
     for tool, name in [(fast_path, "fastbase64"), (core_path, "coreutils")]:
@@ -781,6 +852,7 @@ if __name__ == '__main__':
     test_adversarial_decoding(fast_path, core_path)
     test_chunk_boundary_whitespace(fast_path, core_path)
     test_super_sparse_decoding(fast_path, core_path)
+    test_padding_and_chunks(fast_path, core_path)
     test_error_conditions(fast_path, core_path)
     print(f"\n{'='*60}")
     print(f"Results: {PASS} passed, {FAIL} failed")
