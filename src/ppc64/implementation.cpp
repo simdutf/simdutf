@@ -185,13 +185,12 @@ implementation::detect_encodings(const char *input,
     out |= encoding_type::UTF8;
   }
   if ((length % 2) == 0) {
-    if (validate_utf16le(reinterpret_cast<const char16_t *>(input),
-                         length / 2)) {
+    if (validate_unaligned_utf16le(*this, input, length / 2)) {
       out |= encoding_type::UTF16_LE;
     }
   }
   if ((length % 4) == 0) {
-    if (validate_utf32(reinterpret_cast<const char32_t *>(input), length / 4)) {
+    if (validate_unaligned_utf32(*this, input, length / 4)) {
       out |= encoding_type::UTF32_LE;
     }
   }

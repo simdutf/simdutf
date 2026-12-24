@@ -920,11 +920,11 @@ variable (pr : List Nat → Bool) (xs : List Nat)
 
 /-- One step of `scalar::utf16_to_utf8::convert` and of `convert_with_errors`
 with `check_output = false` (include/simdutf/scalar/utf16_to_utf8/utf16_to_utf8.h:20-82 and
-:103-180): the 4-unit ASCII fast path (:26-41, :111-127), here with any test
+:103-179): the 4-unit ASCII fast path (:26-41, :111-127), here with any test
 `pr` (each unit weighs at least 1, so what the test says does not matter);
 one, two or three bytes for a unit outside the surrogates (:45-66,
 :130-158); a surrogate returns unless it is a high surrogate followed by a
-low one, which write four bytes (:67-82, :159-180). `uint16_t(word - 0xD800)`
+low one, which write four bytes (:67-82, :159-179). `uint16_t(word - 0xD800)`
 is `(word + 0x10000 - 0xD800) % 0x10000`. -/
 def u16to8 : Option (Nat × Nat) :=
   if 4 ≤ xs.length ∧ pr xs = true then some (4, 4) else

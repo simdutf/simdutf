@@ -1373,10 +1373,10 @@ section
 variable (xs : List Nat) (probe : Nat → Bool)
 
 /-- **`scalar::utf16_to_utf8::convert_with_replacement`**
-(include/simdutf/scalar/utf16_to_utf8/utf16_to_utf8.h:211-290), with fuel:
+(include/simdutf/scalar/utf16_to_utf8/utf16_to_utf8.h:214-293), with fuel:
 the number of bytes written (it writes them in order, so the end of its
-stores). `probe pos` is the 8-byte ASCII test (:223-230): it writes one byte
-for each of 4 units (:231-238). -/
+stores). `probe pos` is the 8-byte ASCII test (:226-233): it writes one byte
+for each of 4 units (:234-241). -/
 def scr : Nat → Nat → Nat → Nat
   | 0, _, out => out
   | f + 1, pos, out =>
@@ -1534,11 +1534,12 @@ section
 variable (xs : List Nat) (cap : Nat) (probe : Nat → Bool)
 
 /-- **`scalar::utf16_to_utf8::convert_with_errors<big_endian, true>`**
-(include/simdutf/scalar/utf16_to_utf8/utf16_to_utf8.h:93-203), the loop with
+(include/simdutf/scalar/utf16_to_utf8/utf16_to_utf8.h:93-206), the loop with
 fuel; `burst` is what is left of the 4-unit ASCII block (:116-136), each
 unit checked `end - utf8_output < 1` before its store. Every other unit is
-checked for the room its encoding needs (1, 2, 3, or 4 for a surrogate,
-before the pairing is examined, :173-176) before storing. -/
+checked for the room its encoding needs before storing. For a surrogate, there
+must be room for one byte (:172-175), then the pairing is examined, and a pair
+needs four bytes (:191-194). -/
 def cweLoop : Nat → Nat → Nat → Nat → Nat → FR
   | 0, _, pos, out, hi => ⟨3, pos, out, hi⟩
   | f + 1, burst, pos, out, hi =>
@@ -1558,10 +1559,11 @@ def cweLoop : Nat → Nat → Nat → Nat → Nat → FR
         else if w &&& 0xF800 != 0xD800 then
           if cap - out < 3 then ⟨2, pos, out, hi⟩
           else cweLoop f 0 (pos + 1) (out + 3) (max hi (out + 3))
-        else if cap - out < 4 then ⟨2, pos, out, hi⟩
+        else if cap - out < 1 then ⟨2, pos, out, hi⟩
         else if xs.length ≤ pos + 1 then ⟨1, pos, out, hi⟩
         else if 0x3FF < (w + 65536 - 0xD800) % 65536 then ⟨1, pos, out, hi⟩
         else if 0x3FF < (g xs (pos + 1) + 65536 - 0xDC00) % 65536 then ⟨1, pos, out, hi⟩
+        else if cap - out < 4 then ⟨2, pos, out, hi⟩
         else cweLoop f 0 (pos + 2) (out + 4) (max hi (out + 4))
     else ⟨0, pos, out, hi⟩
 end
@@ -1609,7 +1611,7 @@ theorem U16_take {ys : List Nat} (h : U16 ys) (k : Nat) : U16 (ys.take k) :=
   fun u hu => h u (List.mem_of_mem_take hu)
 
 /-- The unpaired test of `convert_with_replacement_safe` on an
-`OUTPUT_BUFFER_TOO_SMALL` (include/simdutf/scalar/utf16_to_utf8/utf16_to_utf8.h:319-340):
+`OUTPUT_BUFFER_TOO_SMALL` (include/simdutf/scalar/utf16_to_utf8/utf16_to_utf8.h:322-343):
 a low surrogate, or a high one at the end or not followed by a low one. It
 reads `data[input_count]`, inside the input (`crs_safe`), and
 `data[input_count + 1]` only when it exists. -/
@@ -1621,11 +1623,11 @@ section
 variable (SK : List Nat → Nat → FR) (xs : List Nat) (cap : Nat)
 
 /-- **`scalar::utf16_to_utf8::convert_with_replacement_safe`**
-(include/simdutf/scalar/utf16_to_utf8/utf16_to_utf8.h:292-355), the loop with
+(include/simdutf/scalar/utf16_to_utf8/utf16_to_utf8.h:295-358), the loop with
 fuel, over a kernel `SK` (`convert_with_errors<big_endian, true>`, `cwe`): on
 `OUTPUT_BUFFER_TOO_SMALL` it returns unless 3 bytes are left and the unit is
 an unpaired surrogate; on any error but `SURROGATE` it returns; otherwise it
-checks for 3 bytes, writes U+FFFD and skips one unit (:345-352). -/
+checks for 3 bytes, writes U+FFFD and skips one unit (:348-355). -/
 def crsLoop : Nat → Nat → Nat → Nat → FR
   | 0, ic, oc, hi => ⟨3, ic, oc, hi⟩
   | f + 1, ic, oc, hi =>
@@ -1641,7 +1643,7 @@ def crsLoop : Nat → Nat → Nat → Nat → FR
       else crsLoop f (ic1 + 1) (oc1 + 3) (max hi1 (oc1 + 3))
     else ⟨0, ic, oc, hi⟩
 
-/-- With its early returns for `len == 0` and `utf8_len == 0` (:299-304). -/
+/-- With its early returns for `len == 0` and `utf8_len == 0` (:302-307). -/
 def crs : FR :=
   if xs.length = 0 then ⟨0, 0, 0, 0⟩ else if cap = 0 then ⟨2, 0, 0, 0⟩
   else crsLoop SK xs cap (xs.length + 1) 0 0 0
@@ -1698,7 +1700,7 @@ theorem crs_spec (SK : List Nat → Nat → FR) (hSK : FSpec SK) : FSpec (crs SK
   exact this
 
 /-- What `convert_utf16_to_utf8_safe_with_details` reads from
-`simdutf::convert_utf16_to_utf8_with_errors` (src/implementation.cpp:2066-2067):
+`simdutf::convert_utf16_to_utf8_with_errors` (src/implementation.cpp:2065-2066):
 `e` (error code, 0 = `SUCCESS`), `cnt` (`count`), and `se`, the end of its
 stores. -/
 structure KR where
@@ -1715,7 +1717,7 @@ def VKSpec (VK : List Nat → KR) : Prop :=
   ∀ ys, U16 ys → (VK ys).se ≤ L (ys.map w8) ∧ ((VK ys).e = 0 → (VK ys).cnt ≤ L (ys.map w8)) ∧
     ((VK ys).e ≠ 0 → (VK ys).cnt < ys.length)
 
-/-- `simdutf::utf8_length_from_utf16` (src/implementation.cpp:2069-2070): the standard length. -/
+/-- `simdutf::utf8_length_from_utf16` (src/implementation.cpp:2068-2069): the standard length. -/
 def SLSpec (SL : List Nat → Nat) : Prop := ∀ ys, U16 ys → SL ys = L (ys.map w8)
 
 theorem L_w8_le (ys : List Nat) : L (ys.map w8) ≤ 3 * ys.length := by
@@ -1730,7 +1732,7 @@ section
 variable (VK : List Nat → KR) (SL : List Nat → Nat) (SK : List Nat → Nat → FR) (xs : List Nat)
 
 /-- The scalar end of `convert_utf16_to_utf8_safe_with_details`
-(src/implementation.cpp:2084-2097): done if nothing is left, else
+(src/implementation.cpp:2083-2096): done if nothing is left, else
 `convert_with_errors<…, true>` on the rest with the room left. -/
 def dTail (pos oc cap' hi : Nat) : FR :=
   if xs.length - pos = 0 then ⟨0, pos, oc, hi⟩
@@ -1738,14 +1740,14 @@ def dTail (pos oc cap' hi : Nat) : FR :=
     let r := SK (xs.drop pos) cap'
     ⟨r.err, pos + r.inp, oc + r.outp, max hi (oc + r.hi)⟩
 
-/-- **`convert_utf16_to_utf8_safe_with_details`** (src/implementation.cpp:2035-2098),
-the vector loop with fuel: `read_len = min(len, utf8_len / 3)` (:2051); stop
-at `read_len <= 16` (:2052-2054); back off one unit before a high surrogate
-that is not the last unit (:2055-2061, `high_surrogate` of
+/-- **`convert_utf16_to_utf8_safe_with_details`** (src/implementation.cpp:2034-2097),
+the vector loop with fuel: `read_len = min(len, utf8_len / 3)` (:2050); stop
+at `read_len <= 16` (:2051-2053); back off one unit before a high surrogate
+that is not the last unit (:2054-2060, `high_surrogate` of
 include/simdutf/scalar/utf16.h:264-266); stop at `read_len == 0`
-(src/implementation.cpp:2062-2065); the kernel on `read_len` units; on error, return with the
-standard length of the units before the error (:2068-2074); else advance
-(:2076-2082). `cap'` is `utf8_len` as the loop decrements it. -/
+(src/implementation.cpp:2061-2064); the kernel on `read_len` units; on error, return with the
+standard length of the units before the error (:2067-2073); else advance
+(:2075-2081). `cap'` is `utf8_len` as the loop decrements it. -/
 def dLoop : Nat → Nat → Nat → Nat → Nat → FR
   | 0, pos, oc, _, hi => ⟨3, pos, oc, hi⟩
   | f + 1, pos, oc, cap', hi =>
@@ -1758,7 +1760,7 @@ def dLoop : Nat → Nat → Nat → Nat → Nat → FR
     if r.e ≠ 0 then ⟨r.e, pos + r.cnt, oc + SL ((xs.drop pos).take r.cnt), hi1⟩
     else dLoop f (pos + rl) (oc + r.cnt) (cap' - r.cnt) hi1
 
-/-- With `len == 0` (src/implementation.cpp:2038-2040). -/
+/-- With `len == 0` (src/implementation.cpp:2037-2039). -/
 def dSafe (ys : List Nat) (cap : Nat) : FR :=
   if ys.length = 0 then ⟨0, 0, 0, 0⟩ else dLoop VK SL SK ys (ys.length + 1) 0 0 cap 0
 end
@@ -1830,12 +1832,12 @@ theorem dSafe_spec (VK : List Nat → KR) (SL : List Nat → Nat) (SK : List Nat
 section
 variable (D R : List Nat → Nat → FR) (xs : List Nat) (cap : Nat)
 
-/-- **`convert_utf16_to_utf8_with_replacement_safe`** (src/implementation.cpp:2501-2546),
+/-- **`convert_utf16_to_utf8_with_replacement_safe`** (src/implementation.cpp:2500-2545),
 the loop with fuel, over `D` (`convert_utf16_to_utf8_safe_with_details`,
 `dSafe`) and `R` (`scalar::…::convert_with_replacement_safe`, `crs`): on
 success return; on `OUTPUT_BUFFER_TOO_SMALL` hand the rest to `R` with the
-room left (:2515-2532); on any error but `SURROGATE` return; else check for
-3 bytes, write U+FFFD and skip one unit (:2533-2544). -/
+room left (:2514-2531); on any error but `SURROGATE` return; else check for
+3 bytes, write U+FFFD and skip one unit (:2532-2543). -/
 def tLoop : Nat → Nat → Nat → Nat → FR
   | 0, ic, oc, hi => ⟨3, ic, oc, hi⟩
   | f + 1, ic, oc, hi =>

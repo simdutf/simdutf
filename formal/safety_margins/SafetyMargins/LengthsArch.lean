@@ -376,10 +376,10 @@ theorem ppcOuter_eq (inc : Nat → Nat → Nat) (hc : ∀ b i, inc b i ≤ 1) : 
       congr 2
       exact sumTo_congr _ _ _ (fun b _ => by rw [Nat.add_assoc])
 
-/-- **ppc64 `utf8_length_from_latin1`** (src/ppc64/implementation.cpp:746-758):
+/-- **ppc64 `utf8_length_from_latin1`** (src/ppc64/implementation.cpp:745-757):
 `ppc64_utf8_length_from_latin1` (src/ppc64/ppc64_utf8_length_from_latin1.cpp:3-37,
 `length = length / N`, `count = length * N`, :6-8) then the scalar function on
-the rest unless it is empty (src/ppc64/implementation.cpp:751-757). -/
+the rest unless it is empty (src/ppc64/implementation.cpp:750-756). -/
 def ppcLatin1 (xs : List Nat) : Nat :=
   let B := xs.length / 16
   let c := ppcOuter (incNeg 16 xs) B B 0 (B * 16)
@@ -694,7 +694,7 @@ theorem pop8 (xs : List Nat) (hb : Bytes xs) (o : Nat) :
 
 /-- **The fallback `utf8_length_from_latin1`**
 (include/simdutf/scalar/latin1_to_utf8/latin1_to_utf8.h:198-233, used by
-src/fallback/implementation.cpp:449-452): `answer = length`
+src/fallback/implementation.cpp:448-451): `answer = length`
 (include/simdutf/scalar/latin1_to_utf8/latin1_to_utf8.h:200); the loop
 `for (; i + 32 <= length; i += 32)` (include/simdutf/scalar/latin1_to_utf8/latin1_to_utf8.h:212)
 adds `pop` of four words (include/simdutf/scalar/latin1_to_utf8/latin1_to_utf8.h:213-221);

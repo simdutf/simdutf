@@ -174,7 +174,7 @@ writes `output[i]`, and, for `1 ≤ i`, may write `output[i - 1]` (line 316;
 `high_surrogate_prev` is false at `i = 0`); after the loop, `output[len - 1]`
 for `1 ≤ len` (line 329). Used for `n < 9` on westmere and haswell, `n < 17`
 on arm64, `n < N + 1` on lsx and lasx, and always on fallback and ppc64
-(src/ppc64/implementation.cpp:266-276). -/
+(src/ppc64/implementation.cpp:265-275). -/
 def scalarAcc (n : Nat) : List Acc :=
   (List.range n).flatMap (fun i =>
     [⟨.inp, i, 1⟩, ⟨.out, i, 1⟩] ++
