@@ -25,7 +25,6 @@ on:
 
 permissions:
   contents: write
-  actions: write
 
 concurrency:
   group: release
@@ -34,10 +33,25 @@ concurrency:
 jobs:
   release:
     runs-on: ubuntu-24.04
+    # Holds RELEASE_DEPLOY_KEY and accepts only the default branch. The key is what
+    # lets this workflow push to the protected branch and create the tag.
+    environment: release
     steps:
+      - name: Only admins may release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ACTOR: ${{ github.triggering_actor }}
+        run: |
+          role=$(gh api "repos/$GITHUB_REPOSITORY/collaborators/$ACTOR/permission" --jq .permission)
+          if [ "$role" != "admin" ]; then
+            echo "::error::Only repository admins may release ($ACTOR has '$role' access)."
+            exit 1
+          fi
+
       - uses: actions/checkout@v6
         with:
           ref: master
+          ssh-key: ${{ secrets.RELEASE_DEPLOY_KEY }}
           fetch-depth: 0 # release.py needs the tags to find the last version
 
       - name: Compute the next version
@@ -118,13 +132,8 @@ jobs:
             singleheader/simdutf.cpp \
             singleheader/singleheader.zip
 
-      # Releases created with GITHUB_TOKEN do not fire the `release`/`push` events
-      # that documentation.yml listens to, so dispatch it explicitly.
-      - name: Publish the API documentation
-        if: ${{ !inputs.dry_run }}
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: gh workflow run documentation.yml --ref "v${{ steps.version.outputs.version }}"
+      # documentation.yml runs by itself: the pushes above use the deploy key, and
+      # unlike pushes made with GITHUB_TOKEN those start other workflows.
 
       - name: Upload the release files as a workflow artifact
         uses: actions/upload-artifact@v4

@@ -19,6 +19,11 @@ permissions:
   pages: write
   id-token: write
 
+# A release pushes both a commit and a tag: deploy one at a time.
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
 jobs:
   deploy:
     environment:
