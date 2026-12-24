@@ -742,9 +742,10 @@ theorem arm64_changeEndianness_tied :
     arm64_changeEndianness.N = need 32 0 false ∧ arm64_changeEndianness.Reads (need 32 0 false) :=
   ⟨Arch.Arm64.cur_changeEndianness, rfl, reads_of_fits _ _ (by decide)⟩
 
-/-- src/arm64/arm_utf16fix.cpp:227 and :245, `for (; i + 64 <= n; i += 64)`:
+/-- src/arm64/arm_utf16fix.cpp:354, `while (i + 64 <= n)`:
 `utf16fix_block64` (`Utf16Fix.block64Acc`): 8 units at `in + 8 k`, `k < 8`,
-then `in[r]`, `r < 64`. -/
+then `in[r]`, `r < 64`. `utf16fix_repair` (`Utf16Fix.repairAcc`) loads the same
+64 units, and `in[64]` if `i + 64 < n`. -/
 def arm64_utf16fix64 : Loop :=
   { B := 64,
     m := 0,
@@ -757,7 +758,7 @@ theorem arm64_utf16fix64_tied :
     arm64_utf16fix64.N = need 64 0 false ∧ arm64_utf16fix64.Reads (need 64 0 false) :=
   ⟨Arch.Arm64.cur_utf16fix64, Utf16Fix.arm64_inBounds, rfl, reads_of_fits _ _ (by decide)⟩
 
-/-- src/arm64/arm_utf16fix.cpp:236 and :254, `for (; i + 16 < n; i += 16)`,
+/-- src/arm64/arm_utf16fix.cpp:371, `for (; i + 16 < n; i += 16)`,
 from the `i ≥ 1` the 64-unit loop left: 16 units at `in` and `in - 1`. -/
 def arm64_utf16fix16 : Loop :=
   { B := 16,

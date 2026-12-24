@@ -307,6 +307,69 @@ TEST(to_well_formed_utf16be_bad_input_self) {
   }
 }
 
+namespace {
+char16_t to_le(char16_t c) {
+#if SIMDUTF_IS_BIG_ENDIAN
+  return char16_t((c >> 8) | (c << 8));
+#else
+  return c;
+#endif
+}
+
+std::vector<char16_t> reference_well_formed(const std::vector<char16_t> &in) {
+  std::vector<char16_t> out(in);
+  for (size_t i = 0; i < in.size(); i++) {
+    const bool high = (in[i] & 0xfc00) == 0xd800;
+    const bool low = (in[i] & 0xfc00) == 0xdc00;
+    if (high && i + 1 < in.size() && (in[i + 1] & 0xfc00) == 0xdc00) {
+      i++;
+    } else if (high || low) {
+      out[i] = 0xfffd;
+    }
+  }
+  return out;
+}
+} // namespace
+
+TEST(to_well_formed_utf16le_lone_surrogate_every_position) {
+  const size_t lengths[] = {17,  63,  64,  65,  127, 128, 129, 191,
+                            192, 255, 256, 257, 383, 384, 513, 1100};
+  const char16_t lone[] = {0xd800, 0xdbff, 0xdc00, 0xdfff};
+  for (size_t len : lengths) {
+    for (int background = 0; background < 2; background++) {
+      std::vector<char16_t> base(len);
+      for (size_t i = 0; i < len; i++) {
+        base[i] = background == 0 ? char16_t('a' + i % 26)
+                                  : char16_t(i % 2 == 0 ? 0xd83d : 0xde00);
+      }
+      if (background == 1 && len % 2 == 1) {
+        base[len - 1] = 'z';
+      }
+      for (size_t j = 0; j < len; j++) {
+        for (char16_t bad : lone) {
+          std::vector<char16_t> native = base;
+          native[j] = bad;
+          const std::vector<char16_t> expected = reference_well_formed(native);
+          std::vector<char16_t> input(len);
+          for (size_t i = 0; i < len; i++) {
+            input[i] = to_le(native[i]);
+          }
+          std::vector<char16_t> copied(len);
+          implementation.to_well_formed_utf16le(input.data(), len,
+                                                copied.data());
+          std::vector<char16_t> in_place = input;
+          implementation.to_well_formed_utf16le(in_place.data(), len,
+                                                in_place.data());
+          for (size_t i = 0; i < len; i++) {
+            ASSERT_EQUAL(copied[i], to_le(expected[i]));
+            ASSERT_EQUAL(in_place[i], to_le(expected[i]));
+          }
+        }
+      }
+    }
+  }
+}
+
 #if SIMDUTF_CPLUSPLUS23
 
 namespace {
@@ -373,5 +436,83 @@ TEST(compile_time_to_wellformed_native) {
 }
 
 #endif
+
+namespace {
+std::vector<char16_t> random_surrogates(std::mt19937 &gen, size_t length,
+                                        uint32_t pair_spacing,
+                                        uint32_t lone_spacing) {
+  std::vector<char16_t> v;
+  while (v.size() < length) {
+    if (gen() % lone_spacing == 0) {
+      v.push_back(char16_t(0xD800 + gen() % 0x800));
+    } else if (gen() % pair_spacing == 0) {
+      v.push_back(char16_t(0xD800 + gen() % 0x400));
+      v.push_back(char16_t(0xDC00 + gen() % 0x400));
+    } else {
+      v.push_back(char16_t(gen() % 0xD800));
+    }
+  }
+  v.resize(length);
+  return v;
+}
+
+std::vector<char16_t> reference_to_well_formed(const std::vector<char16_t> &v) {
+  std::vector<char16_t> r = v;
+  for (size_t i = 0; i < v.size(); i++) {
+    const bool high = (v[i] & 0xFC00) == 0xD800;
+    const bool low = (v[i] & 0xFC00) == 0xDC00;
+    const bool paired =
+        (high && i + 1 < v.size() && (v[i + 1] & 0xFC00) == 0xDC00) ||
+        (low && i > 0 && (v[i - 1] & 0xFC00) == 0xD800);
+    if ((high || low) && !paired) {
+      r[i] = 0xFFFD;
+    }
+  }
+  return r;
+}
+
+std::vector<char16_t> to_endian(std::vector<char16_t> v, bool big) {
+#if SIMDUTF_IS_BIG_ENDIAN
+  big = !big;
+#endif
+  if (big) {
+    for (char16_t &c : v) {
+      c = char16_t((c >> 8) | (c << 8));
+    }
+  }
+  return v;
+}
+} // namespace
+
+TEST_LOOP(to_well_formed_utf16_many_spacings) {
+  std::mt19937 gen{uint32_t(seed)};
+  for (uint32_t pair_spacing : {1, 40, 1000, 100000}) {
+    for (uint32_t lone_spacing : {2, 24, 300, 5000, 1000000}) {
+      const size_t length = gen() % 5000;
+      const auto text =
+          random_surrogates(gen, length, pair_spacing, lone_spacing);
+      const auto fixed = reference_to_well_formed(text);
+      for (bool big : {false, true}) {
+        const auto input = to_endian(text, big);
+        const auto expected = to_endian(fixed, big);
+        std::vector<char16_t> output(length);
+        std::vector<char16_t> in_place = input;
+        if (big) {
+          implementation.to_well_formed_utf16be(input.data(), length,
+                                                output.data());
+          implementation.to_well_formed_utf16be(in_place.data(), length,
+                                                in_place.data());
+        } else {
+          implementation.to_well_formed_utf16le(input.data(), length,
+                                                output.data());
+          implementation.to_well_formed_utf16le(in_place.data(), length,
+                                                in_place.data());
+        }
+        ASSERT_TRUE(output == expected);
+        ASSERT_TRUE(in_place == expected);
+      }
+    }
+  }
+}
 
 TEST_MAIN
