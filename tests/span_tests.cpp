@@ -532,4 +532,19 @@ static_assert(utf8_with_errors<40>());
 } // namespace
 #endif // SIMDUTF_CPLUSPLUS23
 
+#if SIMDUTF_CPLUSPLUS23 && defined(__clang__)
+namespace {
+consteval bool large_char_output() {
+  constexpr size_t N = 28000;
+  std::array<char16_t, N> utf16{};
+  utf16.fill(u'\u20ac');
+  std::array<char, 3 * N> output{};
+  return simdutf::convert_utf16_to_utf8_with_replacement(utf16, output) ==
+             output.size() &&
+         output.back() == char(0xac);
+}
+static_assert(large_char_output());
+} // namespace
+#endif
+
 TEST_MAIN
