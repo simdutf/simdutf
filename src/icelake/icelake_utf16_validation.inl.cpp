@@ -94,8 +94,11 @@ skip_valid_utf16_blocks(const char16_t *buf, const char16_t *end) {
       return skip_valid_utf16_pairs<big_endian>(buf + 63, end);
     }
     buf += 64;
-    if (end - buf >= 64 && !no_surrogate_in_64<big_endian>(buf)) {
-      return skip_valid_utf16_pairs<big_endian>(buf, end);
+    if (end - buf >= 64) {
+      if (!no_surrogate_in_64<big_endian>(buf)) {
+        return skip_valid_utf16_pairs<big_endian>(buf, end);
+      }
+      buf += 64;
     }
   }
 }
