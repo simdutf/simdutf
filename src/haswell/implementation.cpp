@@ -1304,6 +1304,12 @@ utf8_length_from_latin1_unsplit(const char *input, size_t len) noexcept {
       answer += count_ones(non_ascii);
     }
   }
+  if (i != len && len >= sizeof(__m256i)) {
+    const uint32_t high = uint32_t(_mm256_movemask_epi8(_mm256_loadu_si256(
+        reinterpret_cast<const __m256i *>(data + len - sizeof(__m256i)))));
+    return answer + (len - i) +
+           count_ones(high >> (sizeof(__m256i) - (len - i)));
+  }
   return answer + scalar::latin1::utf8_length_from_latin1(
                       reinterpret_cast<const char *>(data + i), len - i);
 }

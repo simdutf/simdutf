@@ -1261,10 +1261,9 @@ simdutf_warn_unused size_t implementation::utf8_length_from_latin1(
     const uint8x16_t withhighbit = vcgeq_u8(vld1q_u8(data), vdupq_n_u8(0x80));
     result += size_t(-int(vaddvq_s8(vreinterpretq_s8_u8(withhighbit))));
   }
-  for (; data < end; data++) {
-    result += (*data >> 7);
-  }
-  return result;
+  return result - size_t(end - data) +
+         scalar::latin1::utf8_length_from_latin1(
+             reinterpret_cast<const char *>(data), size_t(end - data));
 }
 #endif // SIMDUTF_FEATURE_UTF8 && SIMDUTF_FEATURE_LATIN1
 

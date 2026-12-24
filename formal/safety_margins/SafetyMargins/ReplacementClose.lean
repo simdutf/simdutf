@@ -840,7 +840,7 @@ theorem pSafe_generic (N : Nat) (paths : List Iter) (hT : TableOK N paths)
 
 /-! # 7. `convert_latin1_to_utf8_safe` -/
 
-/-- `utf8_length_from_latin1` per byte (include/simdutf/scalar/latin1.h:9-19):
+/-- `utf8_length_from_latin1` per byte (include/simdutf/scalar/latin1.h:11-45):
 1, plus 1 when the top bit is set. -/
 def wl8 (b : Nat) : Nat := if b < 0x80 then 1 else 2
 
