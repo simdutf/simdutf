@@ -45,30 +45,47 @@ simdutf_really_inline bool no_surrogate_in_64(const char16_t *buf) {
 template <endianness big_endian>
 simdutf_never_inline const char16_t *
 skip_valid_utf16_pairs(const char16_t *buf, const char16_t *end) {
-  constexpr size_t min_run = 1;
-  constexpr size_t max_run = 16;
-  size_t run = min_run;
+  constexpr size_t max_run = 4;
+  constexpr size_t min_patience = 2;
+  constexpr size_t max_patience = 32;
+  size_t patience = min_patience;
   uint64_t carry = 0;
-  while (end - buf >= 64) {
-    const size_t left = size_t(end - buf) / 64;
-    const size_t blocks = left < run ? left : run;
-    uint64_t next = carry;
-    uint64_t errors = 0;
-    for (size_t i = 0; i < blocks; i++) {
-      errors |= utf16_pair_errors_64<big_endian>(buf + i * 64, next);
+  while (end - buf >= 128) {
+    size_t left = size_t(end - buf) / 128;
+    left = left < patience ? left : patience;
+    while (left != 0) {
+      const size_t steps = left < max_run ? left : max_run;
+      uint64_t next = carry;
+      uint64_t errors = 0;
+      for (size_t i = 0; i < steps; i++) {
+        errors |= utf16_pair_errors_64<big_endian>(buf + i * 128, next);
+        errors |= utf16_pair_errors_64<big_endian>(buf + i * 128 + 64, next);
+      }
+      if (errors) {
+        return buf - carry;
+      }
+      carry = next;
+      buf += steps * 128;
+      left -= steps;
     }
-    if (errors) {
-      break;
-    }
-    carry = next;
-    buf += blocks * 64;
-    run = run * 4 < max_run ? run * 4 : max_run;
+    const char16_t *const start = buf;
     while (end - buf >= 64 && no_surrogate_in_64<big_endian>(buf)) {
       if (carry) {
         return buf - 1;
       }
       buf += 64;
-      run = min_run;
+    }
+    if (buf - start >= 256) {
+      patience = min_patience;
+    } else if (patience < max_patience) {
+      patience *= 4;
+    }
+  }
+  if (end - buf >= 64) {
+    uint64_t next = carry;
+    if (utf16_pair_errors_64<big_endian>(buf, next) == 0) {
+      carry = next;
+      buf += 64;
     }
   }
   return buf - carry;
