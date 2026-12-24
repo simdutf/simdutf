@@ -360,8 +360,9 @@ simdutf_constexpr23 full_result base64_tail_decode_impl(
           // mode, skip the minute there are padding characters.
           if ((last_chunk_options ==
                    last_chunk_handling_options::stop_before_partial &&
-               (padding_characters + idx < 4) && (idx != 0) &&
-               (idx >= 2 || padding_characters == 0)) ||
+               (ignore_garbage ? padding_characters == 0
+                               : padding_characters + idx < 4) &&
+               (idx != 0) && (idx >= 2 || padding_characters == 0)) ||
               (last_chunk_options ==
                    last_chunk_handling_options::only_full_chunks &&
                (idx >= 2 || padding_characters == 0))) {
@@ -901,10 +902,12 @@ maximal_binary_length_from_base64(InputPtr input, size_t length) noexcept {
 template <class char_type>
 simdutf_warn_unused simdutf_constexpr23 size_t
 binary_length_from_base64(const char_type *input, size_t length) noexcept {
+  using value_type =
+      typename std::conditional<sizeof(char_type) == 1, int8_t, uint16_t>::type;
   // Count non-whitespace characters (c > ' ') with loop unrolling
   size_t count = 0;
   for (size_t i = 0; i < length; i++) {
-    count += (input[i] > ' ');
+    count += (value_type(input[i]) > ' ');
   }
 
   // Check for padding '=' at the end (at most 2 padding characters)
@@ -913,7 +916,7 @@ binary_length_from_base64(const char_type *input, size_t length) noexcept {
   size_t pos = length;
   // Skip trailing whitespace
   while (pos > 0 && padding < 2) {
-    char_type c = input[--pos];
+    const value_type c = value_type(input[--pos]);
     if (c == '=') {
       padding++;
     } else if (c > ' ') {
