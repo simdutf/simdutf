@@ -127,8 +127,8 @@ theorem SLSpec'_icelake : SLSpec' LengthsIcelake.ice8of16 := by
   · rw [countRepl_eq, std_eq_repl _ h0]
   · rfl
 
-theorem SLSpec'_bytemask (N : Nat) : SLSpec' (LengthsGeneric.bmU8of16 N) :=
-  SLSpec'_of _ (LengthsSpec.SLSpec_bytemask N)
+theorem SLSpec'_bytemask (N : Nat) (h0 : 0 < N) (hN : N ≤ 32) : SLSpec' (LengthsGeneric.bmU8of16 N) :=
+  SLSpec'_of _ (LengthsSpec.SLSpec_bytemask N h0 hN)
 theorem SLSpec'_ppc64 : SLSpec' LengthsGeneric.genU8of16 := SLSpec'_of _ LengthsSpec.SLSpec_ppc64
 theorem SLSpec'_scalar : SLSpec' (Lengths.scal Lengths.sc8of16) := SLSpec'_of _ LengthsSpec.SLSpec_scalar
 
@@ -384,12 +384,12 @@ theorem kernels16_ok : ∀ k ∈ kernels16, TableOK (need 16 12 false) k.1 ∧ S
   obtain ⟨t1, t2, t3, t4, t5, t6⟩ := tables_ok
   simp only [kernels16, List.mem_cons, List.mem_nil_iff, or_false] at hk
   rcases hk with rfl | rfl | rfl | rfl | rfl | rfl
-  · exact ⟨t1, SLSpec'_bytemask 8⟩
-  · exact ⟨t2, SLSpec'_bytemask 16⟩
+  · exact ⟨t1, SLSpec'_bytemask 8 (by decide) (by decide)⟩
+  · exact ⟨t2, SLSpec'_bytemask 16 (by decide) (by decide)⟩
   · exact ⟨t3, SLSpec'_arm64⟩
   · exact ⟨t4, SLSpec'_ppc64⟩
-  · exact ⟨t5, SLSpec'_bytemask 8⟩
-  · exact ⟨t6, SLSpec'_bytemask 16⟩
+  · exact ⟨t5, SLSpec'_bytemask 8 (by decide) (by decide)⟩
+  · exact ⟨t6, SLSpec'_bytemask 16 (by decide) (by decide)⟩
 
 /-- **`convert_utf16_to_utf8_with_replacement_safe`
 (src/implementation.cpp:2501-2546) on westmere, haswell, arm64, ppc64, lsx and
