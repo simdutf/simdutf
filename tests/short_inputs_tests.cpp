@@ -316,6 +316,12 @@ const content all_contents[] = {content::ascii,         content::latin1,
                                 content::two_byte,      content::bmp,
                                 content::supplementary, content::mixed};
 
+template <typename T> void scramble(T *data, size_t size) {
+  for (size_t i = 0; i < size; i++) {
+    data[i] = static_cast<T>(~data[i]);
+  }
+}
+
 void check_utf8(const simdutf::implementation &impl,
                 const std::vector<char> &input, const char *mode) {
   const size_t length = input.size();
@@ -358,6 +364,7 @@ void check_utf8(const simdutf::implementation &impl,
     CHECK(n == (valid ? utf16_length : 0), "convert_utf8_to_utf16 length");
     if (valid) {
       CHECK(same(out.data(), to_utf16(cps, big)), "convert_utf8_to_utf16");
+      scramble(out.data(), utf16_length);
       const size_t m = big ? impl.convert_valid_utf8_to_utf16be(
                                  in.data(), length, out.data())
                            : impl.convert_valid_utf8_to_utf16le(
@@ -365,12 +372,19 @@ void check_utf8(const simdutf::implementation &impl,
       CHECK(m == utf16_length && same(out.data(), to_utf16(cps, big)),
             "convert_valid_utf8_to_utf16");
     }
+    if (valid) {
+      scramble(out.data(), utf16_length);
+    }
     const auto e = big ? impl.convert_utf8_to_utf16be_with_errors(
                              in.data(), length, out.data())
                        : impl.convert_utf8_to_utf16le_with_errors(
                              in.data(), length, out.data());
     CHECK((e.error == simdutf::error_code::SUCCESS) == valid,
           "convert_utf8_to_utf16_with_errors");
+    if (valid) {
+      CHECK(e.count == utf16_length && same(out.data(), to_utf16(cps, big)),
+            "convert_utf8_to_utf16_with_errors output");
+    }
   }
   {
     guarded<char32_t> out(utf32_length);
@@ -378,15 +392,23 @@ void check_utf8(const simdutf::implementation &impl,
     CHECK(n == (valid ? cps.size() : 0), "convert_utf8_to_utf32 length");
     if (valid) {
       CHECK(same(out.data(), cps), "convert_utf8_to_utf32");
+      scramble(out.data(), cps.size());
       const size_t m =
           impl.convert_valid_utf8_to_utf32(in.data(), length, out.data());
       CHECK(m == cps.size() && same(out.data(), cps),
             "convert_valid_utf8_to_utf32");
     }
+    if (valid) {
+      scramble(out.data(), cps.size());
+    }
     const auto e =
         impl.convert_utf8_to_utf32_with_errors(in.data(), length, out.data());
     CHECK((e.error == simdutf::error_code::SUCCESS) == valid,
           "convert_utf8_to_utf32_with_errors");
+    if (valid) {
+      CHECK(e.count == cps.size() && same(out.data(), cps),
+            "convert_utf8_to_utf32_with_errors output");
+    }
   }
   {
     const bool fits = valid && all_latin1(cps);
@@ -395,15 +417,23 @@ void check_utf8(const simdutf::implementation &impl,
     CHECK(n == (fits ? cps.size() : 0), "convert_utf8_to_latin1 length");
     if (fits) {
       CHECK(same(out.data(), to_latin1(cps)), "convert_utf8_to_latin1");
+      scramble(out.data(), cps.size());
       const size_t m =
           impl.convert_valid_utf8_to_latin1(in.data(), length, out.data());
       CHECK(m == cps.size() && same(out.data(), to_latin1(cps)),
             "convert_valid_utf8_to_latin1");
     }
+    if (fits) {
+      scramble(out.data(), cps.size());
+    }
     const auto e =
         impl.convert_utf8_to_latin1_with_errors(in.data(), length, out.data());
     CHECK((e.error == simdutf::error_code::SUCCESS) == fits,
           "convert_utf8_to_latin1_with_errors");
+    if (fits) {
+      CHECK(e.count == cps.size() && same(out.data(), to_latin1(cps)),
+            "convert_utf8_to_latin1_with_errors output");
+    }
   }
 }
 
