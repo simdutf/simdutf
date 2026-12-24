@@ -802,6 +802,35 @@ def test_padding_and_chunks(fast_path, core_path):
             ok(f'padding does not depend on chunks {options}')
 
 # ---------------------------------------------------------------------------
+def test_error_positions(fast_path, core_path):
+    print("\n=== Position of the invalid characters ===")
+    CHUNK = 65536
+    for tool, name in [(fast_path, 'fastbase64'), (core_path, 'coreutils')]:
+        success = True
+        for text, position in [
+                # The padding is misplaced, however far the next character is.
+                *[(b'QQ=' + b' ' * n + b'!', 2)
+                  for n in (0, 1, CHUNK - 4, CHUNK - 3, CHUNK, 3 * CHUNK)],
+                *[(b' ' * n + b'Q' + b' ' * CHUNK + b'Q=' + b' ' * CHUNK
+                   + b'!', n + CHUNK + 2) for n in (0, 1, CHUNK - 1, CHUNK)],
+                # The invalid character comes after characters that we keep.
+                *[(b'QU' + b' ' * n + b'!', n + 2)
+                  for n in (0, 1, CHUNK - 3, CHUNK - 2, CHUNK, 3 * CHUNK)],
+                *[(b'QUJD' * n + b'Q' + b' ' * CHUNK + b'U!',
+                   4 * n + CHUNK + 2) for n in (1, CHUNK // 4, CHUNK)],
+                # What follows the padding.
+                *[(b'QQ=' + b' ' * n + b'=' + b' ' * n + b'!', 2 * n + 4)
+                  for n in (CHUNK, 2 * CHUNK)]]:
+            rc, _, err = run([tool, '-d'], input=text, expect_failure=True)
+            expected = f'at position {position}.'
+            if rc == 0 or expected not in err.decode():
+                success = False
+                fail(f'{name}: {len(text)} bytes, expected "{expected}", '
+                     f'got {err!r}')
+        if success:
+            ok(f'{name}: positions do not depend on chunks')
+
+# ---------------------------------------------------------------------------
 def test_error_conditions(fast_path, core_path):
     print("\n=== Error conditions ===")
     for tool, name in [(fast_path, "fastbase64"), (core_path, "coreutils")]:
@@ -853,6 +882,7 @@ if __name__ == '__main__':
     test_chunk_boundary_whitespace(fast_path, core_path)
     test_super_sparse_decoding(fast_path, core_path)
     test_padding_and_chunks(fast_path, core_path)
+    test_error_positions(fast_path, core_path)
     test_error_conditions(fast_path, core_path)
     print(f"\n{'='*60}")
     print(f"Results: {PASS} passed, {FAIL} failed")

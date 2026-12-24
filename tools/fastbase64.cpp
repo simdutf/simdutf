@@ -327,6 +327,12 @@ bool CommandLine::decode_to(std::FILE *fpout) {
       0; // the pos variable keeps track of the position in the input file.
   // Its purpose is to provide a position for error messages.
   size_t offset = 0;
+  // Positions in the input file of the first bytes of the buffer, for those
+  // kept when we removed the characters around them.
+  std::vector<size_t> kept;
+  auto position = [&pos, &kept](size_t i) {
+    return i < kept.size() ? kept[i] : pos + i;
+  };
   bool padded = false; // whether we have decoded the padding characters
   simdutf::base64_options options =
       ignore_garbage ? simdutf::base64_options::base64_default_accept_garbage
@@ -343,10 +349,11 @@ bool CommandLine::decode_to(std::FILE *fpout) {
       for (size_t i = 0; i < total_input; ++i) {
         if (!simdutf::base64_ignorable(input_data[i], options)) {
           fprintf(stderr, "Invalid base64 character at position %zu.\n",
-                  pos + i);
+                  position(i));
           return false;
         }
       }
+      kept.clear();
       pos += total_input;
       offset = 0;
       continue;
@@ -361,7 +368,7 @@ bool CommandLine::decode_to(std::FILE *fpout) {
           simdutf::last_chunk_handling_options::loose);
       if (r.error == simdutf::error_code::INVALID_BASE64_CHARACTER) {
         fprintf(stderr, "Invalid base64 character at position %zu.\n",
-                pos + r.input_count);
+                position(r.input_count));
         return false;
       }
       if (r.error == simdutf::error_code::BASE64_INPUT_REMAINDER) {
@@ -385,7 +392,7 @@ bool CommandLine::decode_to(std::FILE *fpout) {
         simdutf::last_chunk_handling_options::stop_before_partial);
     if (r.error == simdutf::error_code::INVALID_BASE64_CHARACTER) {
       fprintf(stderr, "Invalid base64 character at position %zu.\n",
-              pos + r.input_count);
+              position(r.input_count));
       return false;
     }
     if (r.error == simdutf::error_code::BASE64_INPUT_REMAINDER) {
@@ -405,9 +412,17 @@ bool CommandLine::decode_to(std::FILE *fpout) {
       for (size_t i = 0; i < total_input; ++i) {
         char c = input_data[i];
         if (simdutf::base64_valid_or_padding(c, options)) {
-          input_data[write_index++] = c;
+          const size_t p = position(i);
+          input_data[write_index] = c;
+          if (write_index < kept.size()) {
+            kept[write_index] = p;
+          } else {
+            kept.push_back(p);
+          }
+          write_index++;
         }
       }
+      kept.resize(write_index);
       size_t removed = total_input - write_index;
       // Update offset to the compacted length and advance position
       offset = write_index;
@@ -421,6 +436,8 @@ bool CommandLine::decode_to(std::FILE *fpout) {
         std::memmove(input_data.data(), input_data.data() + r.input_count,
                      offset);
       }
+      kept.erase(kept.begin(), kept.begin() + simdutf::detail::min(
+                                                  r.input_count, kept.size()));
       pos += r.input_count;
     }
   }
