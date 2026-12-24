@@ -376,10 +376,10 @@ theorem ppcOuter_eq (inc : Nat → Nat → Nat) (hc : ∀ b i, inc b i ≤ 1) : 
       congr 2
       exact sumTo_congr _ _ _ (fun b _ => by rw [Nat.add_assoc])
 
-/-- **ppc64 `utf8_length_from_latin1`** (src/ppc64/implementation.cpp:746-758):
+/-- **ppc64 `utf8_length_from_latin1`** (src/ppc64/implementation.cpp:747-759):
 `ppc64_utf8_length_from_latin1` (src/ppc64/ppc64_utf8_length_from_latin1.cpp:3-37,
 `length = length / N`, `count = length * N`, :6-8) then the scalar function on
-the rest unless it is empty (src/ppc64/implementation.cpp:751-757). -/
+the rest unless it is empty (src/ppc64/implementation.cpp:752-758). -/
 def ppcLatin1 (xs : List Nat) : Nat :=
   let B := xs.length / 16
   let c := ppcOuter (incNeg 16 xs) B B 0 (B * 16)
@@ -660,7 +660,7 @@ theorem mulpop (h0 h1 h2 h3 h4 h5 h6 h7 : Nat) (e0 : h0 ≤ 1) (e1 : h1 ≤ 1) (
   rcases (show h6 = 0 ∨ h6 = 1 by omega) with rfl | rfl <;>
   rcases (show h7 = 0 ∨ h7 = 1 by omega) with rfl | rfl <;> decide
 
-/-- `pop` (include/simdutf/scalar/latin1_to_utf8/latin1_to_utf8.h:207-211):
+/-- `pop` (include/simdutf/scalar/latin1_to_utf8/latin1_to_utf8.h:253-257):
 the product is a `uint64_t`, modulo `2^64`. -/
 def pop (v : Nat) : Nat := ((v >>> 7 &&& 0x0101010101010101) * 0x0101010101010101 % 2 ^ 64) >>> 56
 
@@ -693,15 +693,15 @@ theorem pop8 (xs : List Nat) (hb : Bytes xs) (o : Nat) :
   omega
 
 /-- **The fallback `utf8_length_from_latin1`**
-(include/simdutf/scalar/latin1_to_utf8/latin1_to_utf8.h:198-233, used by
+(include/simdutf/scalar/latin1_to_utf8/latin1_to_utf8.h:244-279, used by
 src/fallback/implementation.cpp:449-452): `answer = length`
-(include/simdutf/scalar/latin1_to_utf8/latin1_to_utf8.h:200); the loop
-`for (; i + 32 <= length; i += 32)` (include/simdutf/scalar/latin1_to_utf8/latin1_to_utf8.h:212)
-adds `pop` of four words (include/simdutf/scalar/latin1_to_utf8/latin1_to_utf8.h:213-221);
-the loop `for (; i + 8 <= length; i += 8)` (include/simdutf/scalar/latin1_to_utf8/latin1_to_utf8.h:223)
-one word (include/simdutf/scalar/latin1_to_utf8/latin1_to_utf8.h:224-226); the loop
-`for (; i + 1 <= length; i += 1)` (include/simdutf/scalar/latin1_to_utf8/latin1_to_utf8.h:229)
-adds `byte >> 7` (include/simdutf/scalar/latin1_to_utf8/latin1_to_utf8.h:230). -/
+(include/simdutf/scalar/latin1_to_utf8/latin1_to_utf8.h:246); the loop
+`for (; i + 32 <= length; i += 32)` (include/simdutf/scalar/latin1_to_utf8/latin1_to_utf8.h:258)
+adds `pop` of four words (include/simdutf/scalar/latin1_to_utf8/latin1_to_utf8.h:259-267);
+the loop `for (; i + 8 <= length; i += 8)` (include/simdutf/scalar/latin1_to_utf8/latin1_to_utf8.h:269)
+one word (include/simdutf/scalar/latin1_to_utf8/latin1_to_utf8.h:270-272); the loop
+`for (; i + 1 <= length; i += 1)` (include/simdutf/scalar/latin1_to_utf8/latin1_to_utf8.h:275)
+adds `byte >> 7` (include/simdutf/scalar/latin1_to_utf8/latin1_to_utf8.h:276). -/
 def swarLatin1 (xs : List Nat) : Nat :=
   let B32 := xs.length / 32
   let B8 := (xs.length - B32 * 32) / 8

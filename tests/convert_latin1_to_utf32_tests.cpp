@@ -1,5 +1,7 @@
 #include "simdutf.h"
 
+#include <cstring>
+#include <vector>
 #include <tests/helpers/fixed_string.h>
 #include <tests/helpers/random_int.h>
 #include <tests/helpers/test.h>
@@ -29,6 +31,26 @@ TEST_LOOP(convert_all_latin1) {
                                                                       i);
     ASSERT_TRUE(test(procedure));
     ASSERT_TRUE(test.check_size(size_procedure));
+  }
+}
+
+TEST(input_at_the_end_of_the_output_buffer) {
+  for (size_t size = 1; size <= 100; size++) {
+    std::vector<char> latin1(size);
+    for (size_t i = 0; i < size; i++) {
+      latin1[i] = char(0x41 + 7 * i);
+    }
+    std::vector<char32_t> expected(size);
+    ASSERT_EQUAL(implementation.convert_latin1_to_utf32(latin1.data(), size,
+                                                        expected.data()),
+                 size);
+    std::vector<char32_t> buffer(size);
+    char *input = reinterpret_cast<char *>(buffer.data() + size) - size;
+    std::memcpy(input, latin1.data(), size);
+    ASSERT_EQUAL(
+        implementation.convert_latin1_to_utf32(input, size, buffer.data()),
+        size);
+    ASSERT_TRUE(buffer == expected);
   }
 }
 

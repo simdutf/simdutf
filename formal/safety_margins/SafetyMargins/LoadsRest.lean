@@ -236,7 +236,7 @@ include/simdutf/scalar/utf8.h:51-55, :64-71, :83-93 and the same in `validate_wi
 and `validate_with_counts`; the 16-byte ASCII probe :26-31; the ASCII loop
 `if (++pos == len) return` before `data[pos]` at :44-47;
 include/simdutf/scalar/utf16_to_utf8/utf16_to_utf8.h:116-119 for its 4-unit probe and :178-187 for
-`data[pos + 1]`; include/simdutf/scalar/latin1_to_utf8/latin1_to_utf8.h:79-85, :101). -/
+`data[pos + 1]`; include/simdutf/scalar/latin1_to_utf8/latin1_to_utf8.h:125-131, :147). -/
 theorem guarded_read (pos w i len : Nat) (h : pos + w ≤ len) (hi : i < w) : pos + i < len := by
   omega
 
@@ -721,8 +721,8 @@ theorem repl_safe_step (len ic r : Nat) (hr : r ≤ len - ic) (hic : ic ≤ len)
     ic + r ≤ len ∧ (ic + r < len → ic + r + 1 ≤ len) := by omega
 
 /-- `scalar::latin1_to_utf8::convert_safe`
-(include/simdutf/scalar/latin1_to_utf8/latin1_to_utf8.h:71-117): the 16-byte probe
-when `pos + 16 <= len` (:79-85), `data[pos]` under `pos < len` (:77, :101). -/
+(include/simdutf/scalar/latin1_to_utf8/latin1_to_utf8.h:117-163): the 16-byte probe
+when `pos + 16 <= len` (:125-131), `data[pos]` under `pos < len` (:123, :147). -/
 theorem latin1_safe_in (pos len : Nat) (h : pos + 16 ≤ len) : ∀ i, i < 16 → pos + i < len := by
   intro i hi; omega
 

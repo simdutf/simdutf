@@ -1,6 +1,8 @@
 #include "simdutf.h"
 
 #include <array>
+#include <cstring>
+#include <vector>
 
 #include <tests/helpers/compiletime_conversions.h>
 #include <tests/helpers/fixed_string.h>
@@ -33,6 +35,26 @@ TEST_LOOP(convert_all_latin) {
     transcode_latin1_to_utf16_test_base test(LE, random, size);
     ASSERT_TRUE(test(procedure));
     ASSERT_TRUE(test.check_size(size_procedure));
+  }
+}
+
+TEST(input_at_the_end_of_the_output_buffer) {
+  for (size_t size = 1; size <= 100; size++) {
+    std::vector<char> latin1(size);
+    for (size_t i = 0; i < size; i++) {
+      latin1[i] = char(0x41 + 7 * i);
+    }
+    std::vector<char16_t> expected(size);
+    ASSERT_EQUAL(implementation.convert_latin1_to_utf16le(latin1.data(), size,
+                                                          expected.data()),
+                 size);
+    std::vector<char16_t> buffer(size);
+    char *input = reinterpret_cast<char *>(buffer.data() + size) - size;
+    std::memcpy(input, latin1.data(), size);
+    ASSERT_EQUAL(
+        implementation.convert_latin1_to_utf16le(input, size, buffer.data()),
+        size);
+    ASSERT_TRUE(buffer == expected);
   }
 }
 
