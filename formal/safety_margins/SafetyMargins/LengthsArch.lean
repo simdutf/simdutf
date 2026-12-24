@@ -7,6 +7,7 @@ implement themselves, and the fallback `utf8_length_from_latin1`.
 |---|---|---|
 | `blk32to16 4 4`, `blk32to16 8 4` | westmere, haswell `utf16_length_from_utf32` (`cmpeq(in & 0xffff0000, 0)`, `movemask_epi8`: four bits per lane) | `westmere16of32_eq`, `haswell16of32_eq` |
 | `gt16of32` | arm64, lsx, lasx `utf16_length_from_utf32` (`in > 0xffff` unsigned) | `gt16of32_eq` |
+| `armTail16of32`, `armTail8of16` | arm64, the last vector of `utf16_length_from_utf32` and `utf8_length_from_utf16` (the loops before it are `gt16of32` and `arm8of16`, transcribed from an earlier commit) | `armTail16of32_eq`, `armTail8of16_eq` |
 | `latin1X` | westmere (`V = 16`), haswell (`V = 32`) `utf8_length_from_latin1` | `latin1X_eq` |
 | `armLatin1` | arm64 `utf8_length_from_latin1` | `armLatin1_eq` |
 | `laLatin1` | lsx, lasx `utf8_length_from_latin1` | `laLatin1_eq` |
@@ -71,24 +72,117 @@ theorem blk32to16_eq (N : Nat) (f : Nat → Nat) :
   rw [sumTo_const] at this
   rw [this]; omega
 
+/-- The units left at `i` on westmere (`N = 4`, src/westmere/implementation.cpp:1258-1266)
+and haswell (`N = 8`, src/haswell/implementation.cpp:1383-1392): four bits per lane,
+the complement of the mask on `4 N` bits (`maskOf_not`) shifted right by
+`4 N - 4 rem`. -/
+def tail16of32 (N : Nat) (xs : List Nat) (i : Nat) : Nat :=
+  if i ≠ xs.length ∧ N ≤ xs.length then
+    (xs.length - i) + onesOf 32 ((2 ^ (N * 4) - 1 -
+      maskOf (fun b => z16 (g xs (xs.length - N + b / 4))) (N * 4)) >>> (N * 4 - (xs.length - i) * 4)) / 4
+  else scal sc16of32 (xs.drop i)
+
+/-- The per-unit form of the overlapping vector for a test that holds on the units
+that need two UTF-16 units. -/
+theorem over16_eq (p : Nat → Bool) (hp : ∀ u, u < 2 ^ 32 → 1 + ind (p u) = w16of32 u) (W K N : Nat)
+    (hK : 0 < K) (hW : N * K ≤ W) (xs : List Nat) (hu : U32 xs) (i : Nat) (hv : N ≤ xs.length)
+    (hi : i ≤ xs.length) (hr : xs.length - i ≤ N) :
+    (xs.length - i) + onesOf W (maskOf (fun b => p (g xs (xs.length - N + b / K))) (N * K) >>>
+      (N * K - (xs.length - i) * K)) / K = scal sc16of32 (xs.drop i) := by
+  rw [onesOf_last (fun l => p (g xs (xs.length - N + l))) W K N _ hK hW hr,
+    scal_drop sc16of32 w16of32 xs (2 ^ 32) hu (fun u _ => sc16of32_eq u) i,
+    ← rest_sum w16of32 (fun u => by unfold w16of32; omega) xs i]
+  congr 1
+  exact sumTo_congr _ _ _ (fun j _ => by
+    rw [lane_at _ _ _ _ hv hi hr]; have := hp _ (g_u32 hu (i + j)); omega)
+
+theorem tail16of32_eq (N : Nat) (hN : N ≤ 8) (xs : List Nat) (hu : U32 xs) (i : Nat)
+    (hi : i ≤ xs.length) (hr : xs.length - i ≤ N) :
+    tail16of32 N xs i = scal sc16of32 (xs.drop i) := by
+  unfold tail16of32
+  split
+  · rename_i h
+    rw [maskOf_not]
+    exact over16_eq (fun u => !z16 u) (fun u hu => by
+      have := lane_z16 u hu; cases hz : z16 u <;> simp [hz, ind] at this ⊢ <;> omega)
+      32 4 N (by decide) (by omega) xs hu i h.2 hi hr
+  · rfl
+
+/-- arm64 `utf16_length_from_utf32`, the units left
+(src/arm64/implementation.cpp:1390-1399): 16 bits per lane after `vmovn_u32`. -/
+def armTail16of32 (xs : List Nat) (i : Nat) : Nat :=
+  if i ≠ xs.length ∧ 4 ≤ xs.length then
+    (xs.length - i) + onesOf 64 (maskOf (fun b => decide (g xs (xs.length - 4 + b / 16) > 0xffff)) (4 * 16) >>>
+      (4 * 16 - (xs.length - i) * 16)) / 16
+  else scal sc16of32 (xs.drop i)
+
+theorem armTail16of32_eq (xs : List Nat) (hu : U32 xs) (i : Nat)
+    (hi : i ≤ xs.length) (hr : xs.length - i ≤ 4) :
+    armTail16of32 xs i = scal sc16of32 (xs.drop i) := by
+  unfold armTail16of32
+  split
+  · rename_i h
+    exact over16_eq (fun u => decide (u > 0xffff)) (fun u _ => by
+      unfold w16of32; simp only [gt_iff_lt]) 64 16 4 (by decide) (by decide) xs hu i h.2 hi hr
+  · rfl
+
+/-- arm64 `utf8_length_from_utf16`, the units left at `i` of an input of at
+least 16 units (src/arm64/arm_convert_utf16_to_utf8.cpp:675-692): the high and the low
+bytes are masked, then the three terms are added in 8-bit lanes (`armLane`). -/
+def armTail8of16 (xs : List Nat) (i : Nat) : Nat :=
+  if i ≠ xs.length then
+    (xs.length - i) + sumTo (fun l =>
+      let u := g xs (xs.length - 16 + l)
+      let m := if 16 ≤ (xs.length - i) + l then 0xff else 0
+      armLane (256 * (u / 256 &&& m) + (u % 256 &&& m))) 16
+  else 0
+
+theorem armTail8of16_eq (xs : List Nat) (hu : U16 xs) (i : Nat) (h16 : 16 ≤ xs.length)
+    (hi : i ≤ xs.length) (hr : xs.length - i ≤ 16) :
+    armTail8of16 xs i = scal sc8of16 (xs.drop i) := by
+  unfold armTail8of16
+  split
+  · have hb : ∀ v, v < 256 → v &&& 0xff = v := fun v h =>
+      Nat.and_two_pow_sub_one_of_lt_two_pow (n := 8) h
+    have hx : ∀ l, g xs (xs.length - 16 + l) &&& 0xffff = g xs (xs.length - 16 + l) := fun l =>
+      Nat.and_two_pow_sub_one_of_lt_two_pow (n := 16) (g_u16 hu _)
+    rw [sumTo_congr _ (fun l => armLane (g xs (xs.length - 16 + l) &&&
+        (if 16 ≤ 16 - 16 + (xs.length - i) + l then 0xffff else 0))) 16 (fun l _ => by
+      have hlt := g_u16 hu (xs.length - 16 + l)
+      simp only [Nat.sub_self, Nat.zero_add]
+      split
+      · rw [hx, hb _ (by omega), hb _ (by omega), Nat.div_add_mod]
+      · simp only [Nat.and_zero, Nat.mul_zero, Nat.add_zero]),
+      masked_last armLane (fun l => g xs (xs.length - 16 + l)) 0xffff 16 16
+        (xs.length - i) (by decide) hx (Nat.le_refl _) hr,
+      scal_drop sc8of16 w8 xs 65536 hu (fun u h => (u16_ok u h).1) i,
+      ← rest_sum w8 Replacement.w8_ge xs i]
+    refine congrArg (xs.length - i + ·) (sumTo_congr _ _ _ (fun j _ => ?_))
+    rw [lane_at _ _ _ _ h16 hi hr]; exact (arm_lane _ (g_u16 hu _)).1
+  · rename_i h
+    have : i = xs.length := by omega
+    subst this; simp [scal]
+
 /-- westmere: the loop `for (; pos + 4 <= length; pos += 4)` (src/westmere/implementation.cpp:1249),
 `count += 4 + (16 - count_ones(bitmask)) / 4` (:1251-1256), then the scalar
-`utf16_length_from_utf32` (:1258-1259). haswell: the loop
+`utf16_length_from_utf32` (:1265-1266). haswell: the loop
 `for (; pos + 8 <= length; pos += 8)` (src/haswell/implementation.cpp:1374),
-`count += 8 + (32 - count_ones(bitmask)) / 4` (:1375-1381), then :1383-1384. -/
+`count += 8 + (32 - count_ones(bitmask)) / 4` (:1375-1381), then :1391-1392. -/
 def x86_16of32 (N : Nat) (xs : List Nat) : Nat :=
   sumTo (fun b => blk32to16 N (fun i => g xs (b * N + i))) (xs.length / N) +
-    scal sc16of32 (xs.drop (xs.length / N * N))
+    tail16of32 N xs (xs.length / N * N)
 
-theorem x86_16of32_eq (N : Nat) (xs : List Nat) (hu : U32 xs) :
-    x86_16of32 N xs = L (xs.map w16of32) :=
-  block_model w16of32 (fun u => 1 + (1 - ind (z16 u))) sc16of32 (2 ^ 32) (by decide) xs hu
+theorem x86_16of32_eq (N : Nat) (h0 : 0 < N) (hN : N ≤ 8) (xs : List Nat) (hu : U32 xs) :
+    x86_16of32 N xs = L (xs.map w16of32) := by
+  unfold x86_16of32
+  rw [tail16of32_eq N hN xs hu _ (div_mul_le _ _) (rest_le _ N h0)]
+  exact block_model w16of32 (fun u => 1 + (1 - ind (z16 u))) sc16of32 (2 ^ 32) (by decide) xs hu
     lane_z16 (fun u _ => sc16of32_eq u) N _ (div_mul_le _ _) _ (fun _ _ => blk32to16_eq _ _)
 
 theorem westmere16of32_eq (xs : List Nat) (hu : U32 xs) : x86_16of32 4 xs = L (xs.map w16of32) :=
-  x86_16of32_eq 4 xs hu
+  x86_16of32_eq 4 (by decide) (by decide) xs hu
 theorem haswell16of32_eq (xs : List Nat) (hu : U32 xs) : x86_16of32 8 xs = L (xs.map w16of32) :=
-  x86_16of32_eq 8 xs hu
+  x86_16of32_eq 8 (by decide) (by decide) xs hu
 
 /-- arm64 (src/arm64/implementation.cpp@0c96a1cb:1249-1268): the loop
 `for (; pos + 4 <= length; pos += 4)` (:1255), `vcgtq_u32(in, 0xffff)`

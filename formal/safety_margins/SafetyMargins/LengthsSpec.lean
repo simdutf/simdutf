@@ -75,8 +75,8 @@ theorem valid8_bytes : ∀ bs s, ValidExact.run s bs = 0 → Bytes bs := by
 theorem SLSpec_scalar : ReplacementRest.SLSpec (scal sc8of16) :=
   fun ys hu => ((scalar_lengths ys).1 hu).1
 /-- westmere, lsx (`N = 8`); haswell, lasx (`N = 16`). -/
-theorem SLSpec_bytemask (N : Nat) : ReplacementRest.SLSpec (bmU8of16 N) :=
-  fun ys hu => bmU8of16_eq N ys hu
+theorem SLSpec_bytemask (N : Nat) (h0 : 0 < N) (hN : N ≤ 32) : ReplacementRest.SLSpec (bmU8of16 N) :=
+  fun ys hu => bmU8of16_eq N h0 hN ys hu
 theorem SLSpec_ppc64 : ReplacementRest.SLSpec genU8of16 := fun ys hu => genU8of16_eq ys hu
 theorem SLSpec_rvv (pick : Nat → Nat) : ReplacementRest.SLSpec (fun ys => rvvSum pick rvv8of16 ys.length ys) :=
   fun ys hu => ((rvv_lengths pick ys).2.1 hu).2
@@ -137,16 +137,16 @@ theorem lengths_all (xs : List Nat) :
       -- utf16_length_from_utf32
       x86_16of32 4 xs = L (xs.map w16of32) ∧ x86_16of32 8 xs = L (xs.map w16of32) ∧
       ice16of32 xs = L (xs.map w16of32) ∧ gt16of32 xs = L (xs.map w16of32)) := by
-  refine ⟨fun hu => ⟨bmU8of16_eq 8 xs hu, bmU8of16_eq 16 xs hu, genU8of16_eq xs hu, ice8of16_eq xs hu,
+  refine ⟨fun hu => ⟨bmU8of16_eq 8 (by decide) (by decide) xs hu, bmU8of16_eq 16 (by decide) (by decide) xs hu, genU8of16_eq xs hu, ice8of16_eq xs hu,
       arm8of16_eq xs hu, genCount16_eq xs hu, bmCount16_eq 8 xs hu, bmCount16_eq 16 xs hu,
       iceCount16_eq xs hu⟩,
     fun hb => ⟨bmU16of8_eq 16 xs hb, bmU16of8_eq 32 xs hb, genU16of8_eq xs hb, ice16of8_eq xs hb,
       genCount8_eq xs hb, bmCount8_eq 16 xs hb, bmCount8_eq 32 xs hb, iceCount8_eq xs hb,
       fun a => lasxCount8_eq a xs hb, swarLatin1_eq xs hb, latin1X_eq 16 xs hb, latin1X_eq 32 xs hb,
       iceLatin1_eq xs hb, armLatin1_eq xs hb, ppcLatin1_eq xs hb, laLatin1_eq xs hb⟩,
-    fun hu => ⟨genU8of32_eq false 4 xs hu, genU8of32_eq false 8 xs hu, genU8of32_eq false 16 xs hu,
-      genU8of32_eq true 4 xs hu, genU8of32_eq true 8 xs hu, arm8of32_eq xs hu,
-      x86_16of32_eq 4 xs hu, x86_16of32_eq 8 xs hu, ice16of32_eq xs hu, gt16of32_eq xs hu⟩⟩
+    fun hu => ⟨genU8of32_eq false 4 (by decide) (by decide) xs hu, genU8of32_eq false 8 (by decide) (by decide) xs hu, genU8of32_eq false 16 (by decide) (by decide) xs hu,
+      genU8of32_eq true 4 (by decide) (by decide) xs hu, genU8of32_eq true 8 (by decide) (by decide) xs hu, arm8of32_eq xs hu,
+      x86_16of32_eq 4 (by decide) (by decide) xs hu, x86_16of32_eq 8 (by decide) (by decide) xs hu, ice16of32_eq xs hu, gt16of32_eq xs hu⟩⟩
 
 /-- The two exceptions are over-estimates: never below the per-unit sum. -/
 theorem exceptions_ge (xs : List Nat) (hu : U16 xs) :

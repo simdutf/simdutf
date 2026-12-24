@@ -16,6 +16,15 @@ simdutf_really_inline size_t count_code_points(const char16_t *in,
     uint64_t not_pair = input.not_in_range(0xDC00, 0xDFFF);
     count += count_ones(not_pair) / 2;
   }
+  if (pos != size && size >= 32) {
+    simd16x32<uint16_t> input(
+        reinterpret_cast<const uint16_t *>(in + size - 32));
+    if constexpr (!match_system(big_endian)) {
+      input.swap_bytes();
+    }
+    const uint64_t not_pair = input.not_in_range(0xDC00, 0xDFFF);
+    return count + count_ones(not_pair >> (64 - 2 * (size - pos))) / 2;
+  }
   return count +
          scalar::utf16::count_code_points<big_endian>(in + pos, size - pos);
 }

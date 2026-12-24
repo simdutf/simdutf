@@ -1387,6 +1387,14 @@ simdutf_warn_unused size_t implementation::utf16_length_from_utf32(
     count += (chunk_end - (pos - blocks * 4)) + vaddlvq_u32(acc1) +
              vaddlvq_u32(acc2) + vaddlvq_u32(acc3) + vaddlvq_u32(acc4);
   }
+  if (pos != length && length >= 4) {
+    const uint32x4_t in =
+        vld1q_u32(reinterpret_cast<const uint32_t *>(input + length - 4));
+    const uint64_t above = vget_lane_u64(
+        vreinterpret_u64_u16(vmovn_u32(vcgtq_u32(in, v_ffff))), 0);
+    const size_t rem = length - pos;
+    return count + rem + count_ones(above >> (64 - 16 * rem)) / 16;
+  }
   return count +
          scalar::utf32::utf16_length_from_utf32(input + pos, length - pos);
 }

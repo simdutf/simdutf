@@ -1380,6 +1380,14 @@ utf16_length_from_utf32_unsplit(const char32_t *input, size_t length) noexcept {
     size_t surrogate_count = (32 - count_ones(surrogate_bitmask)) / 4;
     count += 8 + surrogate_count;
   }
+  if (pos != length && length >= 8) {
+    const __m256i in =
+        _mm256_loadu_si256((const __m256i *)(input + length - 8));
+    const uint32_t bmp = static_cast<uint32_t>(_mm256_movemask_epi8(
+        _mm256_cmpeq_epi32(_mm256_and_si256(in, v_ffff0000), v_00000000)));
+    const size_t rem = length - pos;
+    return count + rem + count_ones(~bmp >> (32 - 4 * rem)) / 4;
+  }
   return count +
          scalar::utf32::utf16_length_from_utf32(input + pos, length - pos);
 }

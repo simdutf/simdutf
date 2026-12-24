@@ -49,7 +49,7 @@ template <> struct simd32<bool> {
 
 simdutf_really_inline simd32<uint32_t> operator&(const simd32<uint32_t> a,
                                                  const simd32<uint32_t> b) {
-  return __lsx_vor_v(a.value, b.value);
+  return __lsx_vand_v(a.value, b.value);
 }
 
 simdutf_really_inline simd32<bool> operator<(const simd32<uint32_t> a,
