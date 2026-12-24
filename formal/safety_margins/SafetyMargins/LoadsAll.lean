@@ -1303,7 +1303,7 @@ def allLoops : List Loop :=
 /-- Every read of every loop lies in the input under its loop test. -/
 theorem all_fit : allLoops.all (fun l => l.fits l.N) = true := by decide
 
-theorem count : allLoops.length = 76 := by decide
+theorem count : allLoops.length = 77 := by decide
 
 /-! ## Which loads set a margin
 
