@@ -1,12 +1,15 @@
 #include "simdutf.h"
 
 #include <array>
-#include <bit>
 #include <initializer_list>
 #include <utility>
 #include <vector>
 
 #include <tests/helpers/test.h>
+
+#if SIMDUTF_CPLUSPLUS23
+  #include <bit>
+#endif // SIMDUTF_CPLUSPLUS23
 
 /// a span-like class which returns int as size (not std::size_t)
 struct CustomSpan1 {
