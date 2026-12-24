@@ -1,6 +1,19 @@
 # Contributing to simdutf
 
-Thank you for your interest in contributing to **simdutf**, a high-performance library for UTF-8, UTF-16, and UTF-32 transcoding as well as other formats such as base64 using SIMD instructions. We welcome contributions to enhance the project’s speed, reliability, and usability. This guide outlines how to contribute effectively.
+## Pull requests are by invitation
+
+Thank you for your interest in this project. We only accept pull requests from
+invited collaborators: we receive more of them than we can review with care. For the
+reasons, see:
+
+> Daniel Lemire, "The pull request explosion," in *Daniel Lemire's blog*,
+> December 24, 2026, https://lemire.me/blog/2026/12/24/the-pull-request-explosion/.
+
+The project remains open source: you are free to fork it and modify it under its license.
+
+## About this guide
+
+Thank you for your interest in contributing to **simdutf**, a high-performance library for UTF-8, UTF-16, and UTF-32 transcoding as well as other formats such as base64 using SIMD instructions. We value contributions that enhance the project’s speed, reliability, and usability. This guide outlines how to contribute effectively.
 
 Please also review our [AI Usage Policy](AI_USAGE_POLICY.md).
 
@@ -18,7 +31,7 @@ Please also review our [AI Usage Policy](AI_USAGE_POLICY.md).
 
 ## Ways to Contribute
 
-You can contribute by reporting bugs, suggesting features, improving documentation, or submitting code changes.
+You can contribute by reporting bugs, suggesting features, improving documentation, or, for invited collaborators, submitting code changes.
 
 ### Reporting Bugs
 
@@ -30,7 +43,7 @@ To report a bug, open an issue on the [GitHub Issues page](https://github.com/si
 
 We prefer that you use our bug template.
 
-A compiler or static-analyzer warning is not a bug. It is possible with tools such as Visual Studio to require that rarely enabled warnings are considered errors. Do not report such cases as bugs. We do accept pull requests if you want to silence warnings issued by code analyzers, however.
+A compiler or static-analyzer warning is not a bug. It is possible with tools such as Visual Studio to require that rarely enabled warnings are considered errors. Do not report such cases as bugs. We do accept pull requests from invited collaborators to silence warnings issued by code analyzers, however.
 
 ### Suggesting Features
 
@@ -41,7 +54,7 @@ To propose a feature:
 
 ### Submitting Pull Requests
 
-To contribute code or documentation:
+Pull requests are limited to invited collaborators. To contribute code or documentation:
 1. Fork the [simdutf repository](https://github.com/simdutf/simdutf).
 2. Clone your fork:
     ```bash
