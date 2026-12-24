@@ -8,9 +8,13 @@ namespace scalar {
 namespace {
 namespace utf32_to_latin1 {
 
-inline simdutf_constexpr23 size_t convert(const char32_t *data, size_t len,
-                                          char *latin1_output) {
-  char *start = latin1_output;
+template <typename OutputPtr>
+#if SIMDUTF_CPLUSPLUS20
+  requires simdutf::detail::index_assignable_from_char<OutputPtr>
+#endif
+simdutf_constexpr23 size_t convert(const char32_t *data, size_t len,
+                                   OutputPtr latin1_output) {
+  const auto start = latin1_output;
   uint32_t utf32_char;
   size_t pos = 0;
   uint32_t too_large = 0;
@@ -27,10 +31,13 @@ inline simdutf_constexpr23 size_t convert(const char32_t *data, size_t len,
   return latin1_output - start;
 }
 
-inline simdutf_constexpr23 result convert_with_errors(const char32_t *data,
-                                                      size_t len,
-                                                      char *latin1_output) {
-  char *start{latin1_output};
+template <typename OutputPtr>
+#if SIMDUTF_CPLUSPLUS20
+  requires simdutf::detail::index_assignable_from_char<OutputPtr>
+#endif
+simdutf_constexpr23 result convert_with_errors(const char32_t *data, size_t len,
+                                               OutputPtr latin1_output) {
+  const auto start = latin1_output;
   size_t pos = 0;
   while (pos < len) {
 #if SIMDUTF_CPLUSPLUS23

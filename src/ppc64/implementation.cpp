@@ -568,7 +568,7 @@ simdutf_warn_unused size_t implementation::convert_valid_utf16be_to_utf8(
 simdutf_warn_unused size_t implementation::convert_utf32_to_latin1(
     const char32_t *buf, size_t len, char *latin1_output) const noexcept {
   return convert_impl(ppc64_convert_utf32_to_latin1<ErrorChecking::enabled>,
-                      scalar::utf32_to_latin1::convert, buf, len,
+                      scalar::utf32_to_latin1::convert<char *>, buf, len,
                       latin1_output);
 }
 
@@ -576,13 +576,14 @@ simdutf_warn_unused result implementation::convert_utf32_to_latin1_with_errors(
     const char32_t *buf, size_t len, char *latin1_output) const noexcept {
   return convert_with_errors_impl(
       ppc64_convert_utf32_to_latin1<ErrorChecking::enabled>,
-      scalar::utf32_to_latin1::convert_with_errors, buf, len, latin1_output);
+      scalar::utf32_to_latin1::convert_with_errors<char *>, buf, len,
+      latin1_output);
 }
 
 simdutf_warn_unused size_t implementation::convert_valid_utf32_to_latin1(
     const char32_t *buf, size_t len, char *latin1_output) const noexcept {
   return convert_impl(ppc64_convert_utf32_to_latin1<ErrorChecking::disabled>,
-                      scalar::utf32_to_latin1::convert, buf, len,
+                      scalar::utf32_to_latin1::convert<char *>, buf, len,
                       latin1_output);
 }
 #endif // SIMDUTF_FEATURE_UTF32 && SIMDUTF_FEATURE_LATIN1

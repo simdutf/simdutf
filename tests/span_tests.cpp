@@ -1,6 +1,8 @@
 #include "simdutf.h"
 
 #include <array>
+#include <bit>
+#include <initializer_list>
 #include <utility>
 #include <vector>
 
@@ -428,4 +430,103 @@ TEST(convert_valid_utf32_to_latin1) {
       simdutf::convert_valid_utf32_to_latin1(std::as_const(input), output);
 }
 #endif
+#if SIMDUTF_SPAN
+TEST(convert_valid_utf8_to_latin1_unsigned_output) {
+  const std::vector<char> input{'a', char(0xc3), char(0xa9)};
+  std::vector<unsigned char> output(2);
+  ASSERT_EQUAL(simdutf::convert_valid_utf8_to_latin1(input, output), 2);
+  ASSERT_EQUAL(output[0], 0x61);
+  ASSERT_EQUAL(output[1], 0xe9);
+}
+#endif
+
+#if SIMDUTF_CPLUSPLUS23
+namespace {
+template <typename byte_type> consteval bool byte_like_outputs() {
+  using simdutf::error_code;
+  constexpr std::array<char32_t, 3> utf32{U'a', U'\u00e9', U'b'};
+  constexpr std::array<char16_t, 3> utf16{u'a', 0xd800, u'b'};
+  constexpr std::array<char16_t, 3> utf16be{0x6100, 0x00d8, 0x6200};
+  constexpr std::array<char16_t, 3> utf16le{u'a', 0xd800, u'b'};
+  const auto is = [](const auto &output, std::initializer_list<int> expected) {
+    size_t i = 0;
+    for (int value : expected) {
+      if (static_cast<unsigned char>(output[i++]) != value) {
+        return false;
+      }
+    }
+    return true;
+  };
+  std::array<byte_type, 8> output{};
+  if (simdutf::convert_utf32_to_latin1(utf32, output) != 3 ||
+      !is(output, {0x61, 0xe9, 0x62})) {
+    return false;
+  }
+  output = {};
+  const auto r = simdutf::convert_utf32_to_latin1_with_errors(utf32, output);
+  if (r.error != error_code::SUCCESS || r.count != 3 ||
+      !is(output, {0x61, 0xe9, 0x62})) {
+    return false;
+  }
+  output = {};
+  if (simdutf::convert_utf16_to_utf8_with_replacement(utf16, output) != 5 ||
+      !is(output, {0x61, 0xef, 0xbf, 0xbd, 0x62})) {
+    return false;
+  }
+  constexpr std::array<char8_t, 4> utf8{u8'a', 0xc3, 0xa9, u8'b'};
+  output = {};
+  const auto s = simdutf::convert_utf8_to_latin1_with_errors(utf8, output);
+  if (s.error != error_code::SUCCESS || s.count != 3 ||
+      !is(output, {0x61, 0xe9, 0x62})) {
+    return false;
+  }
+  output = {};
+  if (simdutf::convert_valid_utf8_to_latin1(utf8, output) != 3 ||
+      !is(output, {0x61, 0xe9, 0x62})) {
+    return false;
+  }
+  if constexpr (std::endian::native == std::endian::little) {
+    output = {};
+    if (simdutf::convert_utf16le_to_utf8_with_replacement(utf16le, output) !=
+            5 ||
+        !is(output, {0x61, 0xef, 0xbf, 0xbd, 0x62})) {
+      return false;
+    }
+    output = {};
+    if (simdutf::convert_utf16be_to_utf8_with_replacement(utf16be, output) !=
+            5 ||
+        !is(output, {0x61, 0xef, 0xbf, 0xbd, 0x62})) {
+      return false;
+    }
+  }
+  return true;
+}
+static_assert(byte_like_outputs<char>());
+static_assert(byte_like_outputs<unsigned char>());
+static_assert(byte_like_outputs<signed char>());
+
+template <size_t N> consteval bool utf8_with_errors() {
+  std::array<char, N> input;
+  input.fill('a');
+  auto r = simdutf::validate_utf8_with_errors(input);
+  if (r.error != simdutf::error_code::SUCCESS || r.count != N) {
+    return false;
+  }
+  for (size_t i = 0; i < N; i++) {
+    input[i] = char(0xff);
+    r = simdutf::validate_utf8_with_errors(input);
+    if (r.error != simdutf::error_code::HEADER_BITS || r.count != i) {
+      return false;
+    }
+    input[i] = 'a';
+  }
+  return true;
+}
+static_assert(utf8_with_errors<15>());
+static_assert(utf8_with_errors<16>());
+static_assert(utf8_with_errors<17>());
+static_assert(utf8_with_errors<40>());
+} // namespace
+#endif // SIMDUTF_CPLUSPLUS23
+
 TEST_MAIN

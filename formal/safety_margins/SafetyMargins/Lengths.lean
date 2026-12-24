@@ -25,8 +25,8 @@ files that need them:
 
 `utf16_length_from_latin1`, `utf32_length_from_latin1`,
 `latin1_length_from_utf16` and `latin1_length_from_utf32` return `length`
-(include/simdutf/implementation.h:1082-1085, :1095-1098, :3875-3878,
-:3888-3891): weight 1 per unit (`trivial_lengths`).
+(include/simdutf/implementation.h:1082-1085, :1095-1098, :3883-3886,
+:3896-3899): weight 1 per unit (`trivial_lengths`).
 
 This file holds what the other `Lengths*.lean` files share:
 
@@ -101,7 +101,7 @@ theorem g_u16 {xs : List Nat} (h : U16 xs) (j : Nat) : g xs j < 65536 := g_lt_of
 theorem g_u32 {xs : List Nat} (h : U32 xs) (j : Nat) : g xs j < 2 ^ 32 := g_lt_of h (by decide) j
 
 /-- The four length functions that return `length`
-(include/simdutf/implementation.h:1082-1085, :1095-1098, :3875-3878, :3888-3891):
+(include/simdutf/implementation.h:1082-1085, :1095-1098, :3883-3886, :3896-3899):
 the per-unit sum of the weight 1. -/
 theorem trivial_lengths (xs : List Nat) : xs.length = L (xs.map fun _ => 1) :=
   (L_map_one xs).symm
@@ -309,10 +309,10 @@ def sc8of16 (u : Nat) : Nat :=
 /-- include/simdutf/scalar/utf16.h:223-233 and :195-204 (`count_code_points`). -/
 def sc32of16 (u : Nat) : Nat := ind (u &&& 0xFC00 != 0xDC00)
 
-/-- include/simdutf/scalar/utf8.h:452-467 (`count_code_points`). -/
+/-- include/simdutf/scalar/utf8.h:457-472 (`count_code_points`). -/
 def scCount8 (b : Nat) : Nat := ind (decide (i8 b > -65))
 
-/-- include/simdutf/scalar/utf8.h:469-484 (`utf16_length_from_utf8`). -/
+/-- include/simdutf/scalar/utf8.h:474-489 (`utf16_length_from_utf8`). -/
 def sc16of8 (b : Nat) : Nat := ind (decide (i8 b > -65)) + ind (decide (b ≥ 240))
 
 /-- include/simdutf/scalar/utf32.h:53-65 (`utf8_length_from_utf32`). -/
