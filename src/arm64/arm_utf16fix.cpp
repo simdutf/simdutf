@@ -388,6 +388,106 @@ simdutf_never_inline void utf16fix_repair_rest(const char16_t *in, size_t n,
 }
 
 template <endianness big_endian>
+simdutf_really_inline uint8x16_t utf16fix_copy_16(const char16_t *in,
+                                                  char16_t *out,
+                                                  uint8x16_t mismatches,
+                                                  uint8x16_t &prev_lead) {
+  const uint8x16_t a = vld1q_u8(reinterpret_cast<const uint8_t *>(in));
+  const uint8x16_t b = vld1q_u8(reinterpret_cast<const uint8_t *>(in + 8));
+  vst1q_u8(reinterpret_cast<uint8_t *>(out), a);
+  vst1q_u8(reinterpret_cast<uint8_t *>(out + 8), b);
+  const uint8x16_t top =
+      vandq_u8(utf16fix_high_bytes<big_endian>(a, b), vdupq_n_u8(0xfc));
+  const uint8x16_t lead = vceqq_u8(top, vdupq_n_u8(0xd8));
+  const uint8x16_t low = vceqq_u8(top, vdupq_n_u8(0xdc));
+  mismatches = vabaq_u8(mismatches, vextq_u8(prev_lead, lead, 15), low);
+  prev_lead = lead;
+  return mismatches;
+}
+
+template <endianness big_endian>
+simdutf_really_inline bool utf16fix_copy_pairs(const char16_t *in,
+                                               char16_t *out, size_t blocks,
+                                               uint8x16_t &prev_lead) {
+  uint8x16_t e0 = vdupq_n_u8(0);
+  uint8x16_t e1 = e0, e2 = e0, e3 = e0;
+  for (size_t b = 0; b < blocks; b++, in += 64, out += 64) {
+    e0 = utf16fix_copy_16<big_endian>(in, out, e0, prev_lead);
+    e1 = utf16fix_copy_16<big_endian>(in + 16, out + 16, e1, prev_lead);
+    e2 = utf16fix_copy_16<big_endian>(in + 32, out + 32, e2, prev_lead);
+    e3 = utf16fix_copy_16<big_endian>(in + 48, out + 48, e3, prev_lead);
+  }
+  return !veq_non_zero(vorrq_u8(vorrq_u8(e0, e1), vorrq_u8(e2, e3)));
+}
+
+template <endianness big_endian>
+simdutf_never_inline void utf16fix_copy_long(const char16_t *in, size_t n,
+                                             char16_t *out) {
+  constexpr size_t calm_units = 2048;
+  constexpr size_t max_run = 16;
+  constexpr size_t max_patience = 512;
+  size_t i = 0;
+  size_t calm = 0;
+  size_t seen = 0;
+  size_t patience = 4;
+  int pair_blocks = 0;
+  uint8x16_t prev_lead = vdupq_n_u8(0);
+  while (n - i >= 64) {
+    const utf16fix_status status = utf16fix_block64<big_endian, false>(
+        out + i, in + i, prev_lead, pair_blocks);
+    if (status == utf16fix_status::many) {
+      i = utf16fix_repair<big_endian>(out, in, i, n);
+      prev_lead = utf16fix_lead_before<big_endian>(out + i);
+      calm = i + calm_units;
+      continue;
+    }
+    i += 64;
+    if (status == utf16fix_status::fixed) {
+      calm = i + calm_units;
+      continue;
+    }
+    if (pair_blocks != 8) {
+      continue;
+    }
+    const size_t since = i - seen;
+    seen = i;
+    if (since > 640 || i < calm) {
+      patience = 4;
+      continue;
+    }
+    patience *= 4;
+    patience = patience < max_patience ? patience : max_patience;
+    size_t left = (n - i) / 64;
+    left = left < patience ? left : patience;
+    pair_blocks = 0;
+    size_t longest = 4;
+    while (left != 0) {
+      const size_t run = left < longest ? left : longest;
+      longest = longest < max_run ? longest * 2 : max_run;
+      uint8x16_t lead = prev_lead;
+      if (!utf16fix_copy_pairs<big_endian>(in + i, out + i, run, lead)) {
+        calm = i + calm_units;
+        pair_blocks = int(run);
+        break;
+      }
+      prev_lead = lead;
+      i += run * 64;
+      left -= run;
+    }
+    seen = i;
+  }
+  for (; i + 16 < n; i += 16) {
+    utf16fix_block<big_endian, false>(out + i, in + i);
+  }
+  if (i < n) {
+    utf16fix_block<big_endian, false>(out + n - 16, in + n - 16);
+  }
+  if (scalar::utf16::is_high_surrogate<big_endian>(out[n - 1])) {
+    out[n - 1] = scalar::utf16::replacement<big_endian>();
+  }
+}
+
+template <endianness big_endian>
 void utf16fix_neon_64bits(const char16_t *in, size_t n, char16_t *out) {
   if (n < 17) {
     return scalar::utf16::to_well_formed_utf16<big_endian>(in, n, out);
@@ -397,6 +497,9 @@ void utf16fix_neon_64bits(const char16_t *in, size_t n, char16_t *out) {
       return utf16fix_in_place_long<big_endian>(out, n);
     }
     return utf16fix_rest<big_endian, true, false>(in, n, out, 0, vdupq_n_u8(0));
+  }
+  if (n >= 1024) {
+    return utf16fix_copy_long<big_endian>(in, n, out);
   }
   utf16fix_rest<big_endian, false, false>(in, n, out, 0, vdupq_n_u8(0));
 }

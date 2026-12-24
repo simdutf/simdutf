@@ -271,7 +271,7 @@ loads of 8 units at `in + 8 k` (:202-209) and as many stores at `out + 8 k`
 (:212-219); with one wrong unit `r < 64`, a read of `in[r]` (:268) and a write
 of `out[r - 1]` or `out[r]` (:269); with several, `utf16fix_repair`
 (`repairAcc`). There is no lookback load: the carry is `prev_lead`, which
-starts at 0 (:399, :401). So at `p = 0` nothing is written to `out[-1]`
+starts at 0 (:434, :499, :504). So at `p = 0` nothing is written to `out[-1]`
 (`first_lane`). -/
 def block64Acc (p : Nat) : List Acc :=
   ((List.range 8).flatMap fun k =>
@@ -344,9 +344,9 @@ def fix64Acc (n p : Nat) : List Acc := block64Acc p ++ repairAcc n p
 theorem fix64Acc_inB {n p : Nat} (h2 : p + 64 ≤ n) : AllInB n (fix64Acc n p) :=
   allInB_append (block64Acc_inB h2) (repairAcc_inB h2)
 
-/-- `utf16fix_neon_64bits`, src/arm64/arm_utf16fix.cpp:391-402, with
+/-- `utf16fix_neon_64bits`, src/arm64/arm_utf16fix.cpp:491-505, with
 `utf16fix_rest` (:349-380) and `utf16fix_repair_rest` (:383-388): scalar for
-`n < 17` (:392-394); otherwise blocks of 64 at `i = 0, 64, ...` while
+`n < 17` (:492-494); otherwise blocks of 64 at `i = 0, 64, ...` while
 `i + 64 <= n` (:354, written here `i + 64 < n + 1`; `utf16fix_repair` advances
 by whole blocks); if there was none, `out[0]` and `i = 1` (:366-370); blocks of
 16 while `i + 16 < n` (:371); the final 16-unit block at `n - 16` when `i < n`
@@ -399,6 +399,35 @@ theorem arm64_inPlace_inBounds (n : Nat) (ps rs qs : List Nat) (h : 1024 ≤ n)
     simp at ha
     subst ha
     simp [Acc.InB]; omega
+  · apply allInB_flatMap
+    intro q hm
+    have := hq q hm
+    exact blockAcc_inB (by omega) (by omega)
+  · exact finalBlock_inB (by omega)
+  · exact tailAcc_inB (by omega)
+
+/-- `utf16fix_neon_64bits` out of place with `n ≥ 1024`, `utf16fix_copy_long`
+(src/arm64/arm_utf16fix.cpp:424-488): blocks of 64 at `i` while `n - i >= 64` (:435-439),
+and runs of `run` blocks of 64, at most `(n - i) / 64` in all (:460, :465), which are loaded
+and stored in full (:395-398, :414-418). Then blocks of 16 while `i + 16 < n` (:479), the
+final block (:483), and `out[n - 1]` (:485-486). The positions depend on the data: `ps` (blocks), `rs` (64 units of a run) and
+`qs` (blocks of 16, after at least one block of 64) are any lists that satisfy these
+tests. -/
+def arm64CopyAcc (n : Nat) (ps rs qs : List Nat) : List Acc :=
+  ps.flatMap (fix64Acc n) ++ rs.flatMap (fun (r : Nat) => [⟨.inp, r, 64⟩, ⟨.out, r, 64⟩]) ++
+    qs.flatMap (fun (q : Nat) => blockAcc 16 q) ++ blockAcc 16 ((n : Int) - 16) ++ tailAcc n
+
+theorem arm64_copy_inBounds (n : Nat) (ps rs qs : List Nat) (h : 1024 ≤ n)
+    (hp : ∀ p ∈ ps, p + 64 ≤ n) (hr : ∀ r ∈ rs, r + 64 ≤ n)
+    (hq : ∀ q ∈ qs, 64 ≤ q ∧ q + 16 < n) : AllInB n (arm64CopyAcc n ps rs qs) := by
+  unfold arm64CopyAcc
+  refine allInB_append (allInB_append (allInB_append (allInB_append ?_ ?_) ?_) ?_) ?_
+  · exact allInB_flatMap fun p hm => fix64Acc_inB (hp p hm)
+  · apply allInB_flatMap
+    intro r hm a ha
+    have := hr r hm
+    simp at ha
+    rcases ha with rfl | rfl <;> simp [Acc.InB] <;> omega
   · apply allInB_flatMap
     intro q hm
     have := hq q hm
