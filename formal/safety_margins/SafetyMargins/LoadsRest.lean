@@ -342,11 +342,11 @@ def v_utf16_ascii : Loop := { B := 32, m := 0, strict := false, loads := [(0, 32
 theorem as_ascii_test (pos size : Nat) (hm : pos % 32 = 0) (h : pos < size / 32 * 32) :
     pos + 32 ≤ size := by omega
 
-/-- `validate_utf16_blocks`, haswell only (src/haswell/implementation.cpp:259),
-src/generic/utf16/validate_utf16_blocks.h:26-76, with `N = 16` units per
+/-- `validate_utf16_blocks`, haswell only (src/haswell/implementation.cpp:266),
+src/generic/utf16/validate_utf16_blocks.h:26-80, with `N = 16` units per
 register: the head block at `input + 1` (:41-43) and the loop
 `i + 64 < size` (:53), whose blocks load at `p + j N` and `p + j N - 1` (:16-17,
-:58) and read `p[64]` (:71). `i ≥ 1` keeps `p - 1` inside. -/
+:58) and read `p[64]` (:75). `i ≥ 1` keeps `p - 1` inside. -/
 def v_utf16_blocks : Loop :=
   { B := 64, m := 0, strict := true,
     loads := [(0, 16), (16, 16), (32, 16), (48, 16), (15, 16), (31, 16), (47, 16), (64, 1)],

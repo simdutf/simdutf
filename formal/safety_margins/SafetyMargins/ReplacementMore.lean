@@ -1307,7 +1307,7 @@ def tailRepl (xs : List Nat) (P count1 mism1 : Nat) : Nat :=
 /-- **The generic `utf8_length_from_utf16_with_replacement`**
 (src/generic/utf16/utf8_length_from_utf16_bytemask.h:87-194; westmere
 `N = 8`, haswell `N = 16`, src/westmere/implementation.cpp:1169-1179,
-src/haswell/implementation.cpp:1219-1229) on the units after the byte swap.
+src/haswell/implementation.cpp:1226-1236) on the units after the byte swap.
 The loop runs `(size - 1) / N` times
 (src/generic/utf16/utf8_length_from_utf16_bytemask.h:117). -/
 def bytemask (N : Nat) (xs : List Nat) : Nat :=
@@ -1823,7 +1823,7 @@ theorem via_scalar (xs : List Nat) (pos out : Nat) (h : Via xs pos out)
   exact Via.surrogate pos out _ _ h a b c
 
 /-- **A1, vector part + scalar tail.** The `_with_details` wrappers
-(src/westmere/implementation.cpp:668-687, src/haswell/implementation.cpp:742-761,
+(src/westmere/implementation.cpp:668-687, src/haswell/implementation.cpp:749-768,
 src/arm64/implementation.cpp:723-741, src/icelake/implementation.cpp:1413-1427)
 finish with the scalar `convert_with_errors` on `buf + count`. If the vector
 part stopped at `q` having converted a prefix with no unpaired surrogate,

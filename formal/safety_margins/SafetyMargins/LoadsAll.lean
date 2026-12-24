@@ -396,7 +396,7 @@ theorem haswell_swap16_tied :
     haswell_swap16.N = need 32 0 false ∧ haswell_swap16.Reads (need 32 0 false) :=
   ⟨Arch.Haswell.cur_swap16, rfl, reads_of_fits _ _ (by decide)⟩
 
-/-- src/haswell/avx2_utf16fix.cpp:157 and :163, `for (i = 1; i + 16 < n; i += 16)`:
+/-- src/haswell/avx2_utf16fix.cpp:177 and :183, `for (i = 1; i + 16 < n; i += 16)`:
 16 units at `in` and, behind the cursor, at `in - 1`
 (`Utf16Fix.haswellAcc`). -/
 def haswell_utf16fix : Loop :=
