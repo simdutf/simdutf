@@ -195,10 +195,10 @@ theorem scalar_inBounds (n : Nat) : AllInB n (scalarAcc n) := by
 
 /-! ## Westmere -/
 
-/-- `utf16fix_sse`, src/westmere/sse_utf16fix.cpp:52-82: scalar for `n < 9`
-(line 56); otherwise `out[0]` (line 61), blocks of 8 at `i = 1, 9, ...` while
-`i + 8 < n` (lines 66, 72), the final block at `n - 8` (lines 70, 76), and
-`out[n - 1]` (line 79). The block, lines 9-50, loads `in - 1` and `in`
+/-- `utf16fix_sse`, src/westmere/sse_utf16fix.cpp:102-133: scalar for `n < 9`
+(line 106); otherwise `out[0]` (line 111), blocks of 8 at `i = 1, 9, ...` while
+`i + 8 < n` (lines 117, 123), the final block at `n - 8` (lines 121, 127), and
+`out[n - 1]` (line 130). The block, lines 9-50, loads `in - 1` and `in`
 (16 bytes each, lines 20-21), rewrites `out[-1]` (lines 40-41) and stores 8
 units at `out` (lines 46, 48). -/
 def westmereAcc (n : Nat) : List Acc :=
@@ -209,6 +209,34 @@ theorem westmere_inBounds (n : Nat) : AllInB n (westmereAcc n) := by
   split
   · exact scalar_inBounds n
   · exact fixAcc_inB (by omega)
+
+/-- `utf16fix_sse` in place, `n ≥ 9`: `utf16fix_in_place_sse`
+(src/westmere/sse_utf16fix.cpp:85) screens 64 units at `i` while `i + 64 < n`
+(line 90; the loads are in `utf16_high_bytes_sse`, lines 54-55), reads `buf[i - 1]`
+(line 89), and runs blocks of 8 while `i + 8 < n` (line 95); line 117 does the
+rest. The positions depend on the data, so `ps` and `qs` are any lists that
+satisfy these tests. -/
+def westmereInPlaceAcc (n : Nat) (ps qs : List Nat) : List Acc :=
+  headAcc ++ ps.flatMap (fun p => [⟨.inp, (p : Int) - 1, 1⟩, ⟨.inp, p, 64⟩]) ++
+    qs.flatMap (fun (q : Nat) => blockAcc 8 q) ++ blockAcc 8 ((n : Int) - 8) ++ tailAcc n
+
+theorem westmere_inPlace_inBounds (n : Nat) (ps qs : List Nat) (h : 9 ≤ n)
+    (hp : ∀ p ∈ ps, 1 ≤ p ∧ p + 64 < n)
+    (hq : ∀ q ∈ qs, 1 ≤ q ∧ q + 8 < n) : AllInB n (westmereInPlaceAcc n ps qs) := by
+  unfold westmereInPlaceAcc
+  refine allInB_append (allInB_append (allInB_append (allInB_append ?_ ?_) ?_) ?_) ?_
+  · exact headAcc_inB (by omega)
+  · apply allInB_flatMap
+    intro p hm a ha
+    have := hp p hm
+    simp at ha
+    rcases ha with rfl | rfl <;> simp [Acc.InB] <;> omega
+  · apply allInB_flatMap
+    intro q hm
+    have := hq q hm
+    exact blockAcc_inB (by omega) (by omega)
+  · exact finalBlock_inB (by omega)
+  · exact tailAcc_inB (by omega)
 
 /-! ## Haswell -/
 

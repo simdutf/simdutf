@@ -245,7 +245,7 @@ theorem westmere_changeEndianness_tied :
     westmere_changeEndianness.N = need 32 0 false ∧ westmere_changeEndianness.Reads (need 32 0 false) :=
   ⟨Arch.Westmere.cur_changeEndianness, rfl, reads_of_fits _ _ (by decide)⟩
 
-/-- src/westmere/sse_utf16fix.cpp:66 and :72, `for (i = 1; i + 8 < n; i += 8)`:
+/-- src/westmere/sse_utf16fix.cpp:117 and :123, `for (i = 1; i + 8 < n; i += 8)`:
 the block loads 8 units at `in` and, behind the cursor, 8 units at `in - 1`
 (`Utf16Fix.westmereAcc`). The cursor is at least 1. -/
 def westmere_utf16fix : Loop :=

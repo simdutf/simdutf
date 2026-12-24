@@ -50,6 +50,56 @@ simdutf_really_inline void utf16fix_block_sse(char16_t *out,
 }
 
 template <endianness big_endian>
+simdutf_really_inline __m128i utf16_high_bytes_sse(const char16_t *in) {
+  const __m128i a = _mm_loadu_si128((const __m128i *)in);
+  const __m128i b = _mm_loadu_si128((const __m128i *)(in + 8));
+  if (match_system(big_endian)) {
+    return _mm_packus_epi16(_mm_srli_epi16(a, 8), _mm_srli_epi16(b, 8));
+  }
+  const __m128i low = _mm_set1_epi16(0xff);
+  return _mm_packus_epi16(_mm_and_si128(a, low), _mm_and_si128(b, low));
+}
+
+template <endianness big_endian>
+simdutf_really_inline bool utf16_is_well_formed_64(const char16_t *in,
+                                                   __m128i &prev_lead) {
+  const __m128i fc = _mm_set1_epi8(char(0xfc));
+  const __m128i d8 = _mm_set1_epi8(char(0xd8));
+  const __m128i dc = _mm_set1_epi8(char(0xdc));
+  __m128i prev = prev_lead;
+  __m128i err = _mm_setzero_si128();
+  for (size_t j = 0; j < 64; j += 16) {
+    const __m128i top =
+        _mm_and_si128(utf16_high_bytes_sse<big_endian>(in + j), fc);
+    const __m128i lead = _mm_cmpeq_epi8(top, d8);
+    const __m128i trail = _mm_cmpeq_epi8(top, dc);
+    err = _mm_or_si128(err,
+                       _mm_xor_si128(_mm_alignr_epi8(lead, prev, 15), trail));
+    prev = lead;
+  }
+  prev_lead = prev;
+  return _mm_testz_si128(err, err) != 0;
+}
+
+template <endianness big_endian>
+simdutf_really_inline size_t utf16fix_in_place_sse(char16_t *buf, size_t n) {
+  size_t i = 1;
+  while (i + 64 < n) {
+    __m128i prev_lead = _mm_set1_epi8(
+        scalar::utf16::is_high_surrogate<big_endian>(buf[i - 1]) ? -1 : 0);
+    while (i + 64 < n &&
+           utf16_is_well_formed_64<big_endian>(buf + i, prev_lead)) {
+      i += 64;
+    }
+    const size_t stop = i + 512;
+    for (; i + 8 < n && i < stop; i += 8) {
+      utf16fix_block_sse<big_endian, true>(buf + i, buf + i);
+    }
+  }
+  return i;
+}
+
+template <endianness big_endian>
 void utf16fix_sse(const char16_t *in, size_t n, char16_t *out) {
   const char16_t replacement = scalar::utf16::replacement<big_endian>();
   size_t i;
@@ -63,7 +113,8 @@ void utf16fix_sse(const char16_t *in, size_t n, char16_t *out) {
 
   /* duplicate code to have the compiler specialise utf16fix_block() */
   if (in == out) {
-    for (i = 1; i + 8 < n; i += 8) {
+    i = utf16fix_in_place_sse<big_endian>(out, n);
+    for (; i + 8 < n; i += 8) {
       utf16fix_block_sse<big_endian, true>(out + i, in + i);
     }
 
