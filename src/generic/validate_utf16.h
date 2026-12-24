@@ -66,7 +66,7 @@ const result validate_utf16_with_errors(const char16_t *input, size_t size) {
   using mask_t = std::conditional_t<N == 32, uint32_t, uint16_t>;
   constexpr mask_t all = mask_t(~mask_t(0));
 
-  while (input + N <= end) {
+  while (size_t(end - input) >= N) {
     // 0. Load data: since the validation takes into account only higher
     //    byte of each word, we compress the two vectors into one which
     //    consists only the higher bytes.
