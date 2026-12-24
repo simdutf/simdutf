@@ -246,18 +246,18 @@ theorem haswell_inBounds (n : Nat) : AllInB n (haswellAcc n) := by
 
 /-! ## Blocks of four registers (Westmere, Haswell) -/
 
-/-- `to_well_formed_blocks`, src/generic/utf16/to_well_formed_blocks.h:213-230,
+/-- `to_well_formed_blocks`, src/generic/utf16/to_well_formed_blocks.h:275-293,
 for `n ≥ B`, with blocks of `B` = 32 (westmere) or 64 (haswell) units.
 Screening loads and stores one block at `q`, for `q + B ≤ n`
-(src/generic/utf16/to_well_formed_blocks.h:216) and at `n - B` (line 222). For
+(src/generic/utf16/to_well_formed_blocks.h:279) and at `n - B` (line 285). For
 `n ≥ 5 B`, `to_well_formed_blocks_from` reads the first two and the last two
-units (lines 138-147), writes the first and the last one (lines 205-206), and
-runs blocks at `p`, for `1 ≤ p` and `p + B ≤ n - 1` (lines 149-151, 187), and
-at `n - 1 - B` (line 196). Those load `in[p - 1, p + B + 1)`, the units before
-and after the block included (lines 50-53, 96-99, 110-111), write
-`out[p - 1]` (lines 71, 123) and store `out[p, p + B)` (line 113). Block `k` of
-a run is at `p = i + k B` (`run_block`). `qs` and `ps` are any lists of
-positions that satisfy these tests. -/
+units (lines 224-233), writes the first and the last one (lines 268-269), and
+runs blocks at `p`, for `1 ≤ p` and `p + B ≤ n - 1` (lines 180, 187, 198,
+237-238, 250), and at `n - 1 - B` (line 259). Those load
+`in[p - 1, p + B + 1)`, the units before and after the block included (lines 50-53, 87-93, 119-122, 133-134), write
+`out[p - 1]` (lines 75, 95, 146) and store `out[p, p + B)` (lines 55-56, 88,
+136). Block `k` of a run is at `p = i + k B` (`run_block`). `qs` and `ps` are
+any lists of positions that satisfy these tests. -/
 def blocksAcc (B n : Nat) (qs ps : List Nat) : List Acc :=
   qs.flatMap (fun (q : Nat) => [⟨.inp, q, B⟩, ⟨.out, q, B⟩]) ++
     [⟨.inp, (n : Int) - B, B⟩, ⟨.out, (n : Int) - B, B⟩] ++

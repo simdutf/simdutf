@@ -33,7 +33,7 @@ simdutf_really_inline bool copy_if_no_surrogate(const char16_t *in,
 
 // Replaces the lone surrogates of the pairs that end in the blocks, one by one,
 // and counts them. Stops where there are many. Returns how many units are done.
-template <endianness big_endian>
+template <endianness big_endian, bool copy>
 simdutf_really_inline size_t patch_lone_surrogates(const char16_t *in,
                                                    char16_t *out, size_t blocks,
                                                    size_t &count) {
@@ -51,6 +51,10 @@ simdutf_really_inline size_t patch_lone_surrogates(const char16_t *in,
     const simd16<uint16_t> current_0(in + j);
     const simd16<uint16_t> before_1(in + j + N - 1);
     const simd16<uint16_t> current_1(in + j + N);
+    if (copy) {
+      current_0.store(reinterpret_cast<uint16_t *>(out + j));
+      current_1.store(reinterpret_cast<uint16_t *>(out + j + N));
+    }
     const simd16<bool> mismatch_0 =
         ((before_0 & fc) == high) ^ ((current_0 & fc) == low);
     const simd16<bool> mismatch_1 =
@@ -74,6 +78,25 @@ simdutf_really_inline size_t patch_lone_surrogates(const char16_t *in,
     }
   }
   return blocks * utf16_block;
+}
+
+// The same for one block, no matter how many there are. Returns the count.
+template <endianness big_endian, bool in_place>
+simdutf_really_inline size_t patch_block(const char16_t *in, char16_t *out) {
+  const char16_t replacement = scalar::utf16::replacement<big_endian>();
+  uint64_t carry = scalar::utf16::is_high_surrogate<big_endian>(in[-1]);
+  copy_blocks<in_place>(in, out, 1);
+  uint64_t bits =
+      utf16_unpaired_in_block<big_endian>(in, carry) >> (64 - utf16_block);
+  size_t count = 0;
+  while (bits != 0) {
+    const size_t k = size_t(trailing_zeroes(bits));
+    const bool low_is_lone = scalar::utf16::is_low_surrogate<big_endian>(in[k]);
+    *(out + k - (low_is_lone ? 0 : 1)) = replacement;
+    bits &= bits - 1;
+    count++;
+  }
+  return count;
 }
 
 // Writes the blocks with every lone surrogate replaced, without any branch that
@@ -124,6 +147,71 @@ simdutf_really_inline void replace_lone_high_before(const char16_t *in,
   }
 }
 
+// Continues from i, after a run of blocks that has lone surrogates and that is
+// copied already, for as long as there are some in each run. Returns the index
+// after the blocks that are done.
+template <endianness big_endian, bool in_place>
+simdutf_never_inline size_t repair_blocks(const char16_t *in, char16_t *out,
+                                          size_t i, size_t end, size_t blocks) {
+  constexpr size_t replace_run = 8;
+  constexpr size_t patch_run = 16;
+  constexpr size_t max_patched_in_block = 2;
+  constexpr size_t min_clean = 64;
+  constexpr size_t max_backoff = 7;
+  size_t backoff = 0;
+  size_t skipped = 0;
+  size_t count = 0;
+  size_t done =
+      patch_lone_surrogates<big_endian, false>(in + i, out + i, blocks, count);
+  while (true) {
+    i += done;
+    bool many = done < blocks * utf16_block ||
+                (count > blocks && count > max_patched_in_block);
+    if (count == 0 && !many) {
+      return i;
+    }
+    bool clean = false;
+    if (!many && skipped != 0) {
+      skipped--;
+    } else {
+      if (many) {
+        replace_lone_high_before<big_endian>(in, out, i);
+      }
+      while (many && i + utf16_block <= end) {
+        const size_t left = (end - i) / utf16_block;
+        blocks = left < replace_run ? left : replace_run;
+        many = replace_lone_surrogates<big_endian>(in + i, out + i, blocks);
+        i += blocks * utf16_block;
+      }
+      const size_t start = i;
+      while (i + utf16_block <= end &&
+             copy_if_no_surrogate<big_endian, in_place>(in + i, out + i)) {
+        i += utf16_block;
+      }
+      if (i != start) {
+        replace_lone_high_before<big_endian>(in, out, start);
+      }
+      clean = i - start >= min_clean;
+      skipped = clean ? 0 : backoff;
+      backoff = clean ? 0 : (backoff < max_backoff ? 2 * backoff + 1 : backoff);
+    }
+    const size_t left = (end - i) / utf16_block;
+    if (left == 0) {
+      return i;
+    }
+    count = 0;
+    if (clean) {
+      blocks = 1;
+      done = utf16_block;
+      count = patch_block<big_endian, in_place>(in + i, out + i);
+    } else {
+      blocks = left < patch_run ? left : patch_run;
+      done = patch_lone_surrogates<big_endian, !in_place>(in + i, out + i,
+                                                          blocks, count);
+    }
+  }
+}
+
 // Continues from i, before which there are no surrogates. The size must be at
 // least to_well_formed_surrogates_min_size.
 template <endianness big_endian, bool in_place>
@@ -132,8 +220,6 @@ simdutf_never_inline void to_well_formed_blocks_from(const char16_t *in,
                                                      size_t i) {
   constexpr size_t min_run = 2;
   constexpr size_t max_run = 16;
-  constexpr size_t replace_run = 8;
-  constexpr size_t patch_run = 16;
   const char16_t replacement = scalar::utf16::replacement<big_endian>();
   const bool first_is_lone =
       scalar::utf16::is_low_surrogate<big_endian>(in[0]) ||
@@ -149,37 +235,14 @@ simdutf_never_inline void to_well_formed_blocks_from(const char16_t *in,
   i = i == 0 ? 1 : i;
   size_t run = min_run;
   while (i + utf16_block <= end) {
-    size_t left = (end - i) / utf16_block;
-    size_t blocks = left < run ? left : run;
+    const size_t left = (end - i) / utf16_block;
+    const size_t blocks = left < run ? left : run;
     const bool paired =
         utf16_all_paired<big_endian, !in_place>(in + i, blocks, out + i);
     run = paired && run * 4 < max_run ? run * 4 : max_run;
     if (!paired) {
       run = min_run;
-      while (true) {
-        size_t count = 0;
-        const size_t done =
-            patch_lone_surrogates<big_endian>(in + i, out + i, blocks, count);
-        i += done;
-        left = (end - i) / utf16_block;
-        if (done < blocks * utf16_block || count > blocks) {
-          replace_lone_high_before<big_endian>(in, out, i);
-          bool lone = true;
-          while (lone && left != 0) {
-            blocks = left < replace_run ? left : replace_run;
-            lone = replace_lone_surrogates<big_endian>(in + i, out + i, blocks);
-            i += blocks * utf16_block;
-            left -= blocks;
-          }
-        } else if (count == 0) {
-          break;
-        }
-        if (left == 0) {
-          break;
-        }
-        blocks = left < patch_run ? left : patch_run;
-        copy_blocks<in_place>(in + i, out + i, blocks);
-      }
+      i = repair_blocks<big_endian, in_place>(in, out, i, end, blocks);
     } else {
       i += blocks * utf16_block;
     }
