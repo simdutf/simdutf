@@ -7,10 +7,10 @@ struct utf8_vector_ops {
   static constexpr size_t vectors_per_block = 2;
   static constexpr bool align = true;
   // Shorter inputs are left to the other validator.
-  static constexpr size_t min_length = 1024;
+  static constexpr size_t min_length = 512;
   static constexpr size_t max_single_pass = 0;
   // How many non-ASCII blocks in a row start a run, and the length of runs.
-  static constexpr size_t streak_to_run = 5;
+  static constexpr size_t streak_to_run = 1;
   static constexpr size_t first_run = 2;
   static constexpr size_t max_run = 4;
   using vec = simd8<uint8_t>;
