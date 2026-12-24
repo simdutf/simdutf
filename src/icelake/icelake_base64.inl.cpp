@@ -994,7 +994,7 @@ simdutf_warn_unused size_t icelake_binary_length_from_base64(const char *input,
   size_t padding = 0;
   size_t pos = length;
   while (pos > 0 && padding < 2) {
-    char c = input[--pos];
+    const int8_t c = int8_t(input[--pos]);
     if (c == '=') {
       padding++;
     } else if (c > ' ') {

@@ -831,7 +831,7 @@ simdutf_warn_unused size_t avx2_binary_length_from_base64(const char *input,
           count_ones(avx2_above_space_mask(end - 32, spaces) >> (32 - rest));
     } else {
       do {
-        count += (*ptr > 0x20) ? 1 : 0;
+        count += (int8_t(*ptr) > 0x20) ? 1 : 0;
       } while (++ptr != end);
     }
   }
@@ -839,7 +839,7 @@ simdutf_warn_unused size_t avx2_binary_length_from_base64(const char *input,
   size_t padding = 0;
   size_t pos = length;
   while (pos > 0 && padding < 2) {
-    char c = input[--pos];
+    const int8_t c = int8_t(input[--pos]);
     if (c == '=') {
       padding++;
     } else if (c > ' ') {
@@ -851,19 +851,20 @@ simdutf_warn_unused size_t avx2_binary_length_from_base64(const char *input,
 
 simdutf_warn_unused size_t avx2_binary_length_from_base64(const char16_t *input,
                                                           size_t length) {
-  size_t space_bytes = 0;
+  size_t count = 0;
   const char16_t *ptr = input;
   const char16_t *end = input + length;
 
-  __m256i spaces = _mm256_set1_epi16(0x20);
+  __m256i lowest = _mm256_set1_epi16(0x21);
   while (size_t(end - ptr) >= 16) {
     __m256i data = _mm256_loadu_si256(reinterpret_cast<const __m256i *>(ptr));
-    __m256i space = _mm256_cmpeq_epi16(_mm256_max_epu16(data, spaces), spaces);
-    uint32_t mask = static_cast<uint32_t>(_mm256_movemask_epi8(space));
-    space_bytes += count_ones(mask);
+    __m256i gt_space =
+        _mm256_cmpeq_epi16(_mm256_min_epu16(data, lowest), lowest);
+    uint32_t mask = static_cast<uint32_t>(_mm256_movemask_epi8(gt_space));
+    count += count_ones(mask);
     ptr += 16;
   }
-  size_t count = size_t(ptr - input) - space_bytes / 2;
+  count /= 2;
 
   while (ptr < end) {
     count += (*ptr > 0x20) ? 1 : 0;
