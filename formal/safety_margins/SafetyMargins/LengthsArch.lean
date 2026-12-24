@@ -71,11 +71,11 @@ theorem blk32to16_eq (N : Nat) (f : Nat → Nat) :
   rw [sumTo_const] at this
   rw [this]; omega
 
-/-- westmere: the loop `for (; pos + 4 <= length; pos += 4)` (src/westmere/implementation.cpp:1249),
-`count += 4 + (16 - count_ones(bitmask)) / 4` (:1251-1256), then the scalar
-`utf16_length_from_utf32` (:1258-1259). haswell: the loop
-`for (; pos + 8 <= length; pos += 8)` (src/haswell/implementation.cpp:1374),
-`count += 8 + (32 - count_ones(bitmask)) / 4` (:1375-1381), then :1383-1384. -/
+/-- westmere: the loop `for (; pos + 4 <= length; pos += 4)` (src/westmere/implementation.cpp:1234),
+`count += 4 + (16 - count_ones(bitmask)) / 4` (:1236-1241), then the scalar
+`utf16_length_from_utf32` (:1243-1244). haswell: the loop
+`for (; pos + 8 <= length; pos += 8)` (src/haswell/implementation.cpp:1359),
+`count += 8 + (32 - count_ones(bitmask)) / 4` (:1360-1366), then :1368-1369. -/
 def x86_16of32 (N : Nat) (xs : List Nat) : Nat :=
   sumTo (fun b => blk32to16 N (fun i => g xs (b * N + i))) (xs.length / N) +
     scal sc16of32 (xs.drop (xs.length / N * N))
@@ -117,7 +117,7 @@ theorem gt16of32_eq (xs : List Nat) (hu : U32 xs) : gt16of32 xs = L (xs.map w16o
 def neg8 (b : Nat) : Bool := decide (b ≥ 0x80)
 
 /-- The unrolled step `runner = sub(runner, add(add(c1, c2), add(c3, c4)))`
-(src/westmere/implementation.cpp:1106-1113) on one 8-bit lane adds the
+(src/westmere/implementation.cpp:1091-1098) on one 8-bit lane adds the
 number of negative bytes. -/
 theorem lat4_eq (r : Nat) (p1 p2 p3 p4 : Bool) :
     subW 256 r (((maskW 256 p1 + maskW 256 p2) % 256 + (maskW 256 p3 + maskW 256 p4) % 256) % 256) =
@@ -129,12 +129,12 @@ theorem lat4_eq (r : Nat) (p1 p2 p3 p4 : Bool) :
 def incNeg (V : Nat) (xs : List Nat) (b l : Nat) : Nat := ind (neg8 (g xs (b * V + l)))
 
 /-- The long-string loop `while (i + V <= len)`
-(src/westmere/implementation.cpp:1091): `iterations = min((len - i) / V, 255)`
-(:1093-1096), `max_i` (:1097); the unrolled loop
-`for (; i + 4 * V <= max_i; i += 4 * V)` (:1098) and the single loop
-`for (; i <= max_i; i += V)` (:1115) on the 8-bit `runner`
+(src/westmere/implementation.cpp:1076): `iterations = min((len - i) / V, 255)`
+(:1078-1081), `max_i` (:1082); the unrolled loop
+`for (; i + 4 * V <= max_i; i += 4 * V)` (:1083) and the single loop
+`for (; i <= max_i; i += V)` (:1100) on the 8-bit `runner`
 (`grp`, steps `lat4_eq` and `subW_mask`), then
-`two_64bits += sad(runner)` (:1120-1121). In vector units, `blocks = (len -
+`two_64bits += sad(runner)` (:1105-1106). In vector units, `blocks = (len -
 i) / V` and the chunk ends at `i + iterations V` (`grp_two`), so the next
 `blocks` is `blocks - iterations`. -/
 def latOuter (V : Nat) (xs : List Nat) : Nat → Nat → Nat → Nat → Nat
@@ -181,17 +181,17 @@ theorem short_count (n : Nat) :
     2 * (n / 32) + (n - n / 32 * 32) / 16 = n / 16 ∧
     n / 32 * 32 + (n - n / 32 * 32) / 16 * 16 = n / 16 * 16 := by omega
 
-/-- **westmere (`V = 16`, src/westmere/implementation.cpp:1084-1141) and
-haswell (`V = 32`, src/haswell/implementation.cpp:1255-1309)
+/-- **westmere (`V = 16`, src/westmere/implementation.cpp:1069-1126) and
+haswell (`V = 32`, src/haswell/implementation.cpp:1240-1294)
 `utf8_length_from_latin1`.** `answer = len / V * V`
-(src/westmere/implementation.cpp:1087); the long path when `answer >= 2048`
-(src/westmere/implementation.cpp:1089), `answer +=` the `sad` sums
-(src/westmere/implementation.cpp:1123-1124); else, when `answer > 0`, the short
-loops `for (; i + 2 * V <= len; i += 2 * V)` (src/westmere/implementation.cpp:1126)
-and `for (; i + V <= len; i += V)` (src/westmere/implementation.cpp:1134) add
+(src/westmere/implementation.cpp:1072); the long path when `answer >= 2048`
+(src/westmere/implementation.cpp:1074), `answer +=` the `sad` sums
+(src/westmere/implementation.cpp:1108-1109); else, when `answer > 0`, the short
+loops `for (; i + 2 * V <= len; i += 2 * V)` (src/westmere/implementation.cpp:1111)
+and `for (; i + V <= len; i += V)` (src/westmere/implementation.cpp:1119) add
 `count_ones(movemask)`; haswell has only the single loop
-(src/haswell/implementation.cpp:1301). Then `answer +` the scalar function on
-the rest (src/westmere/implementation.cpp:1140-1141). The westmere double loop
+(src/haswell/implementation.cpp:1286). Then `answer +` the scalar function on
+the rest (src/westmere/implementation.cpp:1125-1126). The westmere double loop
 counts the same two vectors per iteration as two single iterations, and the
 two short loops together run `len / V` vectors (`short_count`). -/
 def latin1X (V : Nat) (xs : List Nat) : Nat :=
@@ -261,11 +261,11 @@ theorem armLatin1_eq (xs : List Nat) (hb : Bytes xs) : armLatin1 xs = L (xs.map 
     · have h0 : xs.length / 16 = 0 := by omega
       rw [h0] at this ⊢; simpa [sumTo] using this
 
-/-- lsx (src/lsx/implementation.cpp:1111-1126) and lasx
-(src/lasx/implementation.cpp:1229-1244): the loop `while (data_end - data > 16)`
-(src/lsx/implementation.cpp:1116) runs `(length - 1) / 16` times
-(`laLatin1_count`); `result += 16 + popcount(vmskltz_b)` (:1117-1121); the
-scalar function on the 1 to 16 bytes left (:1124-1125). -/
+/-- lsx (src/lsx/implementation.cpp:1095-1110) and lasx
+(src/lasx/implementation.cpp:1213-1228): the loop `while (data_end - data > 16)`
+(src/lsx/implementation.cpp:1100) runs `(length - 1) / 16` times
+(`laLatin1_count`); `result += 16 + popcount(vmskltz_b)` (:1101-1105); the
+scalar function on the 1 to 16 bytes left (:1108-1109). -/
 def laLatin1 (xs : List Nat) : Nat :=
   let B := (xs.length - 1) / 16
   sumTo (fun b => 16 + sumTo (incNeg 16 xs b) 16) B + scal scL1 (xs.drop (B * 16))
@@ -530,15 +530,15 @@ theorem arm64_not_SLSpec : ¬ ReplacementRest.SLSpec arm8of16 := by
 
 /-! ## lasx `count_utf8` -/
 
-/-- **lasx `count_utf8`** (src/lasx/implementation.cpp:1193-1213), also its
-`latin1_length_from_utf8` (:1222-1225). The prologue
-`while (((input + pos) & 0x1F) && pos < length)` (:1199) counts the bytes
+/-- **lasx `count_utf8`** (src/lasx/implementation.cpp:1177-1197), also its
+`latin1_length_from_utf8` (:1206-1209). The prologue
+`while (((input + pos) & 0x1F) && pos < length)` (:1183) counts the bytes
 `> -65` one by one (`char` is signed on LoongArch) up to a 32-byte aligned
 address: `a` bytes, which depends on the address; the theorem holds for every
 `a` (the C++ has `a ≤ length`). The
-loop `for (; pos + 32 <= length; pos += 32)` (:1205): `xvslt_b(0xBF, in)` (signed),
-`vmskltz_b` and `vpcnt_h` count each 128-bit half (:1206-1210); then the scalar
-`count_code_points` (:1212). -/
+loop `for (; pos + 32 <= length; pos += 32)` (:1189): `xvslt_b(0xBF, in)` (signed),
+`vmskltz_b` and `vpcnt_h` count each 128-bit half (:1190-1194); then the scalar
+`count_code_points` (:1196). -/
 def lasxCount8 (a : Nat) (xs : List Nat) : Nat :=
   let B := (xs.length - a) / 32
   scal scCount8 (xs.take a) +

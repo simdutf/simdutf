@@ -1,5 +1,6 @@
 #include "simdutf.h"
 
+#include <cstring>
 #include <array>
 #include <vector>
 
@@ -107,5 +108,21 @@ TEST(compile_time_convert_utf32_to_latin1) {
 }
 
 #endif
+
+TEST(ascii_in_place) {
+  for (size_t size = 1; size <= 300; size++) {
+    std::vector<char32_t> buffer(size);
+    std::vector<char> expected(size);
+    for (size_t i = 0; i < size; i++) {
+      buffer[i] = char32_t('a' + i % 26);
+      expected[i] = char('a' + i % 26);
+    }
+    char *output = reinterpret_cast<char *>(buffer.data());
+    ASSERT_EQUAL(
+        implementation.convert_utf32_to_latin1(buffer.data(), size, output),
+        size);
+    ASSERT_TRUE(std::memcmp(output, expected.data(), size * sizeof(char)) == 0);
+  }
+}
 
 TEST_MAIN

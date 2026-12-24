@@ -1,11 +1,14 @@
 #include "simdutf.h"
 
+#include <cstring>
+#include <vector>
 #include <array>
 
 #include <tests/helpers/fixed_string.h>
 #include <tests/helpers/random_int.h>
 #include <tests/helpers/test.h>
 #include <tests/helpers/transcode_test_base.h>
+#include <tests/helpers/utf16.h>
 
 namespace {
 constexpr std::array<size_t, 7> input_size{7, 16, 12, 64, 67, 128, 256};
@@ -162,5 +165,22 @@ TEST(compile_time_convert_utf32_to_utf16le) {
 }
 
 #endif
+
+TEST(ascii_in_place) {
+  for (size_t size = 1; size <= 300; size++) {
+    std::vector<char32_t> buffer(size);
+    std::vector<char16_t> expected(size);
+    for (size_t i = 0; i < size; i++) {
+      buffer[i] = char32_t('a' + i % 26);
+      expected[i] = to_utf16le(char16_t('a' + i % 26));
+    }
+    char16_t *output = reinterpret_cast<char16_t *>(buffer.data());
+    ASSERT_EQUAL(
+        implementation.convert_utf32_to_utf16le(buffer.data(), size, output),
+        size);
+    ASSERT_TRUE(std::memcmp(output, expected.data(), size * sizeof(char16_t)) ==
+                0);
+  }
+}
 
 TEST_MAIN

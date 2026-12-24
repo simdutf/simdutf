@@ -43,12 +43,29 @@ template <> struct simd32<bool> {
 
   // constructors
   simdutf_really_inline simd32(__m128i v) : value(v) {}
+
+  simdutf_really_inline bool any() const { return __lsx_bnz_v(value); }
 };
 
 // ------------------------------------------------------------
 
 simdutf_really_inline simd32<uint32_t> operator&(const simd32<uint32_t> a,
                                                  const simd32<uint32_t> b) {
+  return __lsx_vor_v(a.value, b.value);
+}
+
+simdutf_really_inline simd32<uint32_t> operator+(const simd32<uint32_t> a,
+                                                 const simd32<uint32_t> b) {
+  return __lsx_vadd_w(a.value, b.value);
+}
+
+simdutf_really_inline simd32<uint32_t> max(const simd32<uint32_t> a,
+                                           const simd32<uint32_t> b) {
+  return __lsx_vmax_wu(a.value, b.value);
+}
+
+simdutf_really_inline simd32<bool> operator|(const simd32<bool> a,
+                                             const simd32<bool> b) {
   return __lsx_vor_v(a.value, b.value);
 }
 

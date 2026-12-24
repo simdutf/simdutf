@@ -17,8 +17,8 @@ hypotheses of `ReplacementRest` discharged.
 Sources of the dispatch: src/fallback/implementation.cpp:418-534,
 src/westmere/implementation.cpp@0c96a1cb:1107-1298, src/haswell/implementation.cpp@0c96a1cb:1082-1268,
 src/icelake/implementation.cpp@0c96a1cb:1629-2043, src/arm64/implementation.cpp@0c96a1cb:1083-1275,
-src/ppc64/implementation.cpp:715-844, src/lsx/implementation.cpp:1080-1248,
-src/lasx/implementation.cpp:1182-1372, src/rvv/rvv_length_from.inl.cpp@0c96a1cb:1-164.
+src/ppc64/implementation.cpp:715-844, src/lsx/implementation.cpp:1064-1232,
+src/lasx/implementation.cpp:1166-1356, src/rvv/rvv_length_from.inl.cpp@0c96a1cb:1-164.
 
 Every entry returns the per-unit sum of its weight on every input of its
 unit type (`lengths_all`), except the two marked ≠:
