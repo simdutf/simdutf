@@ -1,6 +1,8 @@
 #include "simdutf.h"
 
 #include <array>
+#include <string>
+#include <vector>
 
 #include <tests/helpers/fixed_string.h>
 #include <tests/helpers/random_int.h>
@@ -72,6 +74,65 @@ TEST_LOOP(count_1_2_3_or_4_UTF8_bytes) {
         implementation.count_utf8(
             reinterpret_cast<const char *>(generated.first.data()), size),
         generated.second);
+  }
+}
+
+// Every length around the short-input path, the vector blocks and their tails,
+// with arbitrary bytes, against a byte-at-a-time count.
+TEST_LOOP(every_short_length) {
+  simdutf::tests::helpers::RandomInt random(0, 255, seed);
+  std::string input(300, '\0');
+  for (char &c : input) {
+    c = char(random());
+  }
+  size_t code_points = 0;
+  size_t utf16_length = 0;
+  for (size_t size = 0; size <= input.size(); size++) {
+    // An exact-size copy lets the sanitizers catch an over-read.
+    const std::vector<char> exact(input.begin(), input.begin() + size);
+    ASSERT_EQUAL(implementation.count_utf8(exact.data(), size), code_points);
+    ASSERT_EQUAL(implementation.utf16_length_from_utf8(exact.data(), size),
+                 utf16_length);
+    if (size < input.size()) {
+      const uint8_t c = uint8_t(input[size]);
+      code_points += (c & 0xc0) != 0x80;
+      utf16_length += ((c & 0xc0) != 0x80) + (c >= 0xf0);
+    }
+  }
+}
+
+// Lengths 4-7 pack two overlapping 32-bit loads. On a big-endian target the
+// overlap has to be masked inside that 32-bit load; otherwise each byte is
+// counted twice.
+TEST(short_counts_cover_four_to_seven_bytes) {
+  for (size_t n = 1; n <= 16; n++) {
+    std::string ascii(n, 'a');
+    ASSERT_EQUAL(implementation.count_utf8(ascii.data(), n), n);
+    ASSERT_EQUAL(implementation.utf32_length_from_utf8(ascii.data(), n), n);
+    ASSERT_EQUAL(implementation.utf16_length_from_utf8(ascii.data(), n), n);
+  }
+  const char face[] = "\xF0\x9F\x98\x80";
+  for (size_t pad = 0; pad <= 4; pad++) {
+    std::string leading(pad, 'a');
+    leading.append(face, 4);
+    ASSERT_EQUAL(implementation.count_utf8(leading.data(), leading.size()),
+                 pad + 1);
+    ASSERT_EQUAL(
+        implementation.utf32_length_from_utf8(leading.data(), leading.size()),
+        pad + 1);
+    ASSERT_EQUAL(
+        implementation.utf16_length_from_utf8(leading.data(), leading.size()),
+        pad + 2);
+    std::string trailing(face, 4);
+    trailing.append(pad, 'a');
+    ASSERT_EQUAL(implementation.count_utf8(trailing.data(), trailing.size()),
+                 pad + 1);
+    ASSERT_EQUAL(
+        implementation.utf32_length_from_utf8(trailing.data(), trailing.size()),
+        pad + 1);
+    ASSERT_EQUAL(
+        implementation.utf16_length_from_utf8(trailing.data(), trailing.size()),
+        pad + 2);
   }
 }
 

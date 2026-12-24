@@ -3,6 +3,9 @@
   #include "generic/base64_lines.h"
 #endif // SIMDUTF_FEATURE_BASE64
 #include "simdutf/implementation.h"
+#if SIMDUTF_FEATURE_UTF8
+  #include "generic/utf8/load_tail.h"
+#endif // SIMDUTF_FEATURE_UTF8
 namespace simdutf {
 namespace SIMDUTF_IMPLEMENTATION {
 namespace {
@@ -1161,7 +1164,14 @@ implementation::count_utf8(const char *input, size_t length) const noexcept {
     count +=
         (chunk_end - (pos - blocks * 16)) - size_t(-int(vaddlvq_s8(total)));
   }
-  return count + scalar::utf8::count_code_points(input + pos, length - pos);
+  if (pos != length) {
+    if (length < 16) {
+      return utf8::swar_tail(input, length, utf8::swar_count_code_points);
+    }
+    const int8x16_t tail = utf8::load_tail(input, length, pos);
+    count += vaddvq_u8(vshrq_n_u8(vcgtq_s8(tail, cont_threshold), 7));
+  }
+  return count;
 }
 simdutf_warn_unused utf8_result implementation::validate_utf8_with_counts(
     const char *buf, size_t len) const noexcept {
