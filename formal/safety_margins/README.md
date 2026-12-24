@@ -133,6 +133,7 @@ A `rel` offset such as `row[0]` is justified by a table fact:
 - `pack12_exact`: `pack_1_2_utf8_bytes` stores `16 - popcount`.
 - `pack123_exact`: `pack_1_2_3_utf8_bytes` stores the sum of the lane lengths
   on every reachable index.
+- `packUtf32_exact`: `pack_utf32_to_utf8` stores the sum of the four lengths.
 - `bigindex_exact`: for every non-error row of `utf8bigindex`, the call ends
   on a code-point boundary and produces one unit per code point consumed.
   Error rows consume 12 bytes and the kernels store nothing for them.
@@ -396,8 +397,11 @@ model abstracts; they are stated after the table.
 | UTF-16 → UTF-8 | westmere, haswell, arm64, ppc64, lsx, lasx | 16 | 12 | 12 | `m_/cur_/wit_utf16to8` |
 | UTF-16 → UTF-8 | icelake (32 loaded, 31 consumed) | 31 | 1 | 1 | `m_/cur_utf16to8`, `safe_utf16to8`, `safe_utf16to8_real` |
 | UTF-32 → UTF-8 | westmere plain, haswell, icelake, ppc64 | 16 | 12 | 12 | `m_/cur_/wit_utf32to8` |
+| UTF-32 → UTF-8 | westmere, blocks with a code point above U+FFFF | 16 | 12 | 4 | `m_/cur_/wit_utf32to8_any` |
 | UTF-32 → UTF-8 | westmere `_with_errors` | 16 | 12 | 4 | `m_/ok_/wit_utf32to8_err`, `safe_utf32to8_err` |
 | UTF-32 → UTF-8 | arm64, lsx | 16, strict | 12 | 3 | `m_/ok_/wit_utf32to8`, `safe_utf32to8` |
+| UTF-32 → UTF-8 | arm64, blocks with a code point above U+FFFF | 16 | 12 | 4 | `m_/cur_/wit_utf32to8_any` |
+| UTF-32 → UTF-8 | arm64, ASCII blocks | 16, strict | 3 | 0 | `m_/cur_utf32to8_ascii` |
 | UTF-32 → UTF-8 | lasx | 16, strict | 12 | 11 | `m_/ok_/wit_utf32to8`, `safe_utf32to8` |
 | UTF-32 → UTF-16 | westmere plain (inline `>= 16 + 4`) | 16 | 8 | 4 | `m_/ok_/wit_utf32to16`, `safe_utf32to16` |
 | UTF-32 → UTF-16 | haswell | 8 | 12 | 0 | `m_/ok_utf32to16`, `safe_utf32to16` |

@@ -86,14 +86,27 @@ def utf32to8 : List Iter := utf32to8_arm64
 
 /-- src/arm64/arm_convert_utf32_to_utf8.cpp:69, blocks with a code point above
 U+FFFF, `end - buf >= 16 + 12`: 8 units at a time, 16-byte stores (:30) at L of 0
-and 4 units, or 8 bytes for ASCII (:75). ASCII blocks of 16 are one store of
-exactly 16 bytes (:52), with `end - buf > 16 + 3` (:40), here and in the loops
-above. -/
+and 4 units, or 8 bytes for ASCII (:75). ASCII blocks of 16 have
+their own loop here and in the loops above, `utf32to8_ascii`. -/
 def utf32to8_any : List Iter :=
   [{ consumed := 8, stores := [.rel 0 16, .rel 4 16] },
    { consumed := 8, stores := [.rel 0 8] }, { consumed := 16, stores := [.rel 0 16] }]
 theorem m_utf32to8_any : optimalMargin 16 false utf32to8_any = 4 := by decide
 theorem cur_utf32to8_any : utf32to8_any.all (Iter.ok (need 16 12 false)) = true := by decide
+
+/-- U+10000, 3 x U+0800, 4 ASCII, 11 ASCII: 19 units, `L = 28`; the second store
+ends at 29. -/
+theorem wit_utf32to8_any :
+    let it : Iter := { consumed := 8, stores := [.rel 0 16, .rel 4 16] }
+    let xs := [4, 3, 3, 3] ++ ascii 4 ++ ascii 11
+    it ∈ utf32to8_any ∧ xs.length = need 16 3 false ∧
+      written (need 16 3 false) (fun _ => it) 1 xs = L xs + 1 := by decide
+
+/-- src/arm64/arm_convert_utf32_to_utf8.cpp:40, ASCII, `end - buf > 16 + 3`: 16
+units at a time, one store of exactly 16 bytes (:52). -/
+def utf32to8_ascii : List Iter := [{ consumed := 16, stores := [.rel 0 16] }]
+theorem m_utf32to8_ascii : optimalMargin 16 true utf32to8_ascii = 0 := by decide
+theorem cur_utf32to8_ascii : utf32to8_ascii.all (Iter.ok (need 16 3 true)) = true := by decide
 
 theorem m_utf32to8 : optimalMargin 16 true utf32to8 = 3 := by decide
 theorem ok_utf32to8 : utf32to8.all (Iter.ok (need 16 3 true)) = true := by decide

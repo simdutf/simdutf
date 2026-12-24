@@ -46,6 +46,15 @@ theorem pack123_ge4 :
     (List.range 256).all (fun i => !reachable123 i || decide (4 ≤ pack123Count[i]!)) = true := by
   native_decide
 
+/-- `pack_utf32_to_utf8`: the index has one 2-bit lane per code point, its number
+of bytes minus one. For every index the row's byte count is the sum of the four
+lengths, so the path for any code point advances by exactly L(4 units). -/
+theorem packUtf32_exact :
+    (List.range 256).all (fun i =>
+      packUtf32Count[i]! == (lane i 0 + 1) + (lane i 1 + 1)
+        + (lane i 2 + 1) + (lane i 3 + 1)) = true := by
+  native_decide
+
 /-- Code points produced by a `utf8bigindex` entry: 6, 4 or 3 depending on the
 shuffle index; entries at 209 and above are errors. -/
 def units (idx : Nat) : Nat := if idx < 64 then 6 else if idx < 145 then 4 else 3

@@ -219,9 +219,9 @@ theorem arm64_utf32to8_any_tied :
   ⟨Arch.Arm64.cur_utf32to8_any, fits_spec _ _ (by decide)⟩
 
 theorem arm64_utf32to8_ascii_tied :
-    Arch.Arm64.utf32to8.all (Iter.ok (need 16 3 true)) = true ∧
+    Arch.Arm64.utf32to8_ascii.all (Iter.ok (need 16 3 true)) = true ∧
     (∀ n, need 16 3 true ≤ n → ∀ p ∈ arm64_utf32to8_ascii.loads, p.1 + p.2 ≤ n) :=
-  ⟨Arch.Arm64.ok_utf32to8, fits_spec _ _ (by decide)⟩
+  ⟨Arch.Arm64.cur_utf32to8_ascii, fits_spec _ _ (by decide)⟩
 
 theorem lsx_utf32to8_tied :
     Kernels.utf32to8_lsx.all (Iter.ok (need 16 3 true)) = true ∧
