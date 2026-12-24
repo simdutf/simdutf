@@ -32,6 +32,24 @@ avx2_convert_utf16_to_latin1(const char16_t *buf, size_t len,
       return std::make_pair(nullptr, reinterpret_cast<char *>(latin1_output));
     }
   } // while
+  if (end - buf >= 16) {
+    __m128i in0 = _mm_loadu_si128(reinterpret_cast<const __m128i *>(buf));
+    __m128i in1 = _mm_loadu_si128(reinterpret_cast<const __m128i *>(buf + 8));
+    if constexpr (!match_system(big_endian)) {
+      const __m128i swap =
+          _mm_setr_epi8(1, 0, 3, 2, 5, 4, 7, 6, 9, 8, 11, 10, 13, 12, 15, 14);
+      in0 = _mm_shuffle_epi8(in0, swap);
+      in1 = _mm_shuffle_epi8(in1, swap);
+    }
+    if (!_mm_testz_si128(_mm_or_si128(in0, in1),
+                         _mm_set1_epi16((int16_t)0xFF00))) {
+      return std::make_pair(nullptr, latin1_output);
+    }
+    _mm_storeu_si128(reinterpret_cast<__m128i *>(latin1_output),
+                     _mm_packus_epi16(in0, in1));
+    buf += 16;
+    latin1_output += 16;
+  }
   return std::make_pair(buf, latin1_output);
 }
 

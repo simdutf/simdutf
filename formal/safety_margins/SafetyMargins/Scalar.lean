@@ -47,6 +47,12 @@ This file proves that charge for the scalar converters of
   unit values; `writtenT_le` shows that any tail meeting the bound gives a
   furthest store at most `written`, so `safe_of_paths` covers the actual tail
   (`safe_of_paths_tail`).
+* **The short UTF-16 tails** (`short`): `scalar::utf16_short::to_utf8` and
+  `to_latin1` write groups of four bytes that can overlap, and `to_utf8` can
+  restart the scalar conversion at a group. They read and write within their
+  input's length (`position_fits`), cover every unit (`position_covers`), and
+  stay within `L` (`toUtf8_le`, `toLatin1_le`), hence `utf16to8_short_safe` and
+  `utf16toL_short_safe`.
 
 Read from the C++: the transcriptions (the cited lines). Byte order is a
 bijection applied to each unit as it is read; the models take the unit values
@@ -1404,7 +1410,7 @@ The loops, by step:
   `<= 0xff`, else return):
   src/westmere/sse_convert_utf16_to_latin1.cpp:56-65,
   src/westmere/sse_convert_utf32_to_latin1.cpp:58-67,
-  src/haswell/avx2_convert_utf16_to_latin1.cpp:68-78,
+  src/haswell/avx2_convert_utf16_to_latin1.cpp:86-96,
   src/haswell/avx2_convert_utf32_to_latin1.cpp:81-90,
   src/arm64/arm_convert_utf16_to_latin1.cpp:48-57,
   src/arm64/arm_convert_utf32_to_latin1.cpp:47-56,
@@ -1747,7 +1753,7 @@ theorem safe_of_paths_tail (N : Nat) (paths : List Iter) (hp : paths.all (Iter.o
   Nat.le_trans (writtenT_le N choose wt T Q hQ hT n us hq)
     (safe_of_paths N paths hp choose hc n _ hpos)
 
-/-- For example, the UTF-16 → UTF-8 kernels, finished by
+/-- For example, a UTF-16 → UTF-8 kernel finished by
 `scalar::utf16_to_utf8::convert` on what they leave (any number of
 iterations, any fast-path test). -/
 example (N : Nat) (paths : List Iter) (hp : paths.all (Iter.ok N) = true)
@@ -1757,6 +1763,146 @@ example (N : Nat) (paths : List Iter) (hp : paths.all (Iter.ok N) = true)
   safe_of_paths_tail N paths hp choose hc w8 _ U16 (fun _ k h => h.drop k)
     (fun ys h => utf16to8_le pr _ ys h) n us hu (fun x hx => by
       simp only [List.mem_map] at hx; obtain ⟨u, _, rfl⟩ := hx; exact w8_ge u)
+
+/-! ## The short UTF-16 tails
+
+`scalar::utf16_short::to_utf8` and `to_latin1` finish the UTF-16 conversions of
+the haswell, westmere, arm64, lsx, lasx and ppc64 kernels. Their stores are not
+those of `run`: they write four bytes at positions that can overlap. -/
+
+/-- `position` (src/utf16_short_conversions.h:41-43). -/
+def position (k len : Nat) : Nat := if 4 * k < len - 4 then 4 * k else len - 4
+
+/-- The four units read at `position k len`, and the four bytes written there,
+are inside the `len` units and the first `len` bytes. -/
+theorem position_fits (k len : Nat) (h : 4 ≤ len) : position k len + 4 ≤ len := by
+  unfold position; split <;> omega
+
+/-- The groups cover every unit: 4 of them up to 16 units, 8 of them up to 32. -/
+theorem position_covers (len i : Nat) (h : 4 ≤ len) (hl : len ≤ 32) (hi : i < len) :
+    ∃ k, k < (if len ≤ 16 then 4 else 8) ∧ position k len ≤ i ∧ i < position k len + 4 := by
+  by_cases hc : 4 * (i / 4) < len - 4
+  · refine ⟨i / 4, ?_, ?_⟩
+    · split <;> omega
+    · unfold position; rw [ite_eq_left hc]; omega
+  · refine ⟨if len ≤ 16 then 3 else 7, ?_, ?_⟩
+    · split <;> omega
+    · have : position (if len ≤ 16 then 3 else 7) len = len - 4 := by
+        unfold position; split <;> split <;> omega
+      rw [this]; omega
+
+section short
+variable (ok : List Nat → Bool) (T : List Nat → Nat) (fail : List Nat → Nat → Nat) (xs : List Nat)
+
+/-- The loop over the groups (src/utf16_short_conversions.h:62-71 and
+:94-101), from group `k`, with `f` groups left: where the furthest store
+ends. `ok` is the test on the four units at `position k`; when it fails, the
+furthest store of what follows is `fail xs p`. -/
+def shortLoop : Nat → Nat → Nat
+  | 0, _ => 0
+  | f + 1, k =>
+    let p := position k xs.length
+    if ok (xs.drop p) = true then max (p + 4) (shortLoop f (k + 1)) else fail xs p
+
+/-- **`to_utf8` and `to_latin1`** (src/utf16_short_conversions.h:47-73 and
+:78-103): where the furthest store ends. `T` is the scalar conversion of the
+whole input, below 4 units and from 32 units on. Up to 8 units, both groups are
+tested before the first store. -/
+def short : Nat :=
+  if xs.length < 4 ∨ 32 ≤ xs.length then T xs
+  else if xs.length ≤ 8 then
+    if ok xs = true ∧ ok (xs.drop (xs.length - 4)) = true then max 4 (xs.length - 4 + 4)
+    else fail xs 0
+  else shortLoop ok fail xs (if xs.length ≤ 16 then 4 else 8) 0
+end short
+
+/-- `to_utf8` restarts the scalar conversion at `p`, with the output at `p`. -/
+def restart (T : List Nat → Nat) (xs : List Nat) (p : Nat) : Nat := p + T (xs.drop p)
+
+/-- `to_latin1` returns without a store. -/
+def giveUp (_ : List Nat) (_ : Nat) : Nat := 0
+
+theorem length_le_L (wt : Nat → Nat) (hw : ∀ v, 1 ≤ wt v) (xs : List Nat) :
+    xs.length ≤ L (xs.map wt) := by
+  have := pos_le wt hw xs.length xs (Nat.le_refl _)
+  rwa [List.take_of_length_le (by simp)] at this
+
+theorem restart_le (wt : Nat → Nat) (hw : ∀ v, 1 ≤ wt v) (T : List Nat → Nat) (xs : List Nat) (p : Nat)
+    (hp : p ≤ xs.length) (hT : T (xs.drop p) ≤ L ((xs.drop p).map wt)) :
+    restart T xs p ≤ L (xs.map wt) := by
+  have h1 := pos_le wt hw p xs hp
+  have h2 := L_map_take_add_drop wt p xs
+  unfold restart; omega
+
+theorem shortLoop_le (wt : Nat → Nat) (hw : ∀ v, 1 ≤ wt v) (ok : List Nat → Bool)
+    (fail : List Nat → Nat → Nat) (xs : List Nat) (h4 : 4 ≤ xs.length)
+    (hf : ∀ p, p ≤ xs.length → fail xs p ≤ L (xs.map wt)) :
+    ∀ f k, shortLoop ok fail xs f k ≤ L (xs.map wt) := by
+  intro f
+  induction f with
+  | zero => intro k; simp [shortLoop]
+  | succ f ih =>
+    intro k
+    have h1 := position_fits k xs.length h4
+    have h2 := length_le_L wt hw xs
+    simp only [shortLoop]
+    split
+    · exact Nat.max_le.mpr ⟨by omega, ih (k + 1)⟩
+    · exact hf _ (by omega)
+
+/-- **The short tails write within `L` of their input**, whatever the tests say. -/
+theorem short_le (wt : Nat → Nat) (hw : ∀ v, 1 ≤ wt v) (ok : List Nat → Bool) (T : List Nat → Nat)
+    (fail : List Nat → Nat → Nat) (xs : List Nat) (hT : T xs ≤ L (xs.map wt))
+    (hf : ∀ p, p ≤ xs.length → fail xs p ≤ L (xs.map wt)) :
+    short ok T fail xs ≤ L (xs.map wt) := by
+  have h2 := length_le_L wt hw xs
+  unfold short
+  split
+  · exact hT
+  · split
+    · split
+      · exact Nat.max_le.mpr ⟨by omega, by omega⟩
+      · exact hf 0 (by omega)
+    · exact shortLoop_le wt hw ok fail xs (by omega) hf _ _
+
+/-- `scalar::utf16_short::to_utf8`, over `scalar::utf16_to_utf8::convert`. -/
+def toUtf8 (ok pr : List Nat → Bool) (xs : List Nat) : Nat :=
+  let T := fun ys => run (u16to8 pr) ys.length ys
+  short ok T (restart T) xs
+
+/-- `scalar::utf16_short::to_latin1`, over `scalar::utf16_to_latin1::convert`. -/
+def toLatin1 (ok : List Nat → Bool) (xs : List Nat) : Nat :=
+  short ok (fun ys => run oneEach ys.length ys) giveUp xs
+
+theorem toUtf8_le (ok pr : List Nat → Bool) (xs : List Nat) (hu : U16 xs) :
+    toUtf8 ok pr xs ≤ L (xs.map w8) :=
+  short_le w8 w8_ge ok _ _ xs (utf16to8_le pr _ xs hu)
+    (fun p hp => restart_le w8 w8_ge _ xs p hp (utf16to8_le pr _ _ (hu.drop p)))
+
+theorem toLatin1_le (ok : List Nat → Bool) (xs : List Nat) :
+    toLatin1 ok xs ≤ L (xs.map fun _ => 1) :=
+  short_le (fun _ => 1) (fun _ => Nat.le_refl 1) ok _ _ xs (oneEach_run _ xs) (fun _ _ => Nat.zero_le _)
+
+/-- Nine ASCII units: the groups are at 0, 4, 5 and 5. -/
+example : (List.range 4).map (position · 9) = [0, 4, 5, 5] := by decide
+
+/-- **UTF-16 → UTF-8 finished by `to_utf8`** stays within the buffer. -/
+theorem utf16to8_short_safe (N : Nat) (paths : List Iter) (hp : paths.all (Iter.ok N) = true)
+    (choose : List Nat → Iter) (hc : ∀ xs, N ≤ xs.length → choose xs ∈ paths)
+    (ok pr : List Nat → Bool) (n : Nat) (us : List Nat) (hu : U16 us) :
+    writtenT N choose w8 (toUtf8 ok pr) n us ≤ L (us.map w8) :=
+  safe_of_paths_tail N paths hp choose hc w8 _ U16 (fun _ k h => h.drop k)
+    (fun ys h => toUtf8_le ok pr ys h) n us hu (fun x hx => by
+      simp only [List.mem_map] at hx; obtain ⟨u, _, rfl⟩ := hx; exact w8_ge u)
+
+/-- **UTF-16 → Latin-1 finished by `to_latin1`** stays within the buffer. -/
+theorem utf16toL_short_safe (N : Nat) (paths : List Iter) (hp : paths.all (Iter.ok N) = true)
+    (choose : List Nat → Iter) (hc : ∀ xs, N ≤ xs.length → choose xs ∈ paths)
+    (ok : List Nat → Bool) (n : Nat) (us : List Nat) :
+    writtenT N choose (fun _ => 1) (toLatin1 ok) n us ≤ L (us.map fun _ => 1) :=
+  safe_of_paths_tail N paths hp choose hc (fun _ => 1) _ (fun _ => True) (fun _ _ _ => trivial)
+    (fun ys _ => toLatin1_le ok ys) n us trivial (fun x hx => by
+      simp only [List.mem_map] at hx; obtain ⟨u, _, rfl⟩ := hx; exact Nat.le_refl 1)
 
 end SafetyMargins.Scalar
 
