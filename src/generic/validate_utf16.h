@@ -45,39 +45,144 @@ namespace utf16 {
                                   the last bit can be zero, we just consume 7
    code units and recheck this word in the next iteration
 */
+
 template <endianness big_endian>
-simdutf_really_inline bool any_surrogate_in_four(const char16_t *p) {
-  constexpr bool native = match_system(big_endian);
-  constexpr uint64_t mask = native ? 0xf800f800f800f800 : 0x00f800f800f800f8;
-  constexpr uint64_t surrogate =
-      native ? 0xd800d800d800d800 : 0x00d800d800d800d8;
-  uint64_t w;
-  std::memcpy(&w, p, sizeof(w));
-  const uint64_t x = (w & mask) ^ surrogate;
-  return ((x - 0x0001000100010001) & ~x & 0x8000800080008000) != 0;
+simdutf_really_inline uint64_t match_in_four(uint64_t w, uint16_t mask,
+                                             uint16_t value) {
+  constexpr unsigned shift = match_system(big_endian) ? 0 : 8;
+  constexpr uint64_t ones = 0x0001000100010001;
+  const uint64_t x = (w & (ones * (mask >> shift))) ^ (ones * (value >> shift));
+  return (x - ones) & ~x & (ones * 0x8000);
 }
 
-// How much of a short input has no surrogate. size means the whole input
-// is clear. A smaller value is the first word of the group of four that
-// was not clear, and the scalar check starts there. size must be at least 4.
 template <endianness big_endian>
-simdutf_really_inline size_t surrogate_free_prefix(const char16_t *input,
-                                                   size_t size) {
-  for (size_t i = 0; i + 4 < size; i += 4) {
-    if (any_surrogate_in_four<big_endian>(input + i)) {
-      return i;
+simdutf_really_inline uint64_t unpaired_in_four(uint64_t w, uint64_t &carry) {
+  const uint64_t first = match_in_four<big_endian>(w, 0xfc00, 0xd800);
+  const uint64_t second = match_in_four<big_endian>(w, 0xfc00, 0xdc00);
+  const uint64_t errors = ((first << 16) | carry) ^ second;
+  carry = first >> 48;
+  return errors;
+}
+
+simdutf_really_inline uint64_t load_four(const char16_t *p) {
+  uint64_t w;
+  std::memcpy(&w, p, sizeof(w));
+  if (match_system(endianness::BIG)) {
+    w = (w >> 32) | (w << 32);
+    w = ((w >> 16) & 0x0000ffff0000ffff) | ((w & 0x0000ffff0000ffff) << 16);
+  }
+  return w;
+}
+
+template <endianness big_endian>
+simdutf_really_inline bool validate_utf16_words(const char16_t *input,
+                                                size_t size) {
+  uint64_t carry = 0;
+  if (size < 4) {
+    const uint64_t w = uint64_t(input[0]) |
+                       (uint64_t(input[size / 2]) << (16 * (size / 2))) |
+                       (uint64_t(input[size - 1]) << (16 * (size - 1)));
+    return match_in_four<big_endian>(w, 0xf800, 0xd800) == 0 ||
+           unpaired_in_four<big_endian>(w, carry) == 0;
+  }
+  const uint64_t a = load_four(input);
+  const uint64_t d = load_four(input + size - 4);
+  const uint64_t ends = match_in_four<big_endian>(a, 0xf800, 0xd800) |
+                        match_in_four<big_endian>(d, 0xf800, 0xd800);
+  constexpr uint64_t seen = 0x8000;
+  if (size < 8) {
+    if (ends == 0) {
+      return true;
     }
+    uint64_t errors = unpaired_in_four<big_endian>(a, carry);
+    carry = 0;
+    const uint64_t last = unpaired_in_four<big_endian>(d, carry);
+    errors |= last & ~seen;
+    return (errors | carry) == 0;
   }
-  if (any_surrogate_in_four<big_endian>(input + size - 4)) {
-    return size - 4;
+  const uint64_t b = load_four(input + 4);
+  const uint64_t c = load_four(input + size - 8);
+  if ((ends | match_in_four<big_endian>(b, 0xf800, 0xd800) |
+       match_in_four<big_endian>(c, 0xf800, 0xd800)) == 0) {
+    return true;
   }
-  return size;
+  uint64_t errors = unpaired_in_four<big_endian>(a, carry);
+  errors |= unpaired_in_four<big_endian>(b, carry);
+  carry = 0;
+  errors |= unpaired_in_four<big_endian>(c, carry) & ~seen;
+  errors |= unpaired_in_four<big_endian>(d, carry);
+  return (errors | carry) == 0;
+}
+
+template <endianness big_endian>
+simdutf_really_inline simd8<uint8_t> high_bytes_at(const char16_t *p,
+                                                   const char16_t *q) {
+  return utf16_gather_high_bytes<big_endian>(simd16<uint16_t>(p),
+                                             simd16<uint16_t>(q));
+}
+
+simdutf_really_inline simd8<bool>
+match_high_bytes(const simd8<uint8_t> high_bytes, uint8_t mask, uint8_t value) {
+  return (high_bytes & simd8<uint8_t>::splat(mask)) ==
+         simd8<uint8_t>::splat(value);
+}
+
+simdutf_really_inline uint64_t
+unpaired_surrogates(const simd8<uint8_t> high_bytes) {
+  const uint64_t first =
+      uint32_t(match_high_bytes(high_bytes, 0xfc, 0xd8).to_bitmask());
+  const uint64_t second =
+      uint32_t(match_high_bytes(high_bytes, 0xfc, 0xdc).to_bitmask());
+  return (first << 1) ^ second;
+}
+
+template <endianness big_endian>
+simdutf_really_inline bool validate_utf16_short(const char16_t *input,
+                                                size_t size) {
+  constexpr size_t N = simd16<uint16_t>::SIZE;
+  const char16_t *const end = input + size;
+  if (size < N / 2) {
+    return validate_utf16_words<big_endian>(input, size);
+  }
+  if (size < N) {
+    const auto in = high_bytes_at<big_endian>(input, end - N / 2);
+    if (match_high_bytes(in, 0xf8, 0xd8).to_bitmask() == 0) {
+      return true;
+    }
+    return (unpaired_surrogates(in) & ~(uint64_t(1) << (N / 2))) == 0;
+  }
+  const auto first = high_bytes_at<big_endian>(input, input + N / 2);
+  const auto last = high_bytes_at<big_endian>(end - N, end - N / 2);
+  const auto surrogates =
+      match_high_bytes(first, 0xf8, 0xd8) | match_high_bytes(last, 0xf8, 0xd8);
+  if (surrogates.to_bitmask() == 0) {
+    return true;
+  }
+  constexpr uint64_t in_block = (uint64_t(1) << N) - 1;
+  return ((unpaired_surrogates(first) & in_block) |
+          (unpaired_surrogates(last) & ~uint64_t(1))) == 0;
 }
 
 template <endianness big_endian>
 const result validate_utf16_with_errors(const char16_t *input, size_t size) {
   if (simdutf_unlikely(size == 0)) {
     return result(error_code::SUCCESS, 0);
+  }
+
+  // Each iteration gathers the high bytes of two registers into one byte
+  // register: N code units, one mask bit each.
+  constexpr size_t N = simd16<uint16_t>::SIZE;
+  static_assert(N == 16 || N == 32, "one mask bit per code unit");
+  using mask_t = std::conditional_t<N == 32, uint32_t, uint16_t>;
+  constexpr mask_t all = mask_t(~mask_t(0));
+
+  if (size < 2 * N) {
+    if (validate_utf16_short<big_endian>(input, size)) {
+      return result(error_code::SUCCESS, size);
+    }
+    if (size < N) {
+      return result(error_code::SUCCESS, 0);
+    }
   }
 
   const char16_t *start = input;
@@ -87,21 +192,6 @@ const result validate_utf16_with_errors(const char16_t *input, size_t size) {
   const auto v_f8 = simd8<uint8_t>::splat(0xf8);
   const auto v_fc = simd8<uint8_t>::splat(0xfc);
   const auto v_dc = simd8<uint8_t>::splat(0xdc);
-
-  // Each iteration gathers the high bytes of two registers into one byte
-  // register: N code units, one mask bit each.
-  constexpr size_t N = simd16<uint16_t>::SIZE;
-  static_assert(N == 16 || N == 32, "one mask bit per code unit");
-  using mask_t = std::conditional_t<N == 32, uint32_t, uint16_t>;
-  constexpr mask_t all = mask_t(~mask_t(0));
-
-  if (size < N) {
-    if (size >= 4) {
-      return result(error_code::SUCCESS,
-                    surrogate_free_prefix<big_endian>(input, size));
-    }
-    return result(error_code::SUCCESS, 0);
-  }
 
   while (input + N <= end) {
     // 0. Load data: since the validation takes into account only higher
