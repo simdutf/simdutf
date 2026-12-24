@@ -20,6 +20,8 @@ public:
   std::string to_encoding;
   std::queue<std::filesystem::path> input_files;
   std::FILE *current_file{NULL};
+  std::filesystem::path current_file_name;
+  bool failed{false};
   std::filesystem::path output_file;
   std::array<uint8_t, CHUNK_SIZE> input_data;
   std::array<char, CHUNK_SIZE * sizeof(uint32_t)> output_buffer;
@@ -33,6 +35,7 @@ public:
   void run();
   void run_procedure(std::FILE *fp);
   template <typename PROCEDURE> void run_simdutf_procedure(PROCEDURE proc);
+  void report_failure();
   void iconv_fallback(std::FILE *fp);
   bool load_chunk(size_t *input_size);
   bool write_to_file_descriptor(std::FILE *fp, const char *data, size_t length);

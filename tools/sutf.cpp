@@ -132,9 +132,7 @@ void CommandLine::run_procedure(std::FILE *fpout) {
             reinterpret_cast<const char *>(input_data.data()), size,
             reinterpret_cast<char16_t *>(output_buffer.data()));
         if (len == 0 && size != 0) {
-          printf("Could not convert %s\n",
-                 input_files.front().string().c_str());
-          input_files.pop();
+          report_failure();
         } else {
           write_to_file_descriptor(fpout, output_buffer.data(),
                                    len * sizeof(char16_t));
@@ -151,9 +149,7 @@ void CommandLine::run_procedure(std::FILE *fpout) {
             reinterpret_cast<const char *>(input_data.data()), size,
             reinterpret_cast<char16_t *>(output_buffer.data()));
         if (len == 0 && size != 0) {
-          printf("Could not convert %s\n",
-                 input_files.front().string().c_str());
-          input_files.pop();
+          report_failure();
         } else {
           write_to_file_descriptor(fpout, output_buffer.data(),
                                    len * sizeof(char16_t));
@@ -170,9 +166,7 @@ void CommandLine::run_procedure(std::FILE *fpout) {
             reinterpret_cast<const char *>(input_data.data()), size,
             reinterpret_cast<char32_t *>(output_buffer.data()));
         if (len == 0 && size != 0) {
-          printf("Could not convert %s\n",
-                 input_files.front().string().c_str());
-          input_files.pop();
+          report_failure();
         } else {
           write_to_file_descriptor(fpout, output_buffer.data(),
                                    len * sizeof(char32_t));
@@ -195,9 +189,7 @@ void CommandLine::run_procedure(std::FILE *fpout) {
             reinterpret_cast<const char16_t *>(input_data.data()), size,
             output_buffer.data());
         if (len == 0 && size != 0) {
-          printf("Could not convert %s\n",
-                 input_files.front().string().c_str());
-          input_files.pop();
+          report_failure();
         } else {
           write_to_file_descriptor(fpout, output_buffer.data(),
                                    len * sizeof(char));
@@ -227,9 +219,7 @@ void CommandLine::run_procedure(std::FILE *fpout) {
             reinterpret_cast<const char16_t *>(input_data.data()), size,
             reinterpret_cast<char32_t *>(output_buffer.data()));
         if (len == 0 && size != 0) {
-          printf("Could not convert %s\n",
-                 input_files.front().string().c_str());
-          input_files.pop();
+          report_failure();
         } else {
           write_to_file_descriptor(fpout, output_buffer.data(),
                                    len * sizeof(char32_t));
@@ -243,7 +233,7 @@ void CommandLine::run_procedure(std::FILE *fpout) {
   } else if (from_encoding == "UTF-16BE") {
     if (to_encoding == "UTF-8") {
       auto proc = [this, &fpout](size_t size_bytes) {
-        if ((input_files.empty()) &&
+        if (!(input_files.empty()) &&
             (input_data[size_bytes - 2] & 0xfc) == 0xd8) {
           size_bytes -= 2;
         } // Check if last word is a high surrogate
@@ -252,9 +242,7 @@ void CommandLine::run_procedure(std::FILE *fpout) {
             reinterpret_cast<const char16_t *>(input_data.data()), size,
             output_buffer.data());
         if (len == 0 && size != 0) {
-          printf("Could not convert %s\n",
-                 input_files.front().string().c_str());
-          input_files.pop();
+          report_failure();
         } else {
           write_to_file_descriptor(fpout, output_buffer.data(),
                                    len * sizeof(char));
@@ -284,9 +272,7 @@ void CommandLine::run_procedure(std::FILE *fpout) {
             reinterpret_cast<const char16_t *>(input_data.data()), size,
             reinterpret_cast<char32_t *>(output_buffer.data()));
         if (len == 0 && size != 0) {
-          printf("Could not convert %s\n",
-                 input_files.front().string().c_str());
-          input_files.pop();
+          report_failure();
         } else {
           write_to_file_descriptor(fpout, output_buffer.data(),
                                    len * sizeof(char32_t));
@@ -305,9 +291,7 @@ void CommandLine::run_procedure(std::FILE *fpout) {
             reinterpret_cast<const char32_t *>(input_data.data()), size,
             output_buffer.data());
         if (len == 0 && size != 0) {
-          printf("Could not convert %s\n",
-                 input_files.front().string().c_str());
-          input_files.pop();
+          report_failure();
         } else {
           write_to_file_descriptor(fpout, output_buffer.data(),
                                    len * sizeof(char));
@@ -322,9 +306,7 @@ void CommandLine::run_procedure(std::FILE *fpout) {
             reinterpret_cast<const char32_t *>(input_data.data()), size,
             reinterpret_cast<char16_t *>(output_buffer.data()));
         if (len == 0 && size != 0) {
-          printf("Could not convert %s\n",
-                 input_files.front().string().c_str());
-          input_files.pop();
+          report_failure();
         } else {
           write_to_file_descriptor(fpout, output_buffer.data(),
                                    len * sizeof(char16_t));
@@ -339,9 +321,7 @@ void CommandLine::run_procedure(std::FILE *fpout) {
             reinterpret_cast<const char32_t *>(input_data.data()), size,
             reinterpret_cast<char16_t *>(output_buffer.data()));
         if (len == 0 && size != 0) {
-          printf("Could not convert %s\n",
-                 input_files.front().string().c_str());
-          input_files.pop();
+          report_failure();
         } else {
           write_to_file_descriptor(fpout, output_buffer.data(),
                                    len * sizeof(char16_t));
@@ -371,11 +351,20 @@ void CommandLine::run_simdutf_procedure(PROCEDURE proc) {
       continue;
     }
     leftovers = input_size - proc(input_size);
+    if (failed) {
+      return;
+    }
     // Copy leftover bytes to the start of input_data
     for (size_t i = 0; i < leftovers; i++) {
       input_data[i] = input_data[input_size - leftovers + i];
     }
   }
+}
+
+// The input that failed may also be at the end of the file before this one.
+void CommandLine::report_failure() {
+  fprintf(stderr, "Could not convert %s\n", current_file_name.string().c_str());
+  failed = true;
 }
 
 void CommandLine::iconv_fallback(std::FILE *fpout) {
@@ -416,6 +405,7 @@ void CommandLine::iconv_fallback(std::FILE *fpout) {
         }
       } else {
         fprintf(stderr, "[iconv] Error iconv.\n");
+        failed = true;
         return;
       }
     } else {
@@ -457,7 +447,8 @@ bool CommandLine::load_chunk(size_t *input_size) {
       SIMDUTF_PUSH_DISABLE_WARNINGS
       SIMDUTF_DISABLE_DEPRECATED_WARNING // Disable CRT_SECURE warning on MSVC:
                                          // manually verified this is safe
-          current_file = std::fopen(input_files.front().string().c_str(), "rb");
+          current_file_name = input_files.front();
+      current_file = std::fopen(current_file_name.string().c_str(), "rb");
       SIMDUTF_POP_DISABLE_WARNINGS
 
       if (current_file == NULL) {
@@ -549,7 +540,7 @@ int main(int argc, char *argv[]) {
   try {
     CommandLine cmdline = parse_and_validate_arguments(argc, argv);
     cmdline.run();
-    return EXIT_SUCCESS;
+    return cmdline.failed ? EXIT_FAILURE : EXIT_SUCCESS;
   } catch (const std::exception &e) {
     printf("%s\n", e.what());
     CommandLine::show_help();
