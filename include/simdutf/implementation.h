@@ -1397,7 +1397,8 @@ convert_utf8_to_latin1_with_errors(
     #if SIMDUTF_CPLUSPLUS23
   if consteval {
     return scalar::utf8_to_latin1::convert_with_errors(
-        utf8_input.data(), utf8_input.size(), latin1_output.data());
+        utf8_input.data(), utf8_input.size(),
+        detail::constexpr_cast_writeptr<char>(latin1_output.data()));
   } else
     #endif
   {
@@ -1852,13 +1853,15 @@ convert_valid_utf8_to_latin1(
     #if SIMDUTF_CPLUSPLUS23
   if consteval {
     return scalar::utf8_to_latin1::convert_valid(
-        valid_utf8_input.data(), valid_utf8_input.size(), latin1_output.data());
+        valid_utf8_input.data(), valid_utf8_input.size(),
+        detail::constexpr_cast_writeptr<char>(latin1_output.data()));
   } else
     #endif
   {
     return convert_valid_utf8_to_latin1(
         reinterpret_cast<const char *>(valid_utf8_input.data()),
-        valid_utf8_input.size(), latin1_output.data());
+        valid_utf8_input.size(),
+        reinterpret_cast<char *>(latin1_output.data()));
   }
 }
   #endif // SIMDUTF_SPAN
@@ -2766,7 +2769,8 @@ convert_utf16le_to_utf8_with_replacement(
     #if SIMDUTF_CPLUSPLUS23
   if consteval {
     return scalar::utf16_to_utf8::convert_with_replacement<endianness::LITTLE>(
-        utf16_input.data(), utf16_input.size(), utf8_output.data());
+        utf16_input.data(), utf16_input.size(),
+        detail::constexpr_cast_writeptr<char>(utf8_output.data()));
   } else
     #endif
   {
@@ -2801,7 +2805,8 @@ convert_utf16be_to_utf8_with_replacement(
     #if SIMDUTF_CPLUSPLUS23
   if consteval {
     return scalar::utf16_to_utf8::convert_with_replacement<endianness::BIG>(
-        utf16_input.data(), utf16_input.size(), utf8_output.data());
+        utf16_input.data(), utf16_input.size(),
+        detail::constexpr_cast_writeptr<char>(utf8_output.data()));
   } else
     #endif
   {
@@ -2836,7 +2841,8 @@ convert_utf16_to_utf8_with_replacement(
     #if SIMDUTF_CPLUSPLUS23
   if consteval {
     return scalar::utf16_to_utf8::convert_with_replacement<endianness::NATIVE>(
-        utf16_input.data(), utf16_input.size(), utf8_output.data());
+        utf16_input.data(), utf16_input.size(),
+        detail::constexpr_cast_writeptr<char>(utf8_output.data()));
   } else
     #endif
   {
@@ -3768,7 +3774,8 @@ convert_utf32_to_latin1(
     #if SIMDUTF_CPLUSPLUS23
   if consteval {
     return scalar::utf32_to_latin1::convert(
-        utf32_input.data(), utf32_input.size(), latin1_output.data());
+        utf32_input.data(), utf32_input.size(),
+        detail::constexpr_cast_writeptr<char>(latin1_output.data()));
   } else
     #endif
   {
@@ -3806,7 +3813,8 @@ convert_utf32_to_latin1_with_errors(
     #if SIMDUTF_CPLUSPLUS23
   if consteval {
     return scalar::utf32_to_latin1::convert_with_errors(
-        utf32_input.data(), utf32_input.size(), latin1_output.data());
+        utf32_input.data(), utf32_input.size(),
+        detail::constexpr_cast_writeptr<char>(latin1_output.data()));
   } else
     #endif
   {
