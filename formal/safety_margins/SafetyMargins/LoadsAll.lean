@@ -488,7 +488,7 @@ theorem icelake_swap16_tied :
     icelake_swap16.N = need 32 0 false ∧ icelake_swap16.Reads (need 32 0 false) :=
   ⟨Arch.Icelake.cur_swap16, rfl, reads_of_fits _ _ (by decide)⟩
 
-/-- src/icelake/icelake_utf16fix.cpp:225 and :231, `for (i = 1; i + 32 < n; i += 32)`:
+/-- src/icelake/icelake_utf16fix.cpp:229 and :235, `for (i = 1; i + 32 < n; i += 32)`:
 64 bytes at `in` and at `in - 1` (`Utf16Fix.icelakeAcc`; the short kernel
 for `n < 33` is masked there). -/
 def icelake_utf16fix : Loop :=

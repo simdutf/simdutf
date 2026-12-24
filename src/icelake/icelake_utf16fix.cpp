@@ -59,13 +59,16 @@ simdutf_really_inline void utf16fix_block(char16_t *out, const char16_t *in) {
 template <endianness big_endian, bool in_place>
 simdutf_really_inline bool utf16_copy_if_no_surrogate_64(const char16_t *in,
                                                          char16_t *out) {
+  if (!no_surrogate_in_64<big_endian>(in)) {
+    return false;
+  }
   if (!in_place) {
     const __m512i a = _mm512_loadu_si512((const __m512i *)in);
     const __m512i b = _mm512_loadu_si512((const __m512i *)(in + 32));
     _mm512_storeu_si512((__m512i *)out, a);
     _mm512_storeu_si512((__m512i *)(out + 32), b);
   }
-  return no_surrogate_in_64<big_endian>(in);
+  return true;
 }
 
 // Replaces the lone surrogates of the pairs that end in the 64 code units.
@@ -82,8 +85,9 @@ simdutf_really_inline void utf16fix_64(const char16_t *in, char16_t *out,
         _mm512_set1_epi16(scalar::utf16::replacement<big_endian>());
     const uint64_t high = errors & ~trail;
     const uint64_t lone = (errors & trail) | (high >> 1);
-    _mm512_mask_storeu_epi16(out - (high & 1), __mmask32(high & 1),
-                             replacement);
+    if (high & 1) {
+      out[-1] = scalar::utf16::replacement<big_endian>();
+    }
     if (in_place) {
       _mm512_mask_storeu_epi16(out, __mmask32(lone), replacement);
       _mm512_mask_storeu_epi16(out + 32, __mmask32(lone >> 32), replacement);
