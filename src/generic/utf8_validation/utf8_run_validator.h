@@ -256,6 +256,9 @@ template <class ops> struct utf8_run_validator {
     if (p == input) {
       errors = block_errors(t, first_errors(t, p), p);
       p += block;
+      if (ops::any(errors)) {
+        return checked;
+      }
     }
     if constexpr (ops::align) {
       if (size_t(end - p) >= 2 * width) {
@@ -290,13 +293,12 @@ template <class ops> struct utf8_run_validator {
       if (run == 1) {
         errors = ops::bit_or(errors, block_errors(t, p));
         p += block;
-        if (++streak == ops::streak_to_run ||
-            size_t(p - checked) >= 1024 + block) {
-          if (ops::any(errors)) {
-            return checked;
-          }
-          checked = p;
-          run = streak == ops::streak_to_run ? ops::first_run : 1;
+        if (ops::any(errors)) {
+          return checked;
+        }
+        checked = p;
+        if (++streak == ops::streak_to_run) {
+          run = ops::first_run;
         }
         continue;
       }
