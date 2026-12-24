@@ -124,6 +124,7 @@ namespace utf16 {
 
 #if SIMDUTF_FEATURE_UTF16
   #include "generic/utf16.h"
+  #include "generic/utf16/change_endianness.h"
   #include "generic/utf16/utf8_length_from_utf16_bytemask.h"
 #endif // SIMDUTF_FEATURE_UTF16
 #if SIMDUTF_FEATURE_UTF16 || SIMDUTF_FEATURE_DETECT_ENCODING
