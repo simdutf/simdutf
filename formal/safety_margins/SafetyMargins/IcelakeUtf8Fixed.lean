@@ -313,7 +313,7 @@ def ld : Mask := fun p => decide (p < blk.length) && decide (0xC0 ≤ byte blk p
 /-- `leading_shift = (leading << 1) | next_leading` (line 33). -/
 def lsh (eIn : Bool) : Mask := fun p =>
   decide (p < 64) && ((decide (1 ≤ p) && ld blk (p - 1)) || (decide (p = 0) && eIn))
-/-- `retain = ~leading & load_mask` (line 46 / 32). -/
+/-- `retain = ~leading & load_mask` (line 43 / 32). -/
 def ret : Mask := fun p => decide (p < blk.length) && !ld blk p
 /-- `invalid_leading_bytes`: a lead whose `input ^ 0xc2` exceeds 1, i.e. not
 `0xc2`/`0xc3` (lines 25-31). -/
@@ -369,7 +369,7 @@ def convL1 (xs : List Nat) : Nat := (runL1 true xs xs.length 0 0 false).wEnd
 
 /-- `convert_utf8_to_latin1_with_errors` (implementation.cpp:1087-1104): unless
 the kernel converted everything, the scalar `convert_with_errors` resumes at
-`inbuf = buf + pos - next_leading` (lines 78, 92, 100 of the kernel), at the
+`inbuf = buf + pos - next_leading` (lines 75, 89, 97 of the kernel), at the
 cursor. -/
 def convL1err (xs : List Nat) : Nat :=
   let r := runL1 true xs xs.length 0 0 false
