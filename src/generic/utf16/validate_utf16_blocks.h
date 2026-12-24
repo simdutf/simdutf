@@ -103,7 +103,7 @@ template <endianness big_endian>
 simdutf_never_inline size_t validate_utf16_blocks_from(const char16_t *input,
                                                        size_t size, size_t i) {
   constexpr size_t max_run = 16;
-  constexpr size_t max_patience = 512;
+  constexpr size_t max_patience = 32;
   if (size - i <= utf16_block) {
     const size_t last = size - utf16_block;
     uint64_t carry = last != 0 && scalar::utf16::is_high_surrogate<big_endian>(
@@ -113,12 +113,12 @@ simdutf_never_inline size_t validate_utf16_blocks_from(const char16_t *input,
     }
   }
   if (i == 0) {
+    uint64_t carry = 0;
     if (size == utf16_block ||
-        scalar::utf16::is_low_surrogate<big_endian>(input[0]) ||
-        !utf16_all_paired<big_endian>(input + 1, 1)) {
+        utf16_unpaired_in_block<big_endian>(input, carry) != 0) {
       return 0;
     }
-    i = utf16_block + 1;
+    i = utf16_block;
   }
   size_t patience = 2;
   while (i + utf16_block <= size) {
@@ -169,8 +169,10 @@ simdutf_really_inline size_t validate_utf16_blocks(const char16_t *input,
     const size_t misalignment = reinterpret_cast<uintptr_t>(input) % 64;
     i = 2 * utf16_block - misalignment / sizeof(char16_t);
   }
-  while (i + 2 * utf16_block <= size &&
-         utf16_no_surrogate_in_2_blocks<big_endian>(input + i)) {
+  while (i + 2 * utf16_block <= size) {
+    if (!utf16_no_surrogate_in_2_blocks<big_endian>(input + i)) {
+      return validate_utf16_blocks_from<big_endian>(input, size, i);
+    }
     i += 2 * utf16_block;
   }
   if (i + utf16_block <= size &&
