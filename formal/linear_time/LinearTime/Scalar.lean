@@ -354,9 +354,11 @@ def stop (c : Nat) : Res := ⟨false, 0, 0, c⟩
 def Res.add (r : Res) (c : Nat) : Res := { r with cost := r.cost + c }
 
 /-- Cost and progress of a call on `[p, n)` with `cap` bytes of output.
-`total`: linear in the input. `small`: when the call stops because the output is full, it has
-filled it, and it has looked no further than `q`, which the next call that decodes a quantum
-gets past; the cost depends on `q - p` and `cap`, not on the length of the input. -/
+`total`: linear in the input. `small`: when the call stops because the output is full, it leaves
+at most two bytes of it unused, and its cost is bounded by `q - p` and `cap`, not by the length of
+the input, where `q` is a position that the next call that decodes a quantum reaches or passes.
+`q` bounds the cost, not the addresses that are read: `scalarTail` may first search the end of the
+input with `findEnd`, over a length that depends on `cap` only, which `b * cap + c` pays for. -/
 structure CallSpec (s : Input) (g : Bool) (a b c : Nat) (n p cap : Nat) (r : Res) : Prop where
   total : r.cost ≤ a * (n - p) + c
   small : r.small = true → p ≤ r.pos ∧ cap ≤ r.out + 2 ∧ r.out ≤ cap ∧
