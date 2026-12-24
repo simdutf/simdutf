@@ -232,23 +232,23 @@ theorem haswell_inBounds (n : Nat) : AllInB n (haswellAcc n) := by
 
 /-! ## Ice Lake -/
 
-/-- `utf16fix_short`, src/icelake/icelake_utf16fix.cpp:157-198, for
-`1 ≤ n ≤ 32`: `mask` has the low `n` bits (line 162). The lookback load at
-`in - 1` uses `mask << 1` (lines 166-167), so its active lanes are
+/-- `utf16fix_short`, src/icelake/icelake_utf16fix.cpp:158-199, for
+`1 ≤ n ≤ 32`: `mask` has the low `n` bits (line 163). The lookback load at
+`in - 1` uses `mask << 1` (lines 167-168), so its active lanes are
 `1 .. min n 31` (bit 32 of the shifted 32-bit mask is dropped when `n = 32`),
 within `in[0, n)`, and `in[-1]` is not read; the model takes all of
-`in[0, n)`, a safe over-approximation; the block load (line 168) and the store
-(lines 188-193) use `mask`: `in[0, n)`, `out[0, n)`. Then `out[n - 1]`
-(line 195). -/
+`in[0, n)`, a safe over-approximation; the block load (line 169) and the store
+(lines 189-194) use `mask`: `in[0, n)`, `out[0, n)`. Then `out[n - 1]`
+(line 196). -/
 def icelakeShortAcc (n : Nat) : List Acc :=
   [⟨.inp, 0, n⟩, ⟨.inp, 0, n⟩, ⟨.out, 0, n⟩] ++ tailAcc n
 
-/-- `utf16fix_avx512`, src/icelake/icelake_utf16fix.cpp:200-240: nothing for
-`n = 0` (line 205), `utf16fix_short` for `n < 33` (line 207),
-`utf16fix_blocks` for `n ≥ 64` (line 211, `icelakeBlocksAcc`); otherwise
-`out[0]` (line 219), blocks of 32 at `i = 1, 33, ...` while `i + 32 < n`
-(lines 224, 230), the final block at `n - 32` (lines 228, 234), and
-`out[n - 1]` (line 237). The block, lines 11-57, loads 64 bytes at `in - 1`
+/-- `utf16fix_avx512`, src/icelake/icelake_utf16fix.cpp:201-241: nothing for
+`n = 0` (line 206), `utf16fix_short` for `n < 33` (line 208),
+`utf16fix_blocks` for `n ≥ 64` (line 212, `icelakeBlocksAcc`); otherwise
+`out[0]` (line 220), blocks of 32 at `i = 1, 33, ...` while `i + 32 < n`
+(lines 225, 231), the final block at `n - 32` (lines 229, 235), and
+`out[n - 1]` (line 238). The block, lines 11-57, loads 64 bytes at `in - 1`
 and `in` (lines 20-21), writes `out[-1]` by a masked store at `out - 1` whose
 mask keeps lane 0 only (lines 41-43), and stores 32 units at `out`, masked
 or full (lines 47-55). -/
@@ -266,15 +266,15 @@ theorem icelake_inBounds (n : Nat) : AllInB n (icelakeAcc n) := by
       rcases ha with rfl | rfl <;> simp [Acc.InB]
     · exact fixAcc_inB (by omega)
 
-/-- `utf16fix_blocks`, src/icelake/icelake_utf16fix.cpp:131-151, for `n ≥ 64`:
-blocks of 64 at `p` with `p + 64 ≤ n` (lines 107-109, 114, 136, 140) and at
-`n - 64` (line 146) are loaded, and stored in full or masked (lines 63-66,
-75-76, 87-88, 95-96). The masked store at `out - 1` (line 85) keeps lane 0
+/-- `utf16fix_blocks`, src/icelake/icelake_utf16fix.cpp:132-152, for `n ≥ 64`:
+blocks of 64 at `p` with `p + 64 ≤ n` (lines 108-110, 115, 137, 141) and at
+`n - 64` (line 147) are loaded, and stored in full or masked (lines 63-66,
+75-76, 88-89, 96-97). The masked store at `out - 1` (lines 85-86) keeps lane 0
 only, and only when the unit before the block is a high surrogate: `prev_lead`
 is 0 for the block at 0. Line 123 writes that unit too. `ps` has the positions
 of the blocks where `out[p - 1]` is written, `qs` the others. For `n > 64`,
-`in[n - 65]` is read (line 145). `in[n - 1]` is read, and `out[n - 1]` written
-(lines 148-149). -/
+`in[n - 65]` is read (line 146). `in[n - 1]` is read, and `out[n - 1]` written
+(lines 149-150). -/
 def icelakeBlocksAcc (n : Nat) (ps qs : List Nat) : List Acc :=
   qs.flatMap (fun (q : Nat) => [⟨.inp, q, 64⟩, ⟨.out, q, 64⟩]) ++
     ps.flatMap (fun (p : Nat) => [⟨.inp, p, 64⟩, ⟨.out, p, 64⟩, ⟨.out, (p : Int) - 1, 1⟩]) ++

@@ -82,7 +82,8 @@ simdutf_really_inline void utf16fix_64(const char16_t *in, char16_t *out,
         _mm512_set1_epi16(scalar::utf16::replacement<big_endian>());
     const uint64_t high = errors & ~trail;
     const uint64_t lone = (errors & trail) | (high >> 1);
-    _mm512_mask_storeu_epi16(out - 1, __mmask32(high & 1), replacement);
+    _mm512_mask_storeu_epi16(out - (high & 1), __mmask32(high & 1),
+                             replacement);
     if (in_place) {
       _mm512_mask_storeu_epi16(out, __mmask32(lone), replacement);
       _mm512_mask_storeu_epi16(out + 32, __mmask32(lone >> 32), replacement);
