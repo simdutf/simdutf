@@ -29,9 +29,7 @@ simdutf_constexpr23 size_t convert(InputPtr data, size_t len,
 }
 
 template <endianness big_endian>
-simdutf_really_inline void widen_four(const char *in, char16_t *out) {
-  uint32_t word;
-  std::memcpy(&word, in, sizeof(word));
+simdutf_really_inline void widen_four(uint32_t word, char16_t *out) {
   uint64_t x = word;
   x = (x | (x << 16)) & 0x0000ffff0000ffff;
   x = (x | (x << 8)) & 0x00ff00ff00ff00ff;
@@ -42,31 +40,44 @@ simdutf_really_inline void widen_four(const char *in, char16_t *out) {
 }
 
 template <endianness big_endian>
-simdutf_really_inline void widen_eight(const char *in, char16_t *out) {
-  widen_four<big_endian>(in, out);
-  widen_four<big_endian>(in + 4, out + 4);
+simdutf_really_inline void widen_eight(uint64_t word, char16_t *out) {
+  const int first = match_system(endianness::LITTLE) ? 0 : 32;
+  widen_four<big_endian>(uint32_t(word >> first), out);
+  widen_four<big_endian>(uint32_t(word >> (32 - first)), out + 4);
 }
 
+// Reads all of the input before it writes, since the buffers may overlap.
 template <endianness big_endian>
 inline size_t convert_tail(const char *in, size_t len, char16_t *out) {
   if (len >= 16) {
     if (len > 32) {
       return convert<big_endian>(in, len, out);
     }
+    uint64_t words[4];
     for (size_t k = 0; k < 4; k++) {
-      const size_t i = 8 * k < len - 8 ? 8 * k : len - 8;
-      widen_eight<big_endian>(in + i, out + i);
+      std::memcpy(&words[k], in + (8 * k < len - 8 ? 8 * k : len - 8), 8);
+    }
+    for (size_t k = 0; k < 4; k++) {
+      widen_eight<big_endian>(words[k],
+                              out + (8 * k < len - 8 ? 8 * k : len - 8));
     }
   } else if (len >= 8) {
-    widen_eight<big_endian>(in, out);
-    widen_eight<big_endian>(in + len - 8, out + len - 8);
+    uint64_t first, last;
+    std::memcpy(&first, in, sizeof(first));
+    std::memcpy(&last, in + len - 8, sizeof(last));
+    widen_eight<big_endian>(first, out);
+    widen_eight<big_endian>(last, out + len - 8);
   } else if (len >= 4) {
-    widen_four<big_endian>(in, out);
-    widen_four<big_endian>(in + len - 4, out + len - 4);
+    uint32_t first, last;
+    std::memcpy(&first, in, sizeof(first));
+    std::memcpy(&last, in + len - 4, sizeof(last));
+    widen_four<big_endian>(first, out);
+    widen_four<big_endian>(last, out + len - 4);
   } else if (len > 0) {
-    convert<big_endian>(in, 1, out);
-    convert<big_endian>(in + len / 2, 1, out + len / 2);
-    convert<big_endian>(in + len - 1, 1, out + len - 1);
+    const char chars[3] = {in[0], in[len / 2], in[len - 1]};
+    convert<big_endian>(chars, 1, out);
+    convert<big_endian>(chars + 1, 1, out + len / 2);
+    convert<big_endian>(chars + 2, 1, out + len - 1);
   }
   return len;
 }
