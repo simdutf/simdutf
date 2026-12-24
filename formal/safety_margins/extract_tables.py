@@ -70,9 +70,10 @@ val = lookup16("src/generic/utf8_validation/utf8_lookup4_algorithm.h", "check_sp
 
 p12 = array("src/tables/utf16_to_utf8_tables.h", "pack_1_2_utf8_bytes")
 p123 = array("src/tables/utf16_to_utf8_tables.h", "pack_1_2_3_utf8_bytes")
+p32 = array("src/tables/utf32_to_utf8_tables.h", "pack_utf32_to_utf8")
 big = array("src/tables/utf8_to_utf16_tables.h", "utf8bigindex")
 shuf = array("src/tables/utf8_to_utf16_tables.h", "shufutf8")
-assert len(p12) == 256 and len(p123) == 256 and len(big) == 4096
+assert len(p12) == 256 and len(p123) == 256 and len(p32) == 256 and len(big) == 4096
 assert len(shuf) == 209 and all(len(r) == 16 for r in shuf)
 
 def lean_list(xs):
@@ -85,6 +86,8 @@ out.append("/-- `pack_1_2_utf8_bytes[i][0]` (src/tables/utf16_to_utf8_tables.h):
 out.append("def pack12Count : Array Nat := " + lean_list(r[0] for r in p12) + "\n")
 out.append("/-- `pack_1_2_3_utf8_bytes[i][0]` (src/tables/utf16_to_utf8_tables.h): bytes produced by the 1/2/3-byte path. -/")
 out.append("def pack123Count : Array Nat := " + lean_list(r[0] for r in p123) + "\n")
+out.append("/-- `pack_utf32_to_utf8[i][0]` (src/tables/utf32_to_utf8_tables.h): bytes produced by the 1/2/3/4-byte path. -/")
+out.append("def packUtf32Count : Array Nat := " + lean_list(r[0] for r in p32) + "\n")
 out.append("/-- `utf8bigindex[i][0]` (src/tables/utf8_to_utf16_tables.h): shuffle index. -/")
 out.append("def bigIdx : Array Nat := " + lean_list(r[0] for r in big) + "\n")
 out.append("/-- `utf8bigindex[i][1]`: number of input bytes consumed. -/")
