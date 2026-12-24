@@ -416,18 +416,18 @@ def v_ice_64 : Loop := { B := 64, m := 0, strict := false, loads := [(0, 64)] }
 (`end - ptr >= 64`), and its ASCII skip,
 :408-409 (`end - q >= 64`),
 :412-416 (`end - q >= 256`), :424-425 (`end - q >= 64`). These are `v_ice_64`
-and `v_ice_256`. UTF-16 (units): src/icelake/icelake_utf16_validation.inl.cpp:100, :103, :114,
-:72, :84 (`end - buf >= 64`, loads at 0 and 32, :40-41) and the runs of :53-70, at most
+and `v_ice_256`. UTF-16 (units): src/icelake/icelake_utf16_validation.inl.cpp:109, :112, :123,
+:81, :93 (`end - buf >= 64`, loads at 0 and 32, :49-50) and the runs of :62-79, at most
 `(end - buf) / 128` steps (`ice16_run`); src/icelake/implementation.cpp:545-546, :590-591,
 :644-645, :715-716, :783-784, :864-865
 (`end - buf >= 32`). -/
 def v_ice16_64 : Loop := { B := 64, m := 0, strict := false, loads := [(0, 32), (32, 32)] }
 def v_ice16_32 : Loop := { B := 32, m := 0, strict := false, loads := [(0, 32)] }
 
-/-- Runs of steps of 128 units (src/icelake/icelake_utf16_validation.inl.cpp:54-70), with
-`rem` units left at `buf` and `left` steps to do. The first `left` fits (:54-55). In a run
-of `steps ≤ left` steps (:57), the two blocks of step `k` fit (:60-63), and what is left
-to do still fits after the run (:68-69). -/
+/-- Runs of steps of 128 units (src/icelake/icelake_utf16_validation.inl.cpp:63-79), with
+`rem` units left at `buf` and `left` steps to do. The first `left` fits (:63-64). In a run
+of `steps ≤ left` steps (:66), the two blocks of step `k` fit (:69-72), and what is left
+to do still fits after the run (:77-78). -/
 theorem ice16_run (rem left patience steps k : Nat) :
     min (rem / 128) patience * 128 ≤ rem ∧
     (left * 128 ≤ rem → steps ≤ left →

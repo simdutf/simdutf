@@ -56,27 +56,103 @@ simdutf_really_inline void utf16fix_block(char16_t *out, const char16_t *in) {
   }
 }
 
-template <endianness big_endian>
-simdutf_really_inline size_t utf16fix_in_place(char16_t *buf, size_t n) {
-  size_t i = 1;
-  while (i + 128 < n) {
-    uint64_t prev_lead =
-        scalar::utf16::is_high_surrogate<big_endian>(buf[i - 1]) ? 1 : 0;
-    while (i + 128 < n) {
-      const uint64_t e0 = utf16_pair_errors_64<big_endian>(buf + i, prev_lead);
-      const uint64_t e1 =
-          utf16_pair_errors_64<big_endian>(buf + i + 64, prev_lead);
-      if ((e0 | e1) != 0) {
-        break;
-      }
-      i += 128;
+template <endianness big_endian, bool in_place>
+simdutf_really_inline bool utf16_copy_if_no_surrogate_64(const char16_t *in,
+                                                         char16_t *out) {
+  if (!no_surrogate_in_64<big_endian>(in)) {
+    return false;
+  }
+  if (!in_place) {
+    const __m512i a = _mm512_loadu_si512((const __m512i *)in);
+    const __m512i b = _mm512_loadu_si512((const __m512i *)(in + 32));
+    _mm512_storeu_si512((__m512i *)out, a);
+    _mm512_storeu_si512((__m512i *)(out + 32), b);
+  }
+  return true;
+}
+
+// Replaces the lone surrogates of the pairs that end in the 64 code units.
+template <endianness big_endian, bool in_place>
+simdutf_really_inline void utf16fix_64(const char16_t *in, char16_t *out,
+                                       uint64_t &prev_lead) {
+  __m512i a = _mm512_loadu_si512((const __m512i *)in);
+  __m512i b = _mm512_loadu_si512((const __m512i *)(in + 32));
+  uint64_t trail;
+  const uint64_t errors =
+      utf16_pair_errors_64<big_endian>(a, b, prev_lead, trail);
+  if (errors != 0) {
+    const __m512i replacement =
+        _mm512_set1_epi16(scalar::utf16::replacement<big_endian>());
+    const uint64_t high = errors & ~trail;
+    const uint64_t lone = (errors & trail) | (high >> 1);
+    if (high & 1) {
+      out[-1] = scalar::utf16::replacement<big_endian>();
     }
-    const size_t stop = i + 1024;
-    for (; i + 32 < n && i < stop; i += 32) {
-      utf16fix_block<big_endian, true>(buf + i, buf + i);
+    if (in_place) {
+      _mm512_mask_storeu_epi16(out, __mmask32(lone), replacement);
+      _mm512_mask_storeu_epi16(out + 32, __mmask32(lone >> 32), replacement);
+    } else {
+      a = _mm512_mask_mov_epi16(a, __mmask32(lone), replacement);
+      b = _mm512_mask_mov_epi16(b, __mmask32(lone >> 32), replacement);
     }
   }
+  if (!in_place) {
+    _mm512_storeu_si512((__m512i *)out, a);
+    _mm512_storeu_si512((__m512i *)(out + 32), b);
+  }
+}
+
+template <endianness big_endian, bool in_place>
+simdutf_never_inline size_t utf16fix_surrogates(const char16_t *in, size_t n,
+                                                char16_t *out, size_t i) {
+  constexpr size_t min_run = 4;
+  constexpr size_t max_run = 16;
+  size_t run = min_run;
+  uint64_t prev_lead = 0;
+  while (i + 64 <= n) {
+    const size_t left = (n - i) / 64;
+    const size_t stop = i + 64 * (left < run ? left : run);
+    for (; i < stop; i += 64) {
+      utf16fix_64<big_endian, in_place>(in + i, out + i, prev_lead);
+    }
+    const size_t start = i;
+    while (i + 64 <= n && utf16_copy_if_no_surrogate_64<big_endian, in_place>(
+                              in + i, out + i)) {
+      i += 64;
+    }
+    if (i == start) {
+      run = max_run;
+      continue;
+    }
+    if (prev_lead) {
+      out[start - 1] = scalar::utf16::replacement<big_endian>();
+      prev_lead = 0;
+    }
+    run = min_run;
+  }
   return i;
+}
+
+// The size must be at least 64.
+template <endianness big_endian, bool in_place>
+simdutf_really_inline void utf16fix_blocks(const char16_t *in, size_t n,
+                                           char16_t *out) {
+  size_t i = 0;
+  while (i + 64 <= n &&
+         utf16_copy_if_no_surrogate_64<big_endian, in_place>(in + i, out + i)) {
+    i += 64;
+  }
+  if (i + 64 <= n) {
+    i = utf16fix_surrogates<big_endian, in_place>(in, n, out, i);
+  }
+  if (i != n) {
+    uint64_t prev_lead =
+        scalar::utf16::is_high_surrogate<big_endian>(in[n - 65]) ? 1 : 0;
+    utf16fix_64<big_endian, in_place>(in + n - 64, out + n - 64, prev_lead);
+  }
+  if (scalar::utf16::is_high_surrogate<big_endian>(in[n - 1])) {
+    out[n - 1] = scalar::utf16::replacement<big_endian>();
+  }
 }
 
 /*
@@ -137,12 +213,20 @@ void utf16fix_avx512(const char16_t *in, size_t n, char16_t *out) {
     utf16fix_short<big_endian>(in, n, out);
     return;
   }
+  if (n >= 64) {
+    if (in == out) {
+      utf16fix_blocks<big_endian, true>(in, n, out);
+    } else {
+      utf16fix_blocks<big_endian, false>(in, n, out);
+    }
+    return;
+  }
   out[0] =
       scalar::utf16::is_low_surrogate<big_endian>(in[0]) ? replacement : in[0];
 
   /* duplicate code to have the compiler specialise utf16fix_block() */
   if (in == out) {
-    for (i = utf16fix_in_place<big_endian>(out, n); i + 32 < n; i += 32) {
+    for (i = 1; i + 32 < n; i += 32) {
       utf16fix_block<big_endian, true>(out + i, in + i);
     }
 
