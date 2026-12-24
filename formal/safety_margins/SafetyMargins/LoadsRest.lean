@@ -342,20 +342,37 @@ def v_utf16_ascii : Loop := { B := 32, m := 0, strict := false, loads := [(0, 32
 theorem as_ascii_test (pos size : Nat) (hm : pos % 32 = 0) (h : pos < size / 32 * 32) :
     pos + 32 ≤ size := by omega
 
-/-- `validate_utf16_blocks`, haswell only (src/haswell/implementation.cpp:266),
-src/generic/utf16/validate_utf16_blocks.h:26-80, with `N = 16` units per
-register: the head block at `input + 1` (:41-43) and the loop
-`i + 64 < size` (:53), whose blocks load at `p + j N` and `p + j N - 1` (:16-17,
-:58) and read `p[64]` (:75). `i ≥ 1` keeps `p - 1` inside. -/
-def v_utf16_blocks : Loop :=
-  { B := 64, m := 0, strict := true,
-    loads := [(0, 16), (16, 16), (32, 16), (48, 16), (15, 16), (31, 16), (47, 16), (64, 1)],
-    back := [(1, 16)], start := 1 }
+/-- `validate_utf16_blocks`, haswell and westmere (src/haswell/implementation.cpp:265,
+src/westmere/implementation.cpp:248), src/generic/utf16/validate_utf16_blocks.h:103-188,
+with blocks of `4 N` units, `N` = 16 or 8 units per register. Screening loads two
+blocks (:168, :173, :146) or one (:179, :140) at the cursor. `utf16_unpaired_in_block`
+loads the same registers as the latter, at `size - B` (:107-111) and at 0 (:118). -/
+def v_utf16_screen2 (N : Nat) : Loop :=
+  { B := 8 * N, m := 0, strict := false, loads := (List.range 8).map fun j => (j * N, N) }
+def v_utf16_screen1 (N : Nat) : Loop :=
+  { B := 4 * N, m := 0, strict := false, loads := (List.range 4).map fun j => (j * N, N) }
 
-/-- The head block reads `input[0 .. 65)`; the caller has `size ≥ 8 N + 1 = 129`
-(src/generic/utf16/validate_utf16_blocks.h:23). The aligned start is at most 32 (:46-49). -/
-theorem utf16_blocks_head (size off : Nat) (h : 129 ≤ size) (_ : off < 64) :
-    1 + 64 ≤ size ∧ 1 + (64 - off) % 64 / 2 < size := by omega
+/-- One block of `utf16_all_paired` (src/generic/utf16/validate_utf16_blocks.h:62-63):
+the registers at `j N` and at `j N - 1`. The cursor is at least 1. -/
+def v_utf16_paired (N : Nat) : Loop :=
+  { B := 4 * N, m := 0, strict := false,
+    loads := (List.range 4).map (fun j => (j * N, N)) ++
+      (List.range 3).map (fun j => ((j + 1) * N - 1, N)),
+    back := [(1, N)], start := 1 }
+
+/-- Cursors of src/generic/utf16/validate_utf16_blocks.h, `B` = 64 or 32 units per block.
+* The first block of pairs is at 0, for `size > B` (:117-118); the next cursor is `B`.
+* The aligned start is in `[1, 2 B]`, for `size >= 8 B` (:167-170).
+* Block `k` of a run of at most `(size - i) / B` blocks fits (:125-129).
+* The last block is at `size - B`, at least 1 (:153-154), as `B <= i < size`.
+* The block of `utf16_unpaired_in_block` is at `size - B`, for `size >= B` (:107-111). -/
+theorem utf16_blocks_cursors (B size off i k : Nat) (hB : B = 64 ∨ B = 32) (ho : off < 64) :
+    (B ≤ size → size ≠ B → 0 + B ≤ size ∧ 1 ≤ B ∧ B ≤ size) ∧
+    (8 * B ≤ size → 1 ≤ 2 * B - off / 2 ∧ 2 * B - off / 2 ≤ size) ∧
+    (i ≤ size → k < (size - i) / B → i + k * B + B ≤ size) ∧
+    (B ≤ i → i < size → 1 ≤ size - B ∧ size - B + B ≤ size) ∧
+    (B ≤ size → size - B + B ≤ size) := by
+  rcases hB with rfl | rfl <;> omega
 
 /-- `utf32::validate` and `validate_with_errors` (src/generic/validate_utf32.h),
 one register of `N` = 4 or 8 units: the loop `end - input >= 256` (:31-32), the
@@ -438,7 +455,9 @@ theorem ice32_end (b0 len b : Nat) (h16 : 16 ≤ len) :
   omega
 
 def validatorLoops : List Loop :=
-  [v_blocks, v_pairs, v_utf16_16, v_utf16_32, v_utf16_ascii, v_utf16_blocks, v_utf32_4,
+  [v_blocks, v_pairs, v_utf16_16, v_utf16_32, v_utf16_ascii, v_utf16_screen2 8,
+    v_utf16_screen2 16, v_utf16_screen1 8, v_utf16_screen1 16, v_utf16_paired 8,
+    v_utf16_paired 16, v_utf32_4,
     v_utf32_8, v_utf32_4x4, v_utf32_4x8, v_chunk 256 4, v_chunk 256 8, v_chunk 128 8,
     v_chunk 64 8, v_chunk 32 4, v_chunk 16 4, v_arm_utf16,
     v_arm_utf16_err, v_arm_utf32, v_lsx_utf32, v_lasx_utf32, v_lasx_head, v_ice_256, v_ice_64,

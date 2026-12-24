@@ -628,7 +628,7 @@ drivers on the generic kernels, and the remaining loads.
 - **Loads (`LoadsRest.lean`).** The rvv loops (`rvv_all`, with the
   look-ahead of the UTF-8 loops tight, `rvv_utf8_tight`), the backward scans
   (`walk_errors`, `walk_counts`, `rewind_convert_in`), the validators
-  (`validators_fit`, `utf16_blocks_head`, `arm_last_block`, the AVX-512 masked
+  (`validators_fit`, `utf16_blocks_cursors`, `arm_last_block`, the AVX-512 masked
   heads and tails, `ice_fast`, `ice_fast_back`) and the replacement
   drivers (`culCalls_in` for every list of offsets, `tr_calls_in`,
   `chunk_in`, `latin1_safe_in`) read only inside the input.

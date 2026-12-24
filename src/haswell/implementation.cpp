@@ -261,12 +261,15 @@ simdutf_really_inline bool validate_utf16le_unsplit(const char16_t *buf,
     // handling nullptr
     return true;
   }
-  const size_t done =
-      len >= haswell::utf16::utf16_blocks_min_size
-          ? haswell::utf16::validate_utf16_blocks<endianness::LITTLE>(buf, len)
-          : 0;
-  buf += done;
-  len -= done;
+  if (len >= haswell::utf16::utf16_blocks_min_size) {
+    if (haswell::utf16::validate_utf16_blocks<endianness::LITTLE>(buf, len) ==
+        len) {
+      return true;
+    }
+    if (len > haswell::utf16::utf16_block) {
+      return false;
+    }
+  }
   const auto res =
       haswell::utf16::validate_utf16_with_errors<endianness::LITTLE>(buf, len);
   if (res.is_err()) {
@@ -297,12 +300,15 @@ simdutf_really_inline bool validate_utf16be_unsplit(const char16_t *buf,
     // handling nullptr
     return true;
   }
-  const size_t done =
-      len >= haswell::utf16::utf16_blocks_min_size
-          ? haswell::utf16::validate_utf16_blocks<endianness::BIG>(buf, len)
-          : 0;
-  buf += done;
-  len -= done;
+  if (len >= haswell::utf16::utf16_blocks_min_size) {
+    if (haswell::utf16::validate_utf16_blocks<endianness::BIG>(buf, len) ==
+        len) {
+      return true;
+    }
+    if (len > haswell::utf16::utf16_block) {
+      return false;
+    }
+  }
   const auto res =
       haswell::utf16::validate_utf16_with_errors<endianness::BIG>(buf, len);
   if (res.is_err()) {
@@ -345,6 +351,9 @@ validate_utf16le_with_errors_unsplit(const char16_t *buf, size_t len) noexcept {
       len >= haswell::utf16::utf16_blocks_min_size
           ? haswell::utf16::validate_utf16_blocks<endianness::LITTLE>(buf, len)
           : 0;
+  if (done == len) {
+    return result(error_code::SUCCESS, len);
+  }
   result res =
       validate_utf16le_with_errors_unsplit_tail(buf + done, len - done);
   res.count += done;
@@ -377,6 +386,9 @@ validate_utf16be_with_errors_unsplit(const char16_t *buf, size_t len) noexcept {
       len >= haswell::utf16::utf16_blocks_min_size
           ? haswell::utf16::validate_utf16_blocks<endianness::BIG>(buf, len)
           : 0;
+  if (done == len) {
+    return result(error_code::SUCCESS, len);
+  }
   result res =
       validate_utf16be_with_errors_unsplit_tail(buf + done, len - done);
   res.count += done;
