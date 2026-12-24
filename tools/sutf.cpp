@@ -103,6 +103,7 @@ CommandLine parse_and_validate_arguments(int argc, char *argv[]) {
 }
 
 void CommandLine::run() {
+  single_input = input_files.size() == 1;
   if (output_file.empty()) {
     run_procedure(stdout);
   } else {
@@ -361,9 +362,14 @@ void CommandLine::run_simdutf_procedure(PROCEDURE proc) {
   }
 }
 
-// The input that failed may also be at the end of the file before this one.
+// With several files, a chunk can hold the content of more than one of them.
 void CommandLine::report_failure() {
-  fprintf(stderr, "Could not convert %s\n", current_file_name.string().c_str());
+  if (single_input) {
+    fprintf(stderr, "Could not convert %s\n",
+            current_file_name.string().c_str());
+  } else {
+    fprintf(stderr, "Could not convert the input files\n");
+  }
   failed = true;
 }
 

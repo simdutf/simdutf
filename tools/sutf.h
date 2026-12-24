@@ -21,6 +21,7 @@ public:
   std::queue<std::filesystem::path> input_files;
   std::FILE *current_file{NULL};
   std::filesystem::path current_file_name;
+  bool single_input{false};
   bool failed{false};
   std::filesystem::path output_file;
   std::array<uint8_t, CHUNK_SIZE> input_data;

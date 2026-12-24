@@ -90,6 +90,8 @@ class SutfTest(unittest.TestCase):
         self.assertEqual(code, 1)
         self.assertIn(b'Could not convert', error)
         self.assertIn(b'input', error)
+        # A chunk can hold the content of several files.
+        self.assertEqual(b'input files' in error, len(inputs) > 1)
         return output
 
     def test_invalid_at_the_end(self):
@@ -101,6 +103,15 @@ class SutfTest(unittest.TestCase):
                     with self.subTest(source=source, target=target,
                                       invalid=invalid, count=count):
                         self.check_failure(source, target, a * count + invalid)
+
+    def test_invalid_before_other_files(self):
+        for source, target in CHECKED_PAIRS:
+            encoding = ENCODINGS[source]
+            for invalid in INVALID[source]:
+                with self.subTest(source=source, target=target,
+                                  invalid=invalid):
+                    self.check_failure(source, target, invalid,
+                                       'valid'.encode(encoding), b'')
 
     def test_invalid_before_the_end(self):
         for source, target in CHECKED_PAIRS:
