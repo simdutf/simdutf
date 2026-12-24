@@ -129,14 +129,14 @@ theorem m_changeEndianness : optimalMargin 32 false changeEndianness = 0 := by d
 theorem cur_changeEndianness :
     changeEndianness.all (Iter.ok (need 32 0 false)) = true := by decide
 
-/-- src/arm64/arm_utf16fix.cpp:391/409, `for (; i + 64 <= n; i += 64)` from
+/-- src/arm64/arm_utf16fix.cpp:354, `while (i + 64 <= n)` from
 `i = 0`: 64 units stored at `out + i`. A replacement may also be written at
-`out[i - 1]` when `i > 0` (`Utf16Fix.block64Acc`). -/
+`out[i - 1]` when `i > 0` (`Utf16Fix.block64Acc`, `Utf16Fix.repairAcc`). -/
 def utf16fix64 : List Iter := [{ consumed := 64, stores := [.rel 0 64] }]
-/-- src/arm64/arm_utf16fix.cpp:400/418, `for (; i + 16 < n; i += 16)`
+/-- src/arm64/arm_utf16fix.cpp:371, `for (; i + 16 < n; i += 16)`
 (strict): 16 units at `out + i` (and possibly `out[i - 1]`). The final call
-at `n - 16` (:406/:423) ends exactly at `n` and needs `n ≥ 17`, which is the
-guard at :374. -/
+at `n - 16` (:375) ends exactly at `n` and needs `n ≥ 17`, which is the
+guard at :492. -/
 def utf16fix16 : List Iter := [{ consumed := 16, stores := [.rel 0 16] }]
 
 theorem m_utf16fix64 : optimalMargin 64 false utf16fix64 = 0 := by decide
