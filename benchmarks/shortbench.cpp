@@ -476,7 +476,7 @@ random_slices(const std::vector<char> &data, size_t min_size, size_t max_size,
   constexpr size_t max_attempts = 10000;
   const size_t min_units = (min_size + unit - 1) / unit;
   const size_t max_units = max_size / unit;
-  if (max_units == 0 || min_units > max_units) {
+  if (min_units > max_units) {
     return {};
   }
   std::mt19937 gen(seed);
