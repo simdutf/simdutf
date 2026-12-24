@@ -330,6 +330,10 @@ template <> struct simd8<int8_t> {
     vst2q_s8(reinterpret_cast<int8_t *>(p), pair);
   }
 
+  simdutf_really_inline void store_ascii_as_utf32(char32_t *p) const {
+    store_ascii_as_utf32_tbl(p);
+  }
+
   // In places where the table can be reused, which is most uses in simdutf, it
   // is worth it to do 4 table lookups, as there is no direct zero extension
   // from u8 to u32.

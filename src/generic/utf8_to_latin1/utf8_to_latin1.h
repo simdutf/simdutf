@@ -172,10 +172,53 @@ struct validating_transcoder {
     return size - start;
   }
 
+  static simdutf_never_inline size_t
+  convert_short_1_2_byte(const char *in, size_t size, char *latin1_output) {
+    char buffer[80] = {};
+    std::memcpy(buffer, in, size);
+    simd8x64<int8_t> input(reinterpret_cast<const int8_t *>(buffer));
+    validating_transcoder checker;
+    auto zero = simd8<uint8_t>{uint8_t(0)};
+    if constexpr (simd8x64<uint8_t>::NUM_CHUNKS == 2) {
+      checker.check_utf8_bytes(input.chunks[0], zero);
+      checker.check_utf8_bytes(input.chunks[1], input.chunks[0]);
+    } else if constexpr (simd8x64<uint8_t>::NUM_CHUNKS == 4) {
+      checker.check_utf8_bytes(input.chunks[0], zero);
+      checker.check_utf8_bytes(input.chunks[1], input.chunks[0]);
+      checker.check_utf8_bytes(input.chunks[2], input.chunks[1]);
+      checker.check_utf8_bytes(input.chunks[3], input.chunks[2]);
+    }
+    const uint64_t utf8_continuation_mask = input.lt(-65 + 1);
+    if ((utf8_continuation_mask & 1) || checker.errors()) {
+      return 0;
+    }
+    char output[80];
+    char *out = output;
+    const size_t pos = convert_1_2_byte_utf8_block_to_latin1(
+        buffer, ~utf8_continuation_mask, out);
+    const size_t count = size_t(out - output) - (pos - size);
+    std::memcpy(latin1_output, output, count);
+    return count;
+  }
+
+  static simdutf_never_inline size_t convert_short(const char *in, size_t size,
+                                                   char *latin1_output) {
+    switch (utf8_short::classify(in, size)) {
+    case utf8_short::kind::ascii:
+      std::memcpy(latin1_output, in, size);
+      return size;
+    case utf8_short::kind::one_two_byte:
+      return convert_short_1_2_byte(in, size, latin1_output);
+    default:
+      SIMDUTF_VZEROUPPER();
+      return scalar::utf8_to_latin1::convert(in, size, latin1_output);
+    }
+  }
+
   simdutf_really_inline size_t convert(const char *in, size_t size,
                                        char *latin1_output) {
-    if (size < 64) { // too short for the main loop
-      return scalar::utf8_to_latin1::convert(in, size, latin1_output);
+    if (size < 64) {
+      return convert_short(in, size, latin1_output);
     }
     size_t pos = 0;
     char *start{latin1_output};
@@ -239,6 +282,13 @@ struct validating_transcoder {
     latin1_output += ascii;
     if (pos == size) {
       return latin1_output - start;
+    }
+    if (size - pos < 64) {
+      const size_t howmany = convert_short(in + pos, size - pos, latin1_output);
+      if (howmany == 0) {
+        return 0;
+      }
+      return latin1_output + howmany - start;
     }
     SIMDUTF_VZEROUPPER();
     size_t howmany =

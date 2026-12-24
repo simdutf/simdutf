@@ -118,6 +118,10 @@ enum class ErrorReporting {
   #include "generic/utf8_validation/utf8_validator.h"
 #endif // SIMDUTF_FEATURE_UTF8 || SIMDUTF_FEATURE_DETECT_ENCODING
 
+#if SIMDUTF_FEATURE_UTF8
+  #include "generic/utf8/short_input.h"
+#endif // SIMDUTF_FEATURE_UTF8
+
 #if SIMDUTF_FEATURE_UTF8 && SIMDUTF_FEATURE_UTF16
   #include "generic/utf8_to_utf16/utf8_to_utf16.h"
   #include "generic/utf8_to_utf16/valid_utf8_to_utf16.h"
