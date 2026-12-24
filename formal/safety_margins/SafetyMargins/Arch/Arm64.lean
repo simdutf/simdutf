@@ -77,7 +77,7 @@ theorem wit_utf16to8 :
 
 /-! ## UTF-32 to UTF-8 -/
 
-/-- src/arm64/arm_convert_utf32_to_utf8.cpp:120 (plain) and :338
+/-- src/arm64/arm_convert_utf32_to_utf8.cpp:121 (plain) and :339
 (`_with_errors`), `while (end - buf > std::ptrdiff_t(16 + 3))` (strict): 8 units per
 iteration, ASCII 8-byte store, 1/2-byte path (one 16-byte store), 1/2/3-byte
 path (16-byte stores at 0 and `L(4 units)`). Same as `Kernels.utf32to8_arm64`,
@@ -86,7 +86,7 @@ def utf32to8 : List Iter := utf32to8_arm64
 
 /-- src/arm64/arm_convert_utf32_to_utf8.cpp:69, blocks with a code point above
 U+FFFF, `end - buf >= 16 + 12`: 8 units at a time, 16-byte stores (:30) at L of 0
-and 4 units, or 8 bytes for ASCII (:76). ASCII blocks of 16 are one store of
+and 4 units, or 8 bytes for ASCII (:75). ASCII blocks of 16 are one store of
 exactly 16 bytes (:52), with `end - buf > 16 + 3` (:40), here and in the loops
 above. -/
 def utf32to8_any : List Iter :=

@@ -72,9 +72,9 @@ theorem fwd_eq_cap (cap N r : Nat) (hc : cap < N) (hr : N ≤ r) : fwd cap r = c
 
 /-! ## UTF-32 → UTF-8 -/
 
-/-- src/arm64/arm_convert_utf32_to_utf8.cpp:120 (plain) and :338
+/-- src/arm64/arm_convert_utf32_to_utf8.cpp:121 (plain) and :339
 (`_with_errors`), `while (end - buf > std::ptrdiff_t(16 + safety_margin))`, margin 3:
-`vld1q_u32(buf)` and `vld1q_u32(buf + 4)` (:121-122, :339-340).
+`vld1q_u32(buf)` and `vld1q_u32(buf + 4)` (:122-123, :340-341).
 Blocks with a code point above U+FFFF have their own loop (:69):
 `arm64_utf32to8_any`. -/
 def arm64_utf32to8 : LoopLoads :=

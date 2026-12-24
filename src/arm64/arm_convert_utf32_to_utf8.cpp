@@ -71,16 +71,17 @@ arm_convert_utf32_to_utf8_any_length(const char32_t *buf, const char32_t *end,
     const uint32x4_t in0 = vld1q_u32(ptr);
     const uint32x4_t in1 = vld1q_u32(ptr + 4);
     const uint32_t largest = vmaxvq_u32(vmaxq_u32(in0, in1));
+    if (largest <= 0x7f) {
+      vst1_u8(reinterpret_cast<uint8_t *>(utf8_output),
+              vmovn_u16(vcombine_u16(vmovn_u32(in0), vmovn_u32(in1))));
+      buf += 8;
+      utf8_output += 8;
+      arm_convert_ascii_utf32_to_utf8(buf, end, utf8_output);
+      blocks = 0;
+      run = 1;
+      continue;
+    }
     if (blocks == 0) {
-      if (largest <= 0x7f) {
-        vst1_u8(reinterpret_cast<uint8_t *>(utf8_output),
-                vmovn_u16(vcombine_u16(vmovn_u32(in0), vmovn_u32(in1))));
-        buf += 8;
-        utf8_output += 8;
-        arm_convert_ascii_utf32_to_utf8(buf, end, utf8_output);
-        run = 1;
-        continue;
-      }
       if (largest <= 0xffff) {
         break;
       }
