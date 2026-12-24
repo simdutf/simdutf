@@ -660,7 +660,7 @@ theorem mulpop (h0 h1 h2 h3 h4 h5 h6 h7 : Nat) (e0 : h0 ≤ 1) (e1 : h1 ≤ 1) (
   rcases (show h6 = 0 ∨ h6 = 1 by omega) with rfl | rfl <;>
   rcases (show h7 = 0 ∨ h7 = 1 by omega) with rfl | rfl <;> decide
 
-/-- `pop` (include/simdutf/scalar/latin1_to_utf8/latin1_to_utf8.h:248-252):
+/-- `pop` (include/simdutf/scalar/latin1_to_utf8/latin1_to_utf8.h:253-257):
 the product is a `uint64_t`, modulo `2^64`. -/
 def pop (v : Nat) : Nat := ((v >>> 7 &&& 0x0101010101010101) * 0x0101010101010101 % 2 ^ 64) >>> 56
 
@@ -693,15 +693,15 @@ theorem pop8 (xs : List Nat) (hb : Bytes xs) (o : Nat) :
   omega
 
 /-- **The fallback `utf8_length_from_latin1`**
-(include/simdutf/scalar/latin1_to_utf8/latin1_to_utf8.h:239-274, used by
+(include/simdutf/scalar/latin1_to_utf8/latin1_to_utf8.h:244-279, used by
 src/fallback/implementation.cpp:449-452): `answer = length`
-(include/simdutf/scalar/latin1_to_utf8/latin1_to_utf8.h:241); the loop
-`for (; i + 32 <= length; i += 32)` (include/simdutf/scalar/latin1_to_utf8/latin1_to_utf8.h:253)
-adds `pop` of four words (include/simdutf/scalar/latin1_to_utf8/latin1_to_utf8.h:254-262);
-the loop `for (; i + 8 <= length; i += 8)` (include/simdutf/scalar/latin1_to_utf8/latin1_to_utf8.h:264)
-one word (include/simdutf/scalar/latin1_to_utf8/latin1_to_utf8.h:265-267); the loop
-`for (; i + 1 <= length; i += 1)` (include/simdutf/scalar/latin1_to_utf8/latin1_to_utf8.h:270)
-adds `byte >> 7` (include/simdutf/scalar/latin1_to_utf8/latin1_to_utf8.h:271). -/
+(include/simdutf/scalar/latin1_to_utf8/latin1_to_utf8.h:246); the loop
+`for (; i + 32 <= length; i += 32)` (include/simdutf/scalar/latin1_to_utf8/latin1_to_utf8.h:258)
+adds `pop` of four words (include/simdutf/scalar/latin1_to_utf8/latin1_to_utf8.h:259-267);
+the loop `for (; i + 8 <= length; i += 8)` (include/simdutf/scalar/latin1_to_utf8/latin1_to_utf8.h:269)
+one word (include/simdutf/scalar/latin1_to_utf8/latin1_to_utf8.h:270-272); the loop
+`for (; i + 1 <= length; i += 1)` (include/simdutf/scalar/latin1_to_utf8/latin1_to_utf8.h:275)
+adds `byte >> 7` (include/simdutf/scalar/latin1_to_utf8/latin1_to_utf8.h:276). -/
 def swarLatin1 (xs : List Nat) : Nat :=
   let B32 := xs.length / 32
   let B8 := (xs.length - B32 * 32) / 8

@@ -987,10 +987,10 @@ section
 variable (xs : List Nat) (cap : Nat)
 
 /-- **`scalar::latin1_to_utf8::convert_safe`**
-(include/simdutf/scalar/latin1_to_utf8/latin1_to_utf8.h:112-158) with fuel:
-`(utf8_pos, end of stores)`. The 16-byte block (:120-140) is copied only when
+(include/simdutf/scalar/latin1_to_utf8/latin1_to_utf8.h:117-163) with fuel:
+`(utf8_pos, end of stores)`. The 16-byte block (:125-145) is copied only when
 `utf8_pos + 16 <= utf8_len`; otherwise one byte, or two when
-`utf8_pos + 2 <= utf8_len` (:142-154). -/
+`utf8_pos + 2 <= utf8_len` (:147-159). -/
 def csLoop : Nat → Nat → Nat → Nat → Nat → Nat × Nat
   | 0, _, _, upos, hi => (upos, hi)
   | f + 1, pos, skip, upos, hi =>

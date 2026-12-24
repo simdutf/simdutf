@@ -69,6 +69,7 @@ simdutf_really_inline size_t convert(const char *buf, size_t len,
 }
 
 inline size_t convert_tail(const char *in, size_t len, char *out) {
+  size_t start = 0;
   if (len >= 8) {
     if (len > 24) {
       return convert(in, len, out);
@@ -88,12 +89,16 @@ inline size_t convert_tail(const char *in, size_t len, char *out) {
       }
       return len;
     }
+    if (len > 16 && ((words[0] | words[1]) & 0x8080808080808080) == 0) {
+      std::memcpy(out, words, 16);
+      start = 16;
+    }
   } else if (len == 0) {
     return 0;
   }
-  size_t pos = 0;
-  uint8_t c = uint8_t(in[0]);
-  for (size_t i = 1; i < len; i++) {
+  size_t pos = start;
+  uint8_t c = uint8_t(in[start]);
+  for (size_t i = start + 1; i < len; i++) {
     const uint8_t next = uint8_t(in[i]);
     out[pos] = char(c < 0x80 ? c : (c >> 6) | 0xc0);
     out[pos + 1] = char((c & 0x3f) | 0x80);
