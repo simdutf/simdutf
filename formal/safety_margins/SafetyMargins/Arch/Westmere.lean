@@ -46,6 +46,14 @@ def utf32to8_any : List Iter :=
 theorem m_utf32to8_any : optimalMargin 16 false utf32to8_any = 4 := by decide
 theorem cur_utf32to8_any : utf32to8_any.all (Iter.ok (need 16 12 false)) = true := by decide
 
+/-- U+10000, 3 x U+0800, 4 ASCII, 11 ASCII: 19 units, `L = 28`; the second store
+ends at 29. -/
+theorem wit_utf32to8_any :
+    let it : Iter := { consumed := 8, stores := [.rel 0 16, .rel 4 16] }
+    let xs := [4, 3, 3, 3] ++ ascii 4 ++ ascii 11
+    it ∈ utf32to8_any ∧ xs.length = need 16 3 false ∧
+      written (need 16 3 false) (fun _ => it) 1 xs = L xs + 1 := by decide
+
 theorem m_utf32to8 : optimalMargin 16 false utf32to8 = 12 := by decide
 theorem cur_utf32to8 : utf32to8.all (Iter.ok (need 16 12 false)) = true := by decide
 theorem wit_utf32to8 :
