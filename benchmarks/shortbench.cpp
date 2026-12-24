@@ -432,6 +432,44 @@ size_t input_unit(const std::string &name) {
 
 bool is_continuation(char c) { return (uint8_t(c) & 0xc0) == 0x80; }
 
+// Slices drawn among those that start and end at characters, for the inputs
+// where random positions rarely give one.
+std::vector<std::span<const char>>
+random_utf8_slices(const std::vector<char> &data, size_t min_size,
+                   size_t max_size, size_t count, std::mt19937 &gen) {
+  std::vector<size_t> bounds;
+  for (size_t i = 0; i < data.size(); i++) {
+    if (!is_continuation(data[i])) {
+      bounds.push_back(i);
+    }
+  }
+  bounds.push_back(data.size());
+  struct candidate {
+    size_t start, first_end, last_end;
+  };
+  std::vector<candidate> candidates;
+  for (size_t i = 0, first = 0, last = 0; i < bounds.size(); i++) {
+    while (first < bounds.size() && bounds[first] < bounds[i] + min_size) {
+      first++;
+    }
+    while (last < bounds.size() && bounds[last] <= bounds[i] + max_size) {
+      last++;
+    }
+    if (first < last) {
+      candidates.push_back({bounds[i], first, last - 1});
+    }
+  }
+  std::vector<std::span<const char>> slices;
+  while (!candidates.empty() && slices.size() < count) {
+    const candidate &c = candidates[std::uniform_int_distribution<size_t>(
+        0, candidates.size() - 1)(gen)];
+    const size_t end = bounds[std::uniform_int_distribution<size_t>(
+        c.first_end, c.last_end)(gen)];
+    slices.emplace_back(data.data() + c.start, end - c.start);
+  }
+  return slices;
+}
+
 std::vector<std::span<const char>>
 random_slices(const std::vector<char> &data, size_t min_size, size_t max_size,
               size_t count, uint32_t seed, size_t unit, bool utf8) {
@@ -451,7 +489,7 @@ random_slices(const std::vector<char> &data, size_t min_size, size_t max_size,
         std::uniform_int_distribution<size_t>(0, data.size() - size)(gen);
     size_t end = start + size;
     if (utf8) {
-      while (start > 0 && is_continuation(data[start])) {
+      while (start > 0 && start < data.size() && is_continuation(data[start])) {
         start--;
       }
       end = start + size;
@@ -466,7 +504,7 @@ random_slices(const std::vector<char> &data, size_t min_size, size_t max_size,
       }
       if (end - start < min_size || end - start > max_size) {
         if (++attempts == max_attempts) {
-          return {};
+          return random_utf8_slices(data, min_size, max_size, count, gen);
         }
         continue;
       }
