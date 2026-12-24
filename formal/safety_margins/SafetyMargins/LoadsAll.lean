@@ -474,9 +474,9 @@ theorem icelake_latin1to32_tied :
     icelake_latin1to32.N = need 16 0 false ∧ icelake_latin1to32.Reads (need 16 0 false) :=
   ⟨Arch.Icelake.cur_latin1to32, rfl, reads_of_fits _ _ (by decide)⟩
 
-/-- src/icelake/implementation.cpp:1667, `pos + 32 <= length`:
-`_mm512_loadu_si512(input + pos)` (:1668). Masked tail `length - pos < 32`
-lanes (:1673-1675). -/
+/-- src/icelake/implementation.cpp:1636, `pos + 32 <= length`:
+`_mm512_loadu_si512(input + pos)` (:1637). Masked tail `length - pos < 32`
+lanes (:1642-1644). -/
 def icelake_swap16 : Loop :=
   { B := 32,
     m := 0,
@@ -536,21 +536,20 @@ theorem icelake_utf32to1_tied :
     icelake_utf32to1.N = need 16 0 false ∧ icelake_utf32to1.Reads (need 16 0 false) :=
   ⟨Arch.Icelake.cur_utf32to1, rfl, reads_of_fits _ _ (by decide)⟩
 
-/-- src/icelake/icelake_convert_utf32_to_utf8.inl.cpp:19 (plain) and :302
-(`_with_errors`), `end - buf >= 16 + 12`: `_mm256_loadu_si256(buf)` and
-`(__m256i *)buf + 1` (:20-21, :303-304); scalar fallback `forward = 15`
-(:238-244, :534-540). -/
+/-- src/icelake/icelake_convert_utf32_to_utf8.inl.cpp:50, `len - i >= 32`:
+`_mm512_loadu_si512` at `buf + i` and `buf + i + 16` (:51-52). The non-ASCII
+path has the test `len - i >= 80` too (:64). Then masked loads of
+`min(left, 16)` lanes (:85-87). -/
 def icelake_utf32to8 : Loop :=
-  { B := 16,
-    m := 12,
+  { B := 32,
+    m := 0,
     strict := false,
-    loads := [(0, 8), (8, 8)],
-    clamped := [(0, 15)] }
+    loads := [(0, 16), (16, 16)] }
 
 theorem icelake_utf32to8_tied :
-    Arch.Icelake.utf32to8.all (Iter.ok (need 16 12 false)) = true ∧
-    icelake_utf32to8.N = need 16 12 false ∧ icelake_utf32to8.Reads (need 16 12 false) :=
-  ⟨Arch.Icelake.cur_utf32to8, rfl, reads_of_fits _ _ (by decide)⟩
+    Arch.Icelake.utf32to8_ascii.all (Iter.ok (need 32 0 false)) = true ∧
+    icelake_utf32to8.N = need 32 0 false ∧ icelake_utf32to8.Reads (need 32 0 false) :=
+  ⟨Arch.Icelake.cur_utf32to8_ascii, rfl, reads_of_fits _ _ (by decide)⟩
 
 /-- src/icelake/icelake_convert_utf32_to_utf16.inl.cpp:19 (plain) and :174
 (`_with_errors`), `end - buf >= 16`: `_mm512_loadu_si512(buf)` (:20, :175).
@@ -1363,7 +1362,7 @@ theorem masked_in (r j : Nat) (h : (lowMask r).testBit j = true) : j < r := by
 * icelake_convert_utf32_to_utf16.inl.cpp:87-88, :258-259 (`(16, 32, 15)`);
 * icelake_convert_utf16_to_utf32.inl.cpp:16-17 (`(32, 32, 31)`, `_bzhi_u32`);
 * icelake_convert_utf16_to_utf8.inl.cpp:195-196 (`(32, 32, 31)`);
-* src/icelake/implementation.cpp:1673-1675, `change_endianness_utf16` (`(32, 32, 31)`);
+* src/icelake/implementation.cpp:1642-1644, `change_endianness_utf16` (`(32, 32, 31)`);
 * icelake_utf8_common.inl.cpp:48-51, `SIMDUTF_TAIL`, `gap < 64` (`(64, 64, 63)`);
 * icelake_convert_utf8_to_latin1.inl.cpp:9-11 and
   icelake_convert_valid_utf8_to_latin1.inl.cpp:9-11, `_bzhi_u64` (`(64, 64, 63)`);

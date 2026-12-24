@@ -72,7 +72,7 @@ def utf32to8_lsx : List Iter := [{ consumed := 8, stores := [.rel 0 16] }] ++ re
 /-! ## UTF-16/UTF-32 to UTF-8, 16 units per iteration -/
 
 /-- src/haswell/avx2_convert_utf16_to_utf8.cpp, src/lasx/lasx_convert_utf16_to_utf8.cpp,
-src/haswell/avx2_convert_utf32_to_utf8.cpp, src/icelake/icelake_convert_utf32_to_utf8.inl.cpp,
+src/haswell/avx2_convert_utf32_to_utf8.cpp,
 src/lasx/lasx_convert_utf32_to_utf8.cpp: ASCII path, 1/2-byte path (two 16-byte
 stores, one per 8 units), 1/2/3-byte path (four 16-byte stores, one per 4
 units), scalar fallback. -/
