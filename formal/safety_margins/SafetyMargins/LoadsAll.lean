@@ -321,9 +321,22 @@ theorem haswell_utf16to1_tied :
     haswell_utf16to1.N = need 32 0 false ∧ haswell_utf16to1.Reads (need 32 0 false) :=
   ⟨Arch.Haswell.cur_utf16to1, rfl, reads_of_fits _ _ (by decide)⟩
 
-/-- src/haswell/avx2_convert_utf16_to_latin1.cpp:44, `_with_errors`,
-`end - buf >= 16`: `_mm256_loadu_si256(buf)` (:45); error path `buf[k]`,
-`k < 16` (:68-69). -/
+/-- src/haswell/avx2_convert_utf16_to_latin1.cpp:33, the block after the loop,
+`end - buf >= 16`: `_mm_loadu_si128(buf)` and `(buf + 8)` (:34-35). -/
+def haswell_utf16to1_last : Loop :=
+  { B := 16,
+    m := 0,
+    strict := false,
+    loads := [(0, 8), (8, 8)] }
+
+theorem haswell_utf16to1_last_tied :
+    Arch.Haswell.utf16to1_last.all (Iter.ok (need 16 0 false)) = true ∧
+    haswell_utf16to1_last.N = need 16 0 false ∧ haswell_utf16to1_last.Reads (need 16 0 false) :=
+  ⟨Arch.Haswell.cur_utf16to1_last, rfl, reads_of_fits _ _ (by decide)⟩
+
+/-- src/haswell/avx2_convert_utf16_to_latin1.cpp:62, `_with_errors`,
+`end - buf >= 16`: `_mm256_loadu_si256(buf)` (:63); error path `buf[k]`,
+`k < 16` (:86-87). -/
 def haswell_utf16to1_err : Loop :=
   { B := 16,
     m := 0,
@@ -1264,7 +1277,7 @@ def allLoops : List Loop :=
    westmere_latin1to16, westmere_latin1to32, westmere_utf16tolatin1,
    westmere_utf16tolatin1_err, westmere_utf32tolatin1, westmere_utf32tolatin1_err,
    westmere_changeEndianness, westmere_utf16fix, westmere_utf16to32,
-   haswell_latin1to16, haswell_latin1to32, haswell_utf16to1,
+   haswell_latin1to16, haswell_latin1to32, haswell_utf16to1, haswell_utf16to1_last,
    haswell_utf16to1_err, haswell_utf32to1, haswell_utf16to8,
    haswell_utf32to8, haswell_swap16, haswell_utf16fix,
    haswell_utf16fix_sse, haswell_utf16to32, icelake_latin1to16,

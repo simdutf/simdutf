@@ -1404,7 +1404,7 @@ The loops, by step:
   `<= 0xff`, else return):
   src/westmere/sse_convert_utf16_to_latin1.cpp:56-65,
   src/westmere/sse_convert_utf32_to_latin1.cpp:58-67,
-  src/haswell/avx2_convert_utf16_to_latin1.cpp:68-78,
+  src/haswell/avx2_convert_utf16_to_latin1.cpp:86-96,
   src/haswell/avx2_convert_utf32_to_latin1.cpp:81-90,
   src/arm64/arm_convert_utf16_to_latin1.cpp:48-57,
   src/arm64/arm_convert_utf32_to_latin1.cpp:47-56,

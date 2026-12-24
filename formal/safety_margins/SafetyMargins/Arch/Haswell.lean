@@ -54,9 +54,17 @@ def utf16to1 : List Iter :=
 theorem m_utf16to1 : optimalMargin 32 false utf16to1 = 0 := by decide
 theorem cur_utf16to1 : utf16to1.all (Iter.ok (need 32 0 false)) = true := by decide
 
-/-- src/haswell/avx2_convert_utf16_to_latin1.cpp:44, `_with_errors`,
-`end - buf >= 16`: two 8-byte stores (lines 60, 62), or the scalar loop of
-line 68, which returns on the first unit above 0xFF. -/
+/-- src/haswell/avx2_convert_utf16_to_latin1.cpp:33, the block after the loop,
+`end - buf >= 16`: one 16-byte store for 16 units (line 46), or return on a unit
+above 0xFF. -/
+def utf16to1_last : List Iter :=
+  [{ consumed := 16, stores := [.rel 0 16] }, { consumed := 0, stores := [], stop := true }]
+theorem m_utf16to1_last : optimalMargin 16 false utf16to1_last = 0 := by decide
+theorem cur_utf16to1_last : utf16to1_last.all (Iter.ok (need 16 0 false)) = true := by decide
+
+/-- src/haswell/avx2_convert_utf16_to_latin1.cpp:62, `_with_errors`,
+`end - buf >= 16`: two 8-byte stores (lines 78, 80), or the scalar loop of
+line 86, which returns on the first unit above 0xFF. -/
 def utf16to1_err : List Iter :=
   [{ consumed := 16, stores := [.rel 0 8, .rel 8 8] }] ++ scalar 16
 theorem m_utf16to1_err : optimalMargin 16 false utf16to1_err = 0 := by decide
