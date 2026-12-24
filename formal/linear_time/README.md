@@ -27,8 +27,13 @@ c++ -std=c++17 -O2 -Iinclude -Isrc formal/linear_time/check_kernels.cpp src/simd
 
 ## Results
 
-`n` is the length of the input. A cost counts the input units examined, plus constants per step
-and per call. We made no effort to get small constants.
+`n` is the length of the input. The table bounds abstract costs of the model. The scalar steps
+have constant costs, and a call to a kernel is charged the number of units that it is given plus
+one, except that `convert_utf16_to_utf8_with_errors` is charged `c + 1` when it reports an error
+after `c` units. The conclusion is that the functions take linear time, if the kernels take a time
+proportional to these charges. The bounds are not counts of the input units that the SIMD code
+reads: a kernel may read some units more than once, or a block past the error that it reports. We
+made no effort to get small constants.
 
 | function | theorem | bound |
 |---|---|---|
