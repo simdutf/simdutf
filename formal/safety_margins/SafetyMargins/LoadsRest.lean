@@ -235,7 +235,7 @@ a guard `pos + w <= len` (`next_pos > len` returns:
 include/simdutf/scalar/utf8.h:51-55, :64-71, :83-93 and the same in `validate_with_errors`
 and `validate_with_counts`; the 16-byte ASCII probe :26-31; the ASCII loop
 `if (++pos == len) return` before `data[pos]` at :44-47;
-include/simdutf/scalar/utf16_to_utf8/utf16_to_utf8.h:116-119 for its 4-unit probe and :178-187 for
+include/simdutf/scalar/utf16_to_utf8/utf16_to_utf8.h:116-119 for its 4-unit probe and :177-186 for
 `data[pos + 1]`; include/simdutf/scalar/latin1_to_utf8/latin1_to_utf8.h:79-85, :101). -/
 theorem guarded_read (pos w i len : Nat) (h : pos + w ≤ len) (hi : i < w) : pos + i < len := by
   omega
@@ -678,27 +678,27 @@ theorem tr_calls_in (len pos window vb ic sk : Nat) (hp : pos < len)
 
 /-! ### UTF-16 → UTF-8 and Latin-1 → UTF-8 `_safe` drivers -/
 
-/-- One iteration of `convert_utf16_to_utf8_safe` (src/implementation.cpp:1986-2015),
-`convert_utf16_to_utf8_safe_with_details` (:2048-2083) and
-`convert_latin1_to_utf8_safe` (:2704-2718), on `len` units left:
+/-- One iteration of `convert_utf16_to_utf8_safe` (src/implementation.cpp:1985-2014),
+`convert_utf16_to_utf8_safe_with_details` (:2047-2082) and
+`convert_latin1_to_utf8_safe` (:2703-2717), on `len` units left:
 `read_len = min(len, utf8_len / 3)` (or `/ 2`); continue only when
 `read_len > 16`; `buf[read_len - 1]` is read when `read_len < len`
-(:1995-1998, :2055-2060); the kernel gets `(buf, rl)` with `rl ≤ read_len`;
+(:1994-1997, :2054-2059); the kernel gets `(buf, rl)` with `rl ≤ read_len`;
 then `buf += rl, len -= rl`. On error the details variant reads
-`utf8_length_from_utf16(buf, count)` with `count < rl` (:2068-2070). -/
+`utf8_length_from_utf16(buf, count)` with `count < rl` (:2067-2069). -/
 theorem chunk_in (len cap rl cnt : Nat) (h16 : 16 < min len (cap / 3))
     (hrl : rl ≤ min len (cap / 3)) (hcnt : cnt ≤ rl) :
     min len (cap / 3) - 1 < len ∧ rl ≤ len ∧ cnt ≤ len ∧ rl + (len - rl) = len := by
   have := Nat.min_le_left len (cap / 3)
   omega
 
-/-- The same for Latin-1 (`utf8_len >> 1`, src/implementation.cpp:2706). -/
+/-- The same for Latin-1 (`utf8_len >> 1`, src/implementation.cpp:2705). -/
 theorem chunk_latin1_in (len cap : Nat) : min len (cap / 2) ≤ len := Nat.min_le_left _ _
 
 /-- **`convert_with_replacement_safe`**
-(include/simdutf/scalar/utf16_to_utf8/utf16_to_utf8.h:308-353) reads
-`data[input_count]` on `OUTPUT_BUFFER_TOO_SMALL` (:324-326) and
-`data[input_count + 1]` only when `input_count + 1 != len` (:329-334). The
+(include/simdutf/scalar/utf16_to_utf8/utf16_to_utf8.h:311-356) reads
+`data[input_count]` on `OUTPUT_BUFFER_TOO_SMALL` (:327-329) and
+`data[input_count + 1]` only when `input_count + 1 != len` (:332-337). The
 kernel `convert_with_errors<…, true>` reports that error at a unit of its
 input (`ReplacementRest.FSpec`, met by `cwe_spec`), so both reads are inside. -/
 theorem crs_read_in (SK : List Nat → Nat → ReplacementRest.FR) (hSK : ReplacementRest.FSpec SK)
@@ -712,7 +712,7 @@ theorem crs_read_in (SK : List Nat → Nat → ReplacementRest.FR) (hSK : Replac
   simp only [List.length_drop] at this
   omega
 
-/-- The `_with_replacement_safe` driver (src/implementation.cpp:2506-2543) and the
+/-- The `_with_replacement_safe` driver (src/implementation.cpp:2505-2542) and the
 scalar one advance `input_count` by `r.input_count ≤` the length handed in
 (`FSpec`), then by one past a `SURROGATE` reported at a unit `< len`; each call
 gets `(input + input_count, length - input_count)` with

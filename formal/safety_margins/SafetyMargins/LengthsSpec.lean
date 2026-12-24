@@ -14,10 +14,10 @@ hypotheses of `ReplacementRest` discharged.
 | `utf16_length_from_utf32` | `scal sc16of32` | `x86_16of32 4` | `x86_16of32 8` | `ice16of32` | `gt16of32` | `scal sc16of32` | `gt16of32` | `gt16of32` | `sc16of32` |
 | `utf8_length_from_latin1` | `swarLatin1` | `latin1X 16` | `latin1X 32` | `iceLatin1` | `armLatin1` | `ppcLatin1` | `laLatin1` | `laLatin1` | `rvvLatin1` |
 
-Sources of the dispatch: src/fallback/implementation.cpp:418-534,
+Sources of the dispatch: src/fallback/implementation.cpp:417-533,
 src/westmere/implementation.cpp@0c96a1cb:1107-1298, src/haswell/implementation.cpp@0c96a1cb:1082-1268,
 src/icelake/implementation.cpp@0c96a1cb:1629-2043, src/arm64/implementation.cpp@0c96a1cb:1083-1275,
-src/ppc64/implementation.cpp:715-844, src/lsx/implementation.cpp:1080-1248,
+src/ppc64/implementation.cpp:714-843, src/lsx/implementation.cpp:1080-1248,
 src/lasx/implementation.cpp:1182-1372, src/rvv/rvv_length_from.inl.cpp@0c96a1cb:1-164.
 
 Every entry returns the per-unit sum of its weight on every input of its

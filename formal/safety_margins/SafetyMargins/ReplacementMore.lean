@@ -1679,11 +1679,11 @@ theorem icelake_identity (xs : List Nat) : L (xs.map iw) = countRepl xs + 2 * pr
 /-! # A1: the UTF-16 → UTF-8 kernel stops at the first unpaired surrogate -/
 
 /-- **The scalar `convert_with_errors`** for UTF-16 → UTF-8
-(include/simdutf/scalar/utf16_to_utf8/utf16_to_utf8.h:99-203, `check_output`
+(include/simdutf/scalar/utf16_to_utf8/utf16_to_utf8.h:99-206, `check_output`
 false): `(error == SURROGATE, pos, bytes written)`. The ASCII probe
 (:115-135) writes one byte per unit, as `w8`. The surrogate branch fails at
 `pos` when there is no next unit, when the unit is a low surrogate, or when
-the next unit is not a low surrogate (:178-190). -/
+the next unit is not a low surrogate (:177-189). -/
 def sc8 : List Nat → Bool × Nat × Nat
   | [] => (false, 0, 0)
   | u :: r =>
@@ -1824,7 +1824,7 @@ theorem via_scalar (xs : List Nat) (pos out : Nat) (h : Via xs pos out)
 
 /-- **A1, vector part + scalar tail.** The `_with_details` wrappers
 (src/westmere/implementation.cpp:668-687, src/haswell/implementation.cpp:742-761,
-src/arm64/implementation.cpp:723-741, src/icelake/implementation.cpp:1413-1427)
+src/arm64/implementation.cpp:722-740, src/icelake/implementation.cpp:1413-1427)
 finish with the scalar `convert_with_errors` on `buf + count`. If the vector
 part stopped at `q` having converted a prefix with no unpaired surrogate,
 not ending with a high surrogate, and written its standard length, an error
@@ -1845,8 +1845,8 @@ theorem compose_tail (r : List Nat) (q o : Nat) (hq : q ≤ r.length)
   · rw [et, List.map_append, L_append, ho, c]
 
 /-- **The scalar `convert_with_replacement`** of the fallback kernel
-(include/simdutf/scalar/utf16_to_utf8/utf16_to_utf8.h:211-290,
-src/fallback/implementation.cpp:501-511): bytes written. -/
+(include/simdutf/scalar/utf16_to_utf8/utf16_to_utf8.h:214-293,
+src/fallback/implementation.cpp:500-510): bytes written. -/
 def scRepl : List Nat → Nat
   | [] => 0
   | u :: r =>

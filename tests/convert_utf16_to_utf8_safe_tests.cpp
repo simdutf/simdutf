@@ -317,4 +317,51 @@ TEST(compile_time_convert_utf16_to_utf8_safe_with_details) {
 
 #endif
 
+TEST(lone_surrogate_for_any_capacity) {
+  for (const char16_t unit : {u'a', u'\u00e9', u'\u9999'}) {
+    for (const char16_t lone : {char16_t(0xd800), char16_t(0xdc00)}) {
+      for (size_t before = 0; before < 70; before++) {
+        for (size_t after = 0; after < 3; after++) {
+          std::u16string input(before, unit);
+          input += lone;
+          input.append(after, unit);
+          const size_t prefix =
+              simdutf::utf8_length_from_utf16(input.data(), before);
+          for (size_t capacity = prefix > 4 ? prefix - 4 : 0;
+               capacity < prefix + 12; capacity++) {
+            std::vector<char> output(capacity + 1, '!');
+            const auto r = simdutf::convert_utf16_to_utf8_safe_with_details(
+                input.data(), input.size(), output.data(), capacity);
+            const size_t written = simdutf::convert_utf16_to_utf8_safe(
+                input.data(), input.size(), output.data(), capacity);
+            ASSERT_EQUAL(output[capacity], '!');
+            if (capacity > prefix) {
+              ASSERT_EQUAL(r.error, simdutf::error_code::SURROGATE);
+              ASSERT_EQUAL(r.input_count, before);
+              ASSERT_EQUAL(r.output_count, prefix);
+              ASSERT_EQUAL(written, 0);
+            } else {
+              ASSERT_EQUAL(r.error,
+                           simdutf::error_code::OUTPUT_BUFFER_TOO_SMALL);
+              ASSERT_EQUAL(r.output_count, written);
+            }
+          }
+        }
+      }
+    }
+  }
+}
+
+TEST(pair_without_room) {
+  const std::u16string input = u"ab\U0001F600";
+  for (size_t capacity = 2; capacity < 6; capacity++) {
+    char output[8];
+    const auto r = simdutf::convert_utf16_to_utf8_safe_with_details(
+        input.data(), input.size(), output, capacity);
+    ASSERT_EQUAL(r.error, simdutf::error_code::OUTPUT_BUFFER_TOO_SMALL);
+    ASSERT_EQUAL(r.input_count, 2);
+    ASSERT_EQUAL(r.output_count, 2);
+  }
+}
+
 TEST_MAIN

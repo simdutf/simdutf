@@ -169,8 +169,7 @@ simdutf_constexpr23 full_result convert_with_errors(InputPtr data, size_t len,
       *utf8_output++ = char((word & 0b111111) | 0b10000000);
       pos++;
     } else {
-
-      if (check_output && size_t(end - utf8_output) < 4) {
+      if (check_output && size_t(end - utf8_output) < 1) {
         return full_result(error_code::OUTPUT_BUFFER_TOO_SMALL, pos,
                            utf8_output - start);
       }
@@ -188,6 +187,10 @@ simdutf_constexpr23 full_result convert_with_errors(InputPtr data, size_t len,
       uint16_t diff2 = uint16_t(next_word - 0xDC00);
       if (diff2 > 0x3FF) {
         return full_result(error_code::SURROGATE, pos, utf8_output - start);
+      }
+      if (check_output && size_t(end - utf8_output) < 4) {
+        return full_result(error_code::OUTPUT_BUFFER_TOO_SMALL, pos,
+                           utf8_output - start);
       }
       uint32_t value = (diff << 10) + diff2 + 0x10000;
       // will generate four UTF-8 bytes

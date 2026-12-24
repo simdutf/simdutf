@@ -8,7 +8,7 @@ runs the AVX-512 loop `utf16_to_utf8_avx512i`
 (src/icelake/icelake_convert_utf16_to_utf8.inl.cpp:9-206) and, when it did not
 consume every unit (`inlen != len`), the scalar
 `convert_with_errors<big_endian, false>`
-(include/simdutf/scalar/utf16_to_utf8/utf16_to_utf8.h:93-203) on the rest; it
+(include/simdutf/scalar/utf16_to_utf8/utf16_to_utf8.h:93-206) on the rest; it
 returns `full_result(res.error, inlen + res.input_count, outlen + res.output_count)`
 or `full_result(SUCCESS, len, outlen)`. It is the kernel of
 `convert_utf16{le,be}_to_utf8_with_errors` (src/icelake/implementation.cpp:1427-1437)
@@ -508,7 +508,7 @@ theorem iceVK_spec (probe : List Nat → Nat → Bool) (hpr : ProbeOK probe) :
 /-! ## End to end -/
 
 /-- **`convert_utf16_to_utf8_with_replacement_safe`**
-(src/implementation.cpp:2501-2546) on icelake, from the entry point, on every
+(src/implementation.cpp:2500-2545) on icelake, from the entry point, on every
 input of 16-bit units and every `utf8_len`: every store ends inside
 `utf8_len` and so does `output_count`. The kernel is `iceVK` (with the scalar
 probe `kprobe` of its tail, sound on 16-bit units), the length function is
@@ -529,7 +529,7 @@ theorem replSafe_icelake (kprobe : List Nat → Nat → Bool) (hpr : ProbeOK kpr
     (by omega) (by omega) (by omega)
   exact ⟨h.1, h.2.1⟩
 
-/-- **`convert_utf16_to_utf8_safe_with_details`** (src/implementation.cpp:2035-2098)
+/-- **`convert_utf16_to_utf8_safe_with_details`** (src/implementation.cpp:2034-2097)
 on icelake: stores and `output_count` within `utf8_len`. No hypothesis but
 `ProbeOK`. -/
 theorem dSafe_icelake (kprobe : List Nat → Nat → Bool) (hpr : ProbeOK kprobe)

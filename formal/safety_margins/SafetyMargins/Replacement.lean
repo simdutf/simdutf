@@ -206,7 +206,7 @@ theorem wR_append (a b : List Nat) (h : ¬ (endsHigh a = true ∧ startsLow b = 
 `r` is an unpaired surrogate, a low one not preceded by a high one, or a high
 one not followed by a low one. From src/westmere/sse_convert_utf16_to_utf8.cpp
 :476-487 (`buf - start + k - 1`, the index of the first unit of the failed
-pair) and include/simdutf/scalar/utf16_to_utf8/utf16_to_utf8.h:178-190
+pair) and include/simdutf/scalar/utf16_to_utf8/utf16_to_utf8.h:177-189
 (`SURROGATE, pos`). -/
 def UnpairedAt (r : List Nat) (ic : Nat) : Prop :=
   ∃ u rest, r.drop ic = u :: rest ∧
