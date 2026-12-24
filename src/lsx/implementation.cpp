@@ -1091,7 +1091,7 @@ simdutf_warn_unused size_t implementation::count_utf16be(
 #if SIMDUTF_FEATURE_UTF8
 simdutf_warn_unused size_t
 implementation::count_utf8(const char *input, size_t length) const noexcept {
-  return utf8::count_code_points(input, length);
+  return utf8::count_code_points_bytemask(input, length);
 }
 simdutf_warn_unused utf8_result implementation::validate_utf8_with_counts(
     const char *buf, size_t len) const noexcept {
@@ -1111,18 +1111,41 @@ simdutf_warn_unused size_t implementation::latin1_length_from_utf8(
 simdutf_warn_unused size_t implementation::utf8_length_from_latin1(
     const char *input, size_t length) const noexcept {
   const uint8_t *data = reinterpret_cast<const uint8_t *>(input);
-  const uint8_t *data_end = data + length;
-  uint64_t result = 0;
-  while (data_end - data > 16) {
-    uint64_t two_bytes = 0;
-    __m128i input_vec = __lsx_vld(data, 0);
-    two_bytes =
-        __lsx_vpickve2gr_hu(__lsx_vpcnt_h(__lsx_vmskltz_b(input_vec)), 0);
-    result += 16 + two_bytes;
-    data += 16;
+  size_t pos = 0;
+  __m128i total = __lsx_vldi(0);
+  while (pos + 64 <= length) {
+    const size_t max_chunk = 63 * 64;
+    size_t chunk = (length - pos) & ~size_t(63);
+    if (chunk > max_chunk) {
+      chunk = max_chunk;
+    }
+    const size_t chunk_end = pos + chunk;
+    __m128i local = __lsx_vldi(0);
+    for (; pos < chunk_end; pos += 64) {
+      const __m128i m0 = __lsx_vslti_b(__lsx_vld(data + pos, 0), 0);
+      const __m128i m1 = __lsx_vslti_b(__lsx_vld(data + pos, 16), 0);
+      const __m128i m2 = __lsx_vslti_b(__lsx_vld(data + pos, 32), 0);
+      const __m128i m3 = __lsx_vslti_b(__lsx_vld(data + pos, 48), 0);
+      local = __lsx_vsub_b(
+          local, __lsx_vadd_b(__lsx_vadd_b(m0, m1), __lsx_vadd_b(m2, m3)));
+    }
+    local = __lsx_vhaddw_hu_bu(local, local);
+    local = __lsx_vhaddw_wu_hu(local, local);
+    total = __lsx_vadd_d(total, __lsx_vhaddw_du_wu(local, local));
   }
-  return result + scalar::latin1::utf8_length_from_latin1((const char *)data,
-                                                          data_end - data);
+  if (pos + 16 <= length) {
+    __m128i local = __lsx_vldi(0);
+    for (; pos + 16 <= length; pos += 16) {
+      local = __lsx_vsub_b(local, __lsx_vslti_b(__lsx_vld(data + pos, 0), 0));
+    }
+    local = __lsx_vhaddw_hu_bu(local, local);
+    local = __lsx_vhaddw_wu_hu(local, local);
+    total = __lsx_vadd_d(total, __lsx_vhaddw_du_wu(local, local));
+  }
+  size_t count =
+      pos + __lsx_vpickve2gr_du(total, 0) + __lsx_vpickve2gr_du(total, 1);
+  return count +
+         scalar::latin1::utf8_length_from_latin1(input + pos, length - pos);
 }
 #endif // SIMDUTF_FEATURE_UTF8 && SIMDUTF_FEATURE_LATIN1
 
@@ -1244,7 +1267,7 @@ simdutf_warn_unused size_t implementation::utf16_length_from_utf32(
 #if SIMDUTF_FEATURE_UTF8 && SIMDUTF_FEATURE_UTF32
 simdutf_warn_unused size_t implementation::utf32_length_from_utf8(
     const char *input, size_t length) const noexcept {
-  return utf8::count_code_points(input, length);
+  return utf8::count_code_points_bytemask(input, length);
 }
 #endif // SIMDUTF_FEATURE_UTF8 && SIMDUTF_FEATURE_UTF32
 

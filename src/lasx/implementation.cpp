@@ -1193,23 +1193,7 @@ simdutf_warn_unused size_t implementation::count_utf16be(
 #if SIMDUTF_FEATURE_UTF8
 simdutf_warn_unused size_t
 implementation::count_utf8(const char *input, size_t length) const noexcept {
-  size_t pos = 0;
-  size_t count = 0;
-  // Performance degradation when memory address is not 32-byte aligned
-  while ((((uint64_t)input + pos) & 0x1F && pos < length)) {
-    if (input[pos++] > -65) {
-      count++;
-    }
-  }
-  __m256i v_bf = __lasx_xvldi(0xBF); // 0b10111111
-  for (; pos + 32 <= length; pos += 32) {
-    __m256i in = __lasx_xvld(reinterpret_cast<const int8_t *>(input + pos), 0);
-    __m256i utf8_count =
-        __lasx_xvpcnt_h(__lasx_xvmskltz_b(__lasx_xvslt_b(v_bf, in)));
-    count = count + __lasx_xvpickve2gr_wu(utf8_count, 0) +
-            __lasx_xvpickve2gr_wu(utf8_count, 4);
-  }
-  return count + scalar::utf8::count_code_points(input + pos, length - pos);
+  return utf8::count_code_points_bytemask(input, length);
 }
 simdutf_warn_unused utf8_result implementation::validate_utf8_with_counts(
     const char *buf, size_t len) const noexcept {
@@ -1229,18 +1213,48 @@ simdutf_warn_unused size_t implementation::latin1_length_from_utf8(
 simdutf_warn_unused size_t implementation::utf8_length_from_latin1(
     const char *input, size_t length) const noexcept {
   const uint8_t *data = reinterpret_cast<const uint8_t *>(input);
-  const uint8_t *data_end = data + length;
-  uint64_t result = 0;
-  while (data_end - data > 16) {
-    uint64_t two_bytes = 0;
-    __m128i input_vec = __lsx_vld(data, 0);
-    two_bytes =
-        __lsx_vpickve2gr_hu(__lsx_vpcnt_h(__lsx_vmskltz_b(input_vec)), 0);
-    result += 16 + two_bytes;
-    data += 16;
+  size_t pos = 0;
+  __m256i total = __lasx_xvldi(0);
+  while (pos + 128 <= length) {
+    const size_t max_chunk = 63 * 128;
+    size_t chunk = (length - pos) & ~size_t(127);
+    if (chunk > max_chunk) {
+      chunk = max_chunk;
+    }
+    const size_t chunk_end = pos + chunk;
+    __m256i local = __lasx_xvldi(0);
+    for (; pos < chunk_end; pos += 128) {
+      const __m256i m0 = __lasx_xvslti_b(__lasx_xvld(data + pos, 0), 0);
+      const __m256i m1 = __lasx_xvslti_b(__lasx_xvld(data + pos, 32), 0);
+      const __m256i m2 = __lasx_xvslti_b(__lasx_xvld(data + pos, 64), 0);
+      const __m256i m3 = __lasx_xvslti_b(__lasx_xvld(data + pos, 96), 0);
+      local = __lasx_xvsub_b(local, __lasx_xvadd_b(__lasx_xvadd_b(m0, m1),
+                                                   __lasx_xvadd_b(m2, m3)));
+    }
+    local = __lasx_xvhaddw_hu_bu(local, local);
+    local = __lasx_xvhaddw_wu_hu(local, local);
+    total = __lasx_xvadd_d(total, __lasx_xvhaddw_du_wu(local, local));
   }
-  return result + scalar::latin1::utf8_length_from_latin1((const char *)data,
-                                                          data_end - data);
+  if (pos + 32 <= length) {
+    __m256i local = __lasx_xvldi(0);
+    for (; pos + 32 <= length; pos += 32) {
+      local =
+          __lasx_xvsub_b(local, __lasx_xvslti_b(__lasx_xvld(data + pos, 0), 0));
+    }
+    local = __lasx_xvhaddw_hu_bu(local, local);
+    local = __lasx_xvhaddw_wu_hu(local, local);
+    total = __lasx_xvadd_d(total, __lasx_xvhaddw_du_wu(local, local));
+  }
+  size_t count =
+      pos + __lasx_xvpickve2gr_du(total, 0) + __lasx_xvpickve2gr_du(total, 1) +
+      __lasx_xvpickve2gr_du(total, 2) + __lasx_xvpickve2gr_du(total, 3);
+  if (pos + 16 <= length) {
+    const __m128i in = __lsx_vld(data + pos, 0);
+    count += 16 + __lsx_vpickve2gr_hu(__lsx_vpcnt_h(__lsx_vmskltz_b(in)), 0);
+    pos += 16;
+  }
+  return count +
+         scalar::latin1::utf8_length_from_latin1(input + pos, length - pos);
 }
 #endif // SIMDUTF_FEATURE_UTF8 && SIMDUTF_FEATURE_LATIN1
 
@@ -1368,7 +1382,7 @@ simdutf_warn_unused size_t implementation::utf16_length_from_utf32(
 #if SIMDUTF_FEATURE_UTF8 && SIMDUTF_FEATURE_UTF32
 simdutf_warn_unused size_t implementation::utf32_length_from_utf8(
     const char *input, size_t length) const noexcept {
-  return utf8::count_code_points(input, length);
+  return utf8::count_code_points_bytemask(input, length);
 }
 #endif // SIMDUTF_FEATURE_UTF8 && SIMDUTF_FEATURE_UTF32
 
