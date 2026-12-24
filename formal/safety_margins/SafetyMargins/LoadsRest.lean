@@ -379,7 +379,7 @@ units at 0, 8, ..., 120), then `run` blocks of 64, `run <= left` and
 (:164, which stops inside the run), and 64 under `>= 64` (:176).
 `arm_validate_utf16_last_64` (:124), called with `size >= 64` (:195, :263), loads the last 64
 units, and `input[-1]` only when `end - 64 != start`. Then :203 and :235
-(`end - input >= 16`) and :271 (`input + 16 < end`), two registers of 8 units. -/
+(`end - input >= 16`) and :271 (`end - input > 16`), two registers of 8 units. -/
 def v_arm_utf16 : Loop := { B := 16, m := 0, strict := false, loads := [(0, 8), (8, 8)] }
 def v_arm_utf16_err : Loop := { B := 16, m := 0, strict := true, loads := [(0, 8), (8, 8)] }
 

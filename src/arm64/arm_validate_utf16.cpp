@@ -268,7 +268,7 @@ const result arm_validate_utf16_with_errors(const char16_t *input,
       return result(error_code::SUCCESS, size);
     }
   }
-  while (input + 16 < end) {
+  while (end - input > 16) {
     // 0. Load data: since the validation takes into account only higher
     //    byte of each word, we compress the two vectors into one which
     //    consists only the higher bytes.
