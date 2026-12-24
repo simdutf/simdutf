@@ -322,7 +322,8 @@ def sc8of32 (u : Nat) : Nat :=
 /-- include/simdutf/scalar/utf32.h:67-76 (`utf16_length_from_utf32`). -/
 def sc16of32 (u : Nat) : Nat := 1 + ind (decide (u > 0xFFFF))
 
-/-- include/simdutf/scalar/latin1.h:11-45 (`answer++` when `c >> 7`, then `+ len`). -/
+/-- What include/simdutf/scalar/latin1.h:11-45 counts for a byte. The code
+counts words from 9 bytes on: `LengthsArch.wordL1_eq` proves that it is this sum. -/
 def scL1 (b : Nat) : Nat := ind (b >>> 7 != 0) + 1
 
 /-- The byte facts, on all 256 values. -/

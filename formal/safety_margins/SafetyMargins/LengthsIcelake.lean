@@ -390,8 +390,8 @@ def iceLatin1 (xs : List Nat) : Nat :=
   else answer + (xs.length - i) + sumTo (fun j => ind (neg8 (g xs (i + j)))) (xs.length - i)
 
 theorem iceLatin1_eq (xs : List Nat) (hb : Bytes xs) : iceLatin1 xs = L (xs.map wL8) := by
-  have hx := latin1X_eq 64 xs hb
-  unfold latin1X at hx
+  have hx := latScal_eq 64 xs hb
+  unfold latScal at hx
   unfold iceLatin1
   simp only at hx ⊢
   have hB : xs.length / 64 * 64 ≤ xs.length := div_mul_le _ _

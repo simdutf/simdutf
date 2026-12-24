@@ -15,6 +15,7 @@ implement themselves, and the fallback `utf8_length_from_latin1`.
 | `arm8of16` | arm64 `utf8_length_from_utf16` | `arm8of16_eq`: **two more than the per-unit sum** on some inputs |
 | `lasxCount8` | lasx `count_utf8` (= `latin1_length_from_utf8`) | `lasxCount8_eq` |
 | `swarLatin1` | fallback `utf8_length_from_latin1` (include/simdutf/scalar/latin1_to_utf8/latin1_to_utf8.h) | `swarLatin1_eq` |
+| `wordL1` | the scalar `utf8_length_from_latin1` (include/simdutf/scalar/latin1.h), in both byte orders | `wordL1_eq` |
 
 **arm64 `utf8_length_from_utf16` (`arm8of16_eq`).** After the vector loop
 (src/arm64/arm_convert_utf16_to_utf8.cpp@0c96a1cb:604-631, which already counts every
@@ -181,20 +182,8 @@ theorem short_count (n : Nat) :
     2 * (n / 32) + (n - n / 32 * 32) / 16 = n / 16 ∧
     n / 32 * 32 + (n - n / 32 * 32) / 16 * 16 = n / 16 * 16 := by omega
 
-/-- **westmere (`V = 16`, src/westmere/implementation.cpp:1084-1147) and
-haswell (`V = 32`, src/haswell/implementation.cpp:1255-1315)
-`utf8_length_from_latin1`.** `answer = len / V * V`
-(src/westmere/implementation.cpp:1087); the long path when `answer >= 2048`
-(src/westmere/implementation.cpp:1089), `answer +=` the `sad` sums
-(src/westmere/implementation.cpp:1123-1124); else, when `answer > 0`, the short
-loops `for (; i + 2 * V <= len; i += 2 * V)` (src/westmere/implementation.cpp:1126)
-and `for (; i + V <= len; i += V)` (src/westmere/implementation.cpp:1134) add
-`count_ones(movemask)`; haswell has only the single loop
-(src/haswell/implementation.cpp:1301). Then `answer +` the scalar function on
-the rest (src/westmere/implementation.cpp:1146-1147). The westmere double loop
-counts the same two vectors per iteration as two single iterations, and the
-two short loops together run `len / V` vectors (`short_count`). -/
-def latin1X (V : Nat) (xs : List Nat) : Nat :=
+/-- The vector part of `latScal`, with the scalar function on the rest. -/
+def latScal (V : Nat) (xs : List Nat) : Nat :=
   let B := xs.length / V
   let answer := B * V
   if answer ≥ 2048 then answer + latOuter V xs B B 0 0 + scal scL1 (xs.drop (B * V))
@@ -202,8 +191,8 @@ def latin1X (V : Nat) (xs : List Nat) : Nat :=
     answer + sumTo (fun b => sumTo (incNeg V xs b) V) B + scal scL1 (xs.drop (B * V))
   else answer + scal scL1 xs
 
-theorem latin1X_eq (V : Nat) (xs : List Nat) (hb : Bytes xs) : latin1X V xs = L (xs.map wL8) := by
-  unfold latin1X
+theorem latScal_eq (V : Nat) (xs : List Nat) (hb : Bytes xs) : latScal V xs = L (xs.map wL8) := by
+  unfold latScal
   simp only
   have hB : xs.length / V * V ≤ xs.length := div_mul_le _ _
   have key : xs.length / V * V + sumTo (fun b => sumTo (incNeg V xs b) V) (xs.length / V) +
@@ -238,6 +227,129 @@ theorem latin1X_eq (V : Nat) (xs : List Nat) (hb : Bytes xs) : latin1X V xs = L 
           rw [this]; rfl
       rw [this] at key; simpa using key
 
+/-! ### The overlapping vector on the rest -/
+
+/-- `movemask`: bit `l` is the predicate on lane `l`, for `l < n`. -/
+def bitsOf (p : Nat → Bool) : Nat → Nat
+  | 0 => 0
+  | n + 1 => 2 ^ n * ind (p n) + bitsOf p n
+
+theorem bitsOf_lt (p : Nat → Bool) : ∀ n, bitsOf p n < 2 ^ n := by
+  intro n
+  induction n with
+  | zero => simp [bitsOf]
+  | succ n ih =>
+    have := Nat.mul_le_mul_left (2 ^ n) (ind_le (p n))
+    simp only [bitsOf, Nat.pow_succ]; omega
+
+theorem testBit_bitsOf (p : Nat → Bool) : ∀ n i, (bitsOf p n).testBit i = (decide (i < n) && p i) := by
+  intro n
+  induction n with
+  | zero => intro i; simp [bitsOf]
+  | succ n ih =>
+    intro i
+    have hlt := bitsOf_lt p n
+    simp only [bitsOf]
+    rw [Nat.testBit_two_pow_mul_add _ hlt]
+    by_cases h : i < n
+    · rw [ite_eq_left h, ih i]; simp [h, show i < n + 1 by omega]
+    · rw [ite_eq_right h]
+      by_cases e : i = n
+      · subst e; cases p i <;> simp [ind]
+      · have h2 : ¬ i < n + 1 := by omega
+        have h3 : (ind (p n)).testBit (i - n) = false := by
+          apply Nat.testBit_lt_two_pow
+          have := ind_le (p n)
+          have : 2 ^ 1 ≤ 2 ^ (i - n) := Nat.pow_le_pow_right (by decide) (by omega)
+          omega
+        simp [h3, h2]
+
+/-- `count_ones` of a 32-bit value. -/
+def ones32 (m : Nat) : Nat := sumTo (fun i => ind (m.testBit i)) 32
+
+/-- **Shifting the mask of `V` lanes right by `V - r` keeps the last `r` lanes, once each.** -/
+theorem ones32_last (p : Nat → Bool) (V r : Nat) (hV : V ≤ 32) (hr : r ≤ V) :
+    ones32 (bitsOf p V >>> (V - r)) = sumTo (fun j => ind (p (V - r + j))) r := by
+  unfold ones32
+  have e := sumTo_add (fun i => ind ((bitsOf p V >>> (V - r)).testBit i)) r (32 - r)
+  rw [show r + (32 - r) = 32 by omega] at e
+  rw [e, sumTo_eq_zero _ (32 - r) (fun i _ => by
+    rw [Nat.testBit_shiftRight, testBit_bitsOf]; simp [ind, show ¬ (V - r + (r + i) < V) by omega]), Nat.add_zero]
+  refine sumTo_congr _ _ r (fun j hj => ?_)
+  rw [Nat.testBit_shiftRight, testBit_bitsOf]; simp [show V - r + j < V by omega]
+
+/-- The bytes left at `i` (src/westmere/implementation.cpp:1140-1147,
+src/haswell/implementation.cpp:1307-1314): when there are some and the input has
+at least one vector, the last `V` bytes of the input are loaded again, and the
+mask is shifted right by `V - (len - i)`; else the scalar function. -/
+def latTail (V : Nat) (xs : List Nat) (i : Nat) : Nat :=
+  if i ≠ xs.length ∧ V ≤ xs.length then
+    (xs.length - i) +
+      ones32 (bitsOf (fun l => neg8 (g xs (xs.length - V + l))) V >>> (V - (xs.length - i)))
+  else scal scL1 (xs.drop i)
+
+/-- **The overlapping vector counts the bytes left, and only them.** -/
+theorem latTail_eq (V : Nat) (hV : V ≤ 32) (xs : List Nat) (hb : Bytes xs) (i : Nat)
+    (hi : i ≤ xs.length) (hr : xs.length - i ≤ V) : latTail V xs i = scal scL1 (xs.drop i) := by
+  unfold latTail
+  split
+  · rename_i h
+    rw [ones32_last _ V _ hV hr, scal_drop scL1 wL8 xs 256 hb (fun u h => (byte_ok u h).2.2) i]
+    have e := sum_all wL8 (xs.drop i)
+    rw [List.length_drop] at e
+    rw [← e]
+    have s := sumTo_plus (fun _ => 1) (fun j => ind (neg8 (g xs (i + j)))) (xs.length - i)
+    rw [sumTo_const, Nat.mul_one] at s
+    rw [show sumTo (fun j => wL8 (g (xs.drop i) j)) (xs.length - i) =
+        sumTo (fun j => 1 + ind (neg8 (g xs (i + j)))) (xs.length - i) from
+      sumTo_congr _ _ _ (fun j _ => by rw [g_drop]; rfl), s]
+    congr 1
+    exact sumTo_congr _ _ _ (fun j hj => by
+      rw [show xs.length - V + (V - (xs.length - i) + j) = i + j by omega])
+  · rfl
+
+/-- **westmere (`V = 16`, src/westmere/implementation.cpp:1084-1147) and
+haswell (`V = 32`, src/haswell/implementation.cpp:1255-1315)
+`utf8_length_from_latin1`.** `answer = len / V * V`
+(src/westmere/implementation.cpp:1087); the long path when `answer >= 2048`
+(src/westmere/implementation.cpp:1089), `answer +=` the `sad` sums
+(src/westmere/implementation.cpp:1123-1124); else, when `answer > 0`, the short
+loops `for (; i + 2 * V <= len; i += 2 * V)` (src/westmere/implementation.cpp:1126)
+and `for (; i + V <= len; i += V)` (src/westmere/implementation.cpp:1134) add
+`count_ones(movemask)`; haswell has only the single loop
+(src/haswell/implementation.cpp:1301). Then
+`latTail` on the rest (src/westmere/implementation.cpp:1140-1147,
+src/haswell/implementation.cpp:1307-1314). The westmere double loop
+counts the same two vectors per iteration as two single iterations, and the
+two short loops together run `len / V` vectors (`short_count`). -/
+def latin1X (V : Nat) (xs : List Nat) : Nat :=
+  let B := xs.length / V
+  let answer := B * V
+  (if answer ≥ 2048 then answer + latOuter V xs B B 0 0
+   else if answer > 0 then answer + sumTo (fun b => sumTo (incNeg V xs b) V) B
+   else answer) + latTail V xs (B * V)
+
+theorem latin1X_eq (V : Nat) (h0 : 0 < V) (hV : V ≤ 32) (xs : List Nat) (hb : Bytes xs) :
+    latin1X V xs = L (xs.map wL8) := by
+  have hs := latScal_eq V xs hb
+  have hB : xs.length / V * V ≤ xs.length := div_mul_le _ _
+  have hr : xs.length - xs.length / V * V ≤ V := by
+    have h1 := Nat.div_add_mod xs.length V
+    have h2 := Nat.mod_lt xs.length h0
+    rw [Nat.mul_comm] at h1; omega
+  unfold latScal at hs
+  unfold latin1X
+  simp only at hs ⊢
+  rw [latTail_eq V hV xs hb _ hB hr]
+  split at hs
+  · rename_i h; rw [ite_eq_left h]; exact hs
+  · rename_i h; rw [ite_eq_right h]
+    split at hs
+    · rename_i h; rw [ite_eq_left h]; exact hs
+    · rename_i h; rw [ite_eq_right h]
+      have h0 : xs.length / V * V = 0 := by omega
+      rw [h0] at hs ⊢; simpa using hs
+
 /-! ## Latin-1 → UTF-8 length on arm64, lsx, lasx, ppc64 -/
 
 /-- arm64 (src/arm64/implementation.cpp@0c96a1cb:1114-1135): the loop
@@ -250,8 +362,8 @@ def armLatin1 (xs : List Nat) : Nat :=
     scal scL1 (xs.drop (xs.length / 16 * 16))
 
 theorem armLatin1_eq (xs : List Nat) (hb : Bytes xs) : armLatin1 xs = L (xs.map wL8) := by
-  have := latin1X_eq 16 xs hb
-  unfold latin1X at this; unfold armLatin1
+  have := latScal_eq 16 xs hb
+  unfold latScal at this; unfold armLatin1
   simp only at this
   split at this
   · rw [latOuter_eq 16 xs _ _ _ _ (Nat.le_refl _)] at this
@@ -742,5 +854,124 @@ theorem swarLatin1_eq (xs : List Nat) (hb : Bytes xs) : swarLatin1 xs = L (xs.ma
   rw [e1, e2, e4, e6]
   simp only [f] at e3 ⊢
   omega
+
+/-! ## The scalar `utf8_length_from_latin1`
+
+`scL1` is its per-byte specification; from 9 bytes on it counts 8 bytes at a time. -/
+
+/-- `high_bytes` (include/simdutf/scalar/latin1.h:18-20). -/
+def highBytes (v : Nat) : Nat :=
+  ((v &&& 0x8080808080808080) >>> 7 * 0x0101010101010101 % 2 ^ 64) >>> 56
+
+theorem highBytes_pop (v : Nat) : highBytes v = pop v := by
+  unfold highBytes pop
+  rw [Nat.shiftRight_and_distrib, show (0x8080808080808080 : Nat) >>> 7 = 0x0101010101010101 by decide]
+
+/-- `load64`: the first byte is the lowest one, or the highest one when `be`. -/
+def load64 (be : Bool) (xs : List Nat) (o : Nat) : Nat :=
+  wordLo (if be then (bytes8 xs o).reverse else bytes8 xs o)
+
+/-- `drop_first` (include/simdutf/scalar/latin1.h:21-27). -/
+def dropFirst (be : Bool) (w k : Nat) : Nat :=
+  if be then w <<< (8 * k) % 2 ^ 64 else w >>> (8 * k)
+
+/-- **After `drop_first(w, k)`, `high_bytes` counts bytes `k` to 7, in both byte orders.** -/
+theorem highBytes_drop (be : Bool) (xs : List Nat) (hb : Bytes xs) (o k : Nat) (hk : k < 8) :
+    highBytes (dropFirst be (load64 be xs o) k) =
+      sumTo (fun j => ind (neg8 (g xs (o + k + j)))) (8 - k) := by
+  rw [highBytes_pop]
+  have b := fun j => g_byte hb (o + j)
+  have b0 : g xs o < 256 := b 0; have b1 := b 1; have b2 := b 2; have b3 := b 3
+  have b4 := b 4; have b5 := b 5; have b6 := b 6; have b7 := b 7
+  have key : dropFirst be (load64 be xs o) k = wordLo (if be then
+      List.replicate k 0 ++ ((bytes8 xs o).drop k).reverse else (bytes8 xs o).drop k ++ List.replicate k 0) := by
+    rcases (by omega : k = 0 ∨ k = 1 ∨ k = 2 ∨ k = 3 ∨ k = 4 ∨ k = 5 ∨ k = 6 ∨ k = 7) with
+      rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl <;> cases be <;>
+    simp [dropFirst, load64, bytes8, List.range_succ, List.replicate, wordLo, Nat.shiftRight_eq_div_pow,
+      Nat.shiftLeft_eq] <;> omega
+  rw [key, pop_eq]
+  · rcases (by omega : k = 0 ∨ k = 1 ∨ k = 2 ∨ k = 3 ∨ k = 4 ∨ k = 5 ∨ k = 6 ∨ k = 7) with
+      rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl <;> cases be <;>
+    simp [bytes8, List.range_succ, List.replicate, sumTo, neg8, ind, Nat.add_assoc] <;> omega
+  · intro c hc
+    have hm : c = 0 ∨ c ∈ bytes8 xs o := by
+      cases be <;> simp only [ite_true, ite_false, Bool.false_eq_true, List.mem_append, List.mem_reverse,
+        List.mem_replicate] at hc
+      · rcases hc with h | h
+        · exact Or.inr (List.mem_of_mem_drop h)
+        · exact Or.inl h.2
+      · rcases hc with h | h
+        · exact Or.inl h.2
+        · exact Or.inr (List.mem_of_mem_drop h)
+    rcases hm with rfl | h
+    · decide
+    · simp only [bytes8, List.mem_map, List.mem_range] at h
+      obtain ⟨j, -, rfl⟩ := h; exact b j
+  · cases be <;> simp [bytes8] <;> omega
+
+/-- **`scalar::latin1::utf8_length_from_latin1`** (include/simdutf/scalar/latin1.h:28-44):
+above 16 bytes, the loop `for (; i + 8 < len; i += 8)` (:31), which runs
+`(len - 1) / 8` times (`wordL1_count`), then the last 8 bytes without the
+`i + 8 - len` already counted (:34); above 8 bytes, the first 8 and the last 8
+without the `16 - len` common ones (:36-37); else `c[i] >> 7` (:41). -/
+def wordL1 (be : Bool) (xs : List Nat) : Nat :=
+  let n := xs.length
+  if n > 16 then
+    let B := (n - 1) / 8
+    n + sumTo (fun b => highBytes (load64 be xs (b * 8))) B +
+      highBytes (dropFirst be (load64 be xs (n - 8)) (B * 8 + 8 - n))
+  else if n > 8 then
+    n + (highBytes (load64 be xs 0) + highBytes (dropFirst be (load64 be xs (n - 8)) (16 - n)))
+  else n + sumTo (fun i => g xs i >>> 7) n
+
+theorem wordL1_count (n k : Nat) : k * 8 + 8 < n ↔ k < (n - 1) / 8 := by omega
+
+/-- **The word counts are the per-byte sum**, for the lengths of every kernel
+that ends with the scalar function. -/
+theorem wordL1_eq (be : Bool) (xs : List Nat) (hb : Bytes xs) : wordL1 be xs = scal scL1 xs := by
+  let f := fun j => ind (neg8 (g xs j))
+  have hsum : scal scL1 xs = xs.length + sumTo f xs.length := by
+    rw [scal_eq scL1 wL8 xs 256 hb (fun u h => (byte_ok u h).2.2), ← sum_all wL8 xs]
+    have s := sumTo_plus (fun _ => 1) f xs.length
+    rw [sumTo_const, Nat.mul_one] at s
+    exact s
+  have hw : ∀ o, highBytes (load64 be xs o) = sumTo (fun j => f (o + j)) 8 := by
+    intro o
+    have h := highBytes_drop be xs hb o 0 (by decide)
+    have hz : dropFirst be (load64 be xs o) 0 = load64 be xs o := by
+      cases be
+      · simp [dropFirst]
+      · have : load64 true xs o < 2 ^ 64 := by
+          have b := fun j => g_byte hb (o + j)
+          have b0 : g xs o < 256 := b 0; have b1 := b 1; have b2 := b 2; have b3 := b 3
+          have b4 := b 4; have b5 := b 5; have b6 := b 6; have b7 := b 7
+          simp [load64, bytes8, List.range_succ, wordLo]; omega
+        simp only [dropFirst, ite_true, Nat.mul_zero, Nat.shiftLeft_zero]
+        exact Nat.mod_eq_of_lt this
+    rw [hz] at h; exact h
+  -- `B` words, then the last one
+  have hv : ∀ B, B * 8 < xs.length → xs.length ≤ B * 8 + 8 → 8 ≤ xs.length →
+      sumTo (fun b => highBytes (load64 be xs (b * 8))) B +
+        highBytes (dropFirst be (load64 be xs (xs.length - 8)) (B * 8 + 8 - xs.length)) = sumTo f xs.length := by
+    intro B h1 h2 h3
+    rw [highBytes_drop be xs hb _ _ (by omega), sumTo_congr _ _ B (fun b _ => hw (b * 8)), sum_blocks f 8 B]
+    have e := sumTo_add f (B * 8) (xs.length - B * 8)
+    rw [show B * 8 + (xs.length - B * 8) = xs.length by omega] at e
+    rw [e, show 8 - (B * 8 + 8 - xs.length) = xs.length - B * 8 by omega]
+    congr 1
+    exact sumTo_congr _ _ _ (fun j _ => by
+      rw [show xs.length - 8 + (B * 8 + 8 - xs.length) + j = B * 8 + j by omega])
+  rw [hsum]
+  unfold wordL1
+  simp only
+  split
+  · rw [Nat.add_assoc, hv _ (by omega) (by omega) (by omega)]
+  · split
+    · have h := hv 1 (by omega) (by omega) (by omega)
+      simp only [sumTo, Nat.zero_add, Nat.zero_mul, Nat.one_mul] at h
+      rw [show 8 + 8 - xs.length = 16 - xs.length by omega] at h
+      rw [h]
+    · congr 1
+      exact sumTo_congr _ _ _ (fun i _ => (pop_byte _ (g_byte hb i)).2.2.2.2)
 
 end SafetyMargins.LengthsArch
