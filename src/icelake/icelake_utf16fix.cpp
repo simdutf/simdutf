@@ -57,30 +57,6 @@ simdutf_really_inline void utf16fix_block(char16_t *out, const char16_t *in) {
 }
 
 template <endianness big_endian>
-simdutf_really_inline uint64_t utf16_pair_errors_64(const char16_t *in,
-                                                    uint64_t &prev_lead) {
-  const __m512i a = _mm512_loadu_si512((const __m512i *)in);
-  const __m512i b = _mm512_loadu_si512((const __m512i *)(in + 32));
-  const __m512i odd = _mm512_set_epi8(
-      127, 125, 123, 121, 119, 117, 115, 113, 111, 109, 107, 105, 103, 101, 99,
-      97, 95, 93, 91, 89, 87, 85, 83, 81, 79, 77, 75, 73, 71, 69, 67, 65, 63,
-      61, 59, 57, 55, 53, 51, 49, 47, 45, 43, 41, 39, 37, 35, 33, 31, 29, 27,
-      25, 23, 21, 19, 17, 15, 13, 11, 9, 7, 5, 3, 1);
-  const __m512i select = match_system(big_endian)
-                             ? odd
-                             : _mm512_sub_epi8(odd, _mm512_set1_epi8(1));
-  const __m512i high = _mm512_permutex2var_epi8(a, select, b);
-  const __m512i top = _mm512_and_si512(high, _mm512_set1_epi8(char(0xfc)));
-  const uint64_t lead =
-      _cvtmask64_u64(_mm512_cmpeq_epi8_mask(top, _mm512_set1_epi8(char(0xd8))));
-  const uint64_t trail =
-      _cvtmask64_u64(_mm512_cmpeq_epi8_mask(top, _mm512_set1_epi8(char(0xdc))));
-  const uint64_t err = ((lead << 1) | prev_lead) ^ trail;
-  prev_lead = lead >> 63;
-  return err;
-}
-
-template <endianness big_endian>
 simdutf_really_inline size_t utf16fix_in_place(char16_t *buf, size_t n) {
   size_t i = 1;
   while (i + 128 < n) {
