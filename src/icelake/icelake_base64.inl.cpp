@@ -851,8 +851,9 @@ compress_decode_base64(char *dst, const chartype *src, size_t srclen,
         // skip the minute there are padding characters.
         if ((last_chunk_options ==
                  last_chunk_handling_options::stop_before_partial &&
-             (padding_characters + idx < 4) && (idx != 0) &&
-             (idx >= 2 || padding_characters == 0)) ||
+             (ignore_garbage ? padding_characters == 0
+                             : padding_characters + idx < 4) &&
+             (idx != 0) && (idx >= 2 || padding_characters == 0)) ||
             (last_chunk_options ==
                  last_chunk_handling_options::only_full_chunks &&
              (idx >= 2 || (idx != 0 && padding_characters == 0)))) {
@@ -993,7 +994,7 @@ simdutf_warn_unused size_t icelake_binary_length_from_base64(const char *input,
   size_t padding = 0;
   size_t pos = length;
   while (pos > 0 && padding < 2) {
-    char c = input[--pos];
+    const int8_t c = int8_t(input[--pos]);
     if (c == '=') {
       padding++;
     } else if (c > ' ') {
@@ -1012,7 +1013,7 @@ icelake_binary_length_from_base64(const char16_t *input, size_t length) {
   __m512i spaces = _mm512_set1_epi16(0x20);
   while (size_t(end - ptr) >= 32) {
     __m512i data = _mm512_loadu_si512(reinterpret_cast<const __m512i *>(ptr));
-    __mmask32 mask = _mm512_cmpgt_epi16_mask(data, spaces);
+    __mmask32 mask = _mm512_cmpgt_epu16_mask(data, spaces);
     count += _mm_popcnt_u32(mask);
     ptr += 32;
   }
@@ -1022,7 +1023,7 @@ icelake_binary_length_from_base64(const char16_t *input, size_t length) {
     __mmask32 input_mask = ((__mmask32)1 << len) - 1;
     __m512i data = _mm512_maskz_loadu_epi16(
         input_mask, reinterpret_cast<const __m512i *>(ptr));
-    uint32_t mask = _mm512_cmpgt_epi16_mask(data, spaces);
+    uint32_t mask = _mm512_cmpgt_epu16_mask(data, spaces);
     count += _mm_popcnt_u32(mask);
     ptr += len;
   }
