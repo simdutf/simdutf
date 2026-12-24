@@ -70,8 +70,7 @@ implementation::detect_encodings(const char *input,
 simdutf_warn_unused result implementation::base64_to_binary(
     const char *input, size_t length, char *output, base64_options options,
     last_chunk_handling_options last_chunk_options) const noexcept {
-  return simdutf::scalar::base64::base64_to_binary_details_impl(
-      input, length, output, options, last_chunk_options);
+  return decode_base64_rvv(input, length, output, options, last_chunk_options);
 }
 
 simdutf_warn_unused result implementation::base64_to_binary(
@@ -84,8 +83,7 @@ simdutf_warn_unused result implementation::base64_to_binary(
 simdutf_warn_unused full_result implementation::base64_to_binary_details(
     const char *input, size_t length, char *output, base64_options options,
     last_chunk_handling_options last_chunk_options) const noexcept {
-  return simdutf::scalar::base64::base64_to_binary_details_impl(
-      input, length, output, options, last_chunk_options);
+  return decode_base64_rvv(input, length, output, options, last_chunk_options);
 }
 
 simdutf_warn_unused full_result implementation::base64_to_binary_details(
