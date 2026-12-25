@@ -163,35 +163,99 @@ struct validating_transcoder {
     return size - start;
   }
 
-  template <bool validate>
+  template <bool validate, class block = simd8x64<int8_t>>
   static simdutf_never_inline size_t
   convert_short_1_2_byte(const char *in, size_t size, char *latin1_output) {
-    char buffer[80] = {};
-    std::memcpy(buffer, in, size);
-    simd8x64<int8_t> input(reinterpret_cast<const int8_t *>(buffer));
-    const uint64_t utf8_continuation_mask = input.lt(-65 + 1);
+    using vec = simd8<uint8_t>;
+    constexpr size_t width = sizeof(vec);
+    const uint8_t *input = reinterpret_cast<const uint8_t *>(in);
     if constexpr (validate) {
-      validating_transcoder checker;
-      auto zero = simd8<uint8_t>{uint8_t(0)};
-      if constexpr (simd8x64<uint8_t>::NUM_CHUNKS == 2) {
-        checker.check_utf8_bytes(input.chunks[0], zero);
-        checker.check_utf8_bytes(input.chunks[1], input.chunks[0]);
-      } else if constexpr (simd8x64<uint8_t>::NUM_CHUNKS == 4) {
-        checker.check_utf8_bytes(input.chunks[0], zero);
-        checker.check_utf8_bytes(input.chunks[1], input.chunks[0]);
-        checker.check_utf8_bytes(input.chunks[2], input.chunks[1]);
-        checker.check_utf8_bytes(input.chunks[3], input.chunks[2]);
-      }
-      if ((utf8_continuation_mask & 1) || checker.errors()) {
+      if (input[size - 1] >= 0xc0) {
         return 0;
       }
     }
-    char output[80];
-    char *out = output;
-    const size_t pos = convert_1_2_byte_utf8_block_to_latin1(
-        buffer, ~utf8_continuation_mask, out);
-    const size_t count = size_t(out - output) - (pos - size);
-    std::memcpy(latin1_output, output, count);
+    const vec first = vec::load(input);
+    vec error = vec::splat(0);
+    if constexpr (validate) {
+      error = check_special_cases(first, first.prev<1>(vec::splat(0)));
+    }
+    if (size <= 32) {
+      uint32_t leading;
+      if constexpr (width == 32) {
+        leading = uint32_t(
+            (simd8<int8_t>(first) > simd8<int8_t>::splat(-65)).to_bitmask());
+      } else {
+        const vec last = vec::load(input + size - 16);
+        if constexpr (validate) {
+          if (size > 16) {
+            error |= check_special_cases(last, vec::load(input + size - 17));
+          }
+        }
+        leading =
+            uint32_t((simd8<int8_t>(first) > simd8<int8_t>::splat(-65))
+                         .to_bitmask()) |
+            (uint32_t(
+                 (simd8<int8_t>(last) > simd8<int8_t>::splat(-65)).to_bitmask())
+             << 16);
+      }
+      if constexpr (validate) {
+        if (!(leading & 1) || error.any_bits_set_anywhere()) {
+          return 0;
+        }
+      }
+      const size_t count = count_ones(leading & 0xffff) +
+                           count_ones((leading >> 16) >> (32 - size));
+      if (size > 16) {
+        convert_1_2_byte_utf8_to_latin1_16<true, false>(in, uint16_t(leading),
+                                                        latin1_output);
+      }
+      const uint16_t last_leading = uint16_t(leading >> 16);
+      convert_1_2_byte_utf8_to_latin1_16<true, true>(
+          in + size - 16, last_leading,
+          latin1_output + count - count_ones(last_leading));
+      return count;
+    }
+    uint64_t leading;
+    if constexpr (width == 32) {
+      const vec last = vec::load(input + size - 32);
+      if constexpr (validate) {
+        error |= check_special_cases(last, vec::load(input + size - 33));
+      }
+      leading = block(simd8<int8_t>(first), simd8<int8_t>(last)).lt(-65 + 1) ^
+                ~uint64_t(0);
+    } else {
+      const vec second = vec::load(input + 16);
+      const vec third = vec::load(input + size - 32);
+      const vec last = vec::load(input + size - 16);
+      if constexpr (validate) {
+        error |= check_special_cases(second, vec::load(input + 15));
+        error |= check_special_cases(third, vec::load(input + size - 33));
+        error |= check_special_cases(last, vec::load(input + size - 17));
+      }
+      leading = block(simd8<int8_t>(first), simd8<int8_t>(second),
+                      simd8<int8_t>(third), simd8<int8_t>(last))
+                    .lt(-65 + 1) ^
+                ~uint64_t(0);
+    }
+    if constexpr (validate) {
+      if (!(leading & 1) || error.any_bits_set_anywhere()) {
+        return 0;
+      }
+    }
+    const size_t first_half = count_ones(leading & 0xffffffff);
+    const size_t count = first_half + count_ones(leading >> (96 - size));
+    const size_t last_count = count_ones(leading >> 48);
+    const size_t half_count = count_ones(leading >> 32);
+    const size_t start_count = convert_1_2_byte_utf8_to_latin1_16<true, false>(
+        in, uint16_t(leading), latin1_output);
+    convert_1_2_byte_utf8_to_latin1_16<true, false>(
+        in + 16, uint16_t(leading >> 16), latin1_output + start_count);
+    convert_1_2_byte_utf8_to_latin1_16<true, false>(
+        in + size - 32, uint16_t(leading >> 32),
+        latin1_output + count - half_count);
+    convert_1_2_byte_utf8_to_latin1_16<true, true>(
+        in + size - 16, uint16_t(leading >> 48),
+        latin1_output + count - last_count);
     return count;
   }
 
