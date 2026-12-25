@@ -9,7 +9,8 @@
 namespace {
 
 char16_t as_endian(uint16_t native, bool big) {
-  if (!big) {
+  if (simdutf::match_system(big ? simdutf::endianness::BIG
+                                : simdutf::endianness::LITTLE)) {
     return char16_t(native);
   }
   return char16_t(uint16_t((native >> 8) | (native << 8)));
