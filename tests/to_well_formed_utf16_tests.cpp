@@ -515,4 +515,43 @@ TEST_LOOP(to_well_formed_utf16_many_spacings) {
   }
 }
 
+TEST(to_well_formed_utf16_cluster_after_clean_text) {
+  std::mt19937 gen(1234);
+  for (size_t start = 130; start < 260; start++) {
+    for (size_t cluster : {3, 9, 17, 40, 64, 100}) {
+      for (uint32_t kind = 0; kind < 4; kind++) {
+        std::vector<char16_t> v(start + cluster + 300, u'a');
+        v[1] = 0xDC00;
+        for (size_t i = start; i < start + cluster; i++) {
+          const uint32_t surrogate = kind == 0   ? 0xDC00
+                                     : kind == 1 ? 0xD800
+                                                 : 0xD800 + (gen() % 2) * 0x400;
+          if (kind < 3 || gen() % 3 == 0) {
+            v[i] = char16_t(surrogate + gen() % 0x400);
+          }
+        }
+        const std::vector<char16_t> expected = reference_to_well_formed(v);
+        for (bool big : {false, true}) {
+          const std::vector<char16_t> input = to_endian(v, big);
+          std::vector<char16_t> copied(v.size());
+          std::vector<char16_t> in_place = input;
+          if (big) {
+            implementation.to_well_formed_utf16be(input.data(), input.size(),
+                                                  copied.data());
+            implementation.to_well_formed_utf16be(
+                in_place.data(), in_place.size(), in_place.data());
+          } else {
+            implementation.to_well_formed_utf16le(input.data(), input.size(),
+                                                  copied.data());
+            implementation.to_well_formed_utf16le(
+                in_place.data(), in_place.size(), in_place.data());
+          }
+          ASSERT_TRUE(copied == to_endian(expected, big));
+          ASSERT_TRUE(in_place == to_endian(expected, big));
+        }
+      }
+    }
+  }
+}
+
 TEST_MAIN

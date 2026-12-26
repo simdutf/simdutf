@@ -37,7 +37,7 @@ template <endianness big_endian, bool copy>
 simdutf_really_inline size_t patch_lone_surrogates(const char16_t *in,
                                                    char16_t *out, size_t blocks,
                                                    size_t &count) {
-  constexpr int max_patched = 4;
+  constexpr size_t max_patched = 4;
   constexpr size_t N = simd16<uint16_t>::ELEMENTS;
   const char16_t replacement = scalar::utf16::replacement<big_endian>();
   const simd16<uint16_t> fc(
@@ -65,7 +65,9 @@ simdutf_really_inline size_t patch_lone_surrogates(const char16_t *in,
     uint64_t bits = (uint64_t(uint32_t(mismatch_1.to_bitmask())) << (2 * N)) |
                     uint64_t(uint32_t(mismatch_0.to_bitmask()));
     bits &= UINT64_C(0x5555555555555555);
-    if (count_ones(bits) > max_patched) {
+    const size_t errors = size_t(count_ones(bits));
+    if (errors > max_patched ||
+        count + errors > max_patched + j / utf16_block) {
       return j;
     }
     while (bits != 0) {
@@ -78,25 +80,6 @@ simdutf_really_inline size_t patch_lone_surrogates(const char16_t *in,
     }
   }
   return blocks * utf16_block;
-}
-
-// The same for one block, no matter how many there are. Returns the count.
-template <endianness big_endian, bool in_place>
-simdutf_really_inline size_t patch_block(const char16_t *in, char16_t *out) {
-  const char16_t replacement = scalar::utf16::replacement<big_endian>();
-  uint64_t carry = scalar::utf16::is_high_surrogate<big_endian>(in[-1]);
-  copy_blocks<in_place>(in, out, 1);
-  uint64_t bits =
-      utf16_unpaired_in_block<big_endian>(in, carry) >> (64 - utf16_block);
-  size_t count = 0;
-  while (bits != 0) {
-    const size_t k = size_t(trailing_zeroes(bits));
-    const bool low_is_lone = scalar::utf16::is_low_surrogate<big_endian>(in[k]);
-    *(out + k - (low_is_lone ? 0 : 1)) = replacement;
-    bits &= bits - 1;
-    count++;
-  }
-  return count;
 }
 
 // Writes the blocks with every lone surrogate replaced, without any branch that
@@ -145,6 +128,33 @@ simdutf_really_inline void replace_lone_high_before(const char16_t *in,
       !scalar::utf16::is_low_surrogate<big_endian>(in[i])) {
     out[i - 1] = scalar::utf16::replacement<big_endian>();
   }
+}
+
+// Replaces the lone surrogates of one block, whether there are few or many, and
+// returns the count.
+template <endianness big_endian, bool in_place>
+simdutf_really_inline size_t patch_block(const char16_t *in, char16_t *out) {
+  constexpr size_t max_patched = 8;
+  const char16_t replacement = scalar::utf16::replacement<big_endian>();
+  uint64_t carry = scalar::utf16::is_high_surrogate<big_endian>(in[-1]);
+  uint64_t bits =
+      utf16_unpaired_in_block<big_endian>(in, carry) >> (64 - utf16_block);
+  const size_t errors = size_t(count_ones(bits));
+  if (errors > max_patched) {
+    replace_lone_high_before<big_endian>(in - 1, out - 1, 1);
+    replace_lone_surrogates<big_endian>(in, out, 1);
+    return errors;
+  }
+  copy_blocks<in_place>(in, out, 1);
+  size_t count = 0;
+  while (bits != 0) {
+    const size_t k = size_t(trailing_zeroes(bits));
+    const bool low_is_lone = scalar::utf16::is_low_surrogate<big_endian>(in[k]);
+    *(out + k - (low_is_lone ? 0 : 1)) = replacement;
+    bits &= bits - 1;
+    count++;
+  }
+  return count;
 }
 
 // Continues from i, after a run of blocks that has lone surrogates and that is
