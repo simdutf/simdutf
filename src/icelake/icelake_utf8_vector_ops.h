@@ -7,7 +7,7 @@ struct utf8_vector_ops {
   static constexpr size_t vectors_per_block = 2;
   static constexpr bool align = true;
   static constexpr size_t min_length = 0;
-  static constexpr size_t max_single_pass = 768;
+  static constexpr size_t max_single_pass = 1024;
   // How many non-ASCII blocks in a row start a run, and the length of runs.
   static constexpr size_t streak_to_run = 1;
   static constexpr size_t first_run = 2;
@@ -72,9 +72,17 @@ struct utf8_vector_ops {
     const vec delta = _mm512_sub_epi8(v, _mm512_permutexvar_epi8(p1, bounds));
     return _mm512_ternarylogic_epi32(delta, lead, mismatch, 0xea);
   }
+  simdutf_really_inline static bool all_ascii(vec a, vec b, vec c, vec d) {
+    return all_below(bit_or(bit_or(a, b), bit_or(c, d)), 0x80);
+  }
   simdutf_really_inline static vec first_errors(const tables &t, vec v) {
     return errors(t, v, shift_in_zeros<1>(v), shift_in_zeros<2>(v),
                   shift_in_zeros<3>(v));
+  }
+  simdutf_really_inline static vec errors_after(const tables &t, vec v,
+                                                vec before) {
+    return errors(t, v, prev<1>(v, before), prev<2>(v, before),
+                  prev<3>(v, before));
   }
   simdutf_really_inline static vec errors(const tables &t, const uint8_t *p,
                                           vec v, vec) {

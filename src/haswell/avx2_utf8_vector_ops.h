@@ -56,6 +56,9 @@ struct utf8_vector_ops {
     const vec needed = vec(must_be_2_3_continuation(p2, p3)) & vec::splat(0x80);
     return needed ^ check_special_cases(v, p1);
   }
+  simdutf_really_inline static bool all_ascii(vec a, vec b, vec c, vec d) {
+    return all_below(max(max(a, b), max(c, d)), 0x80);
+  }
   simdutf_really_inline static vec first_errors(const tables &t, vec v) {
     return errors(t, v, shift_in_zeros<1>(v), shift_in_zeros<2>(v),
                   shift_in_zeros<3>(v));
