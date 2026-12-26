@@ -7,6 +7,9 @@ using namespace simd;
 
 simdutf_warn_unused size_t convert_valid(const char *input, size_t size,
                                          char32_t *utf32_output) noexcept {
+  if (size < 8) {
+    return scalar::utf8_to_utf32::convert_valid(input, size, utf32_output);
+  }
   if (size < 64) {
     return validating_transcoder::convert_short<false>(input, size,
                                                        utf32_output);

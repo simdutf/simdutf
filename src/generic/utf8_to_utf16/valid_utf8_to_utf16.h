@@ -8,6 +8,10 @@ using namespace simd;
 template <endianness endian>
 simdutf_warn_unused size_t convert_valid(const char *input, size_t size,
                                          char16_t *utf16_output) noexcept {
+  if (size < 8) {
+    return scalar::utf8_to_utf16::convert_valid<endian>(input, size,
+                                                        utf16_output);
+  }
   if (size < 64) {
     return validating_transcoder::convert_short<endian, false>(input, size,
                                                                utf16_output);

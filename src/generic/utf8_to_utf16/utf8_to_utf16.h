@@ -385,6 +385,9 @@ struct validating_transcoder {
   template <endianness endian>
   simdutf_really_inline size_t convert(const char *in, size_t size,
                                        char16_t *utf16_output) {
+    if (size < 8) {
+      return scalar::utf8_to_utf16::convert<endian>(in, size, utf16_output);
+    }
     if (size < 64) {
       return convert_short<endian>(in, size, utf16_output);
     }
@@ -497,6 +500,10 @@ struct validating_transcoder {
   template <endianness endian>
   simdutf_really_inline result convert_with_errors(const char *in, size_t size,
                                                    char16_t *utf16_output) {
+    if (size < 8) {
+      return scalar::utf8_to_utf16::convert_with_errors<endian>(in, size,
+                                                                utf16_output);
+    }
     if (size < 64) {
       return convert_short_with_errors<endian>(in, size, utf16_output);
     }

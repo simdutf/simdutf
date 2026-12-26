@@ -368,6 +368,9 @@ struct validating_transcoder {
 
   simdutf_really_inline size_t convert(const char *in, size_t size,
                                        char *latin1_output) {
+    if (size < 8) {
+      return scalar::utf8_to_latin1::convert(in, size, latin1_output);
+    }
     if (size < 64) {
       return convert_short(in, size, latin1_output);
     }
@@ -451,6 +454,10 @@ struct validating_transcoder {
 
   simdutf_really_inline result convert_with_errors(const char *in, size_t size,
                                                    char *latin1_output) {
+    if (size < 8) {
+      return scalar::utf8_to_latin1::convert_with_errors(in, size,
+                                                         latin1_output);
+    }
     if (size < 64) {
       return convert_short_with_errors(in, size, latin1_output);
     }

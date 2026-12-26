@@ -6,6 +6,9 @@ using namespace simd;
 
 simdutf_really_inline size_t convert_valid(const char *in, size_t size,
                                            char *latin1_output) {
+  if (size < 8) {
+    return scalar::utf8_to_latin1::convert_valid(in, size, latin1_output);
+  }
   if (size < 64) {
     return validating_transcoder::convert_short<false>(in, size, latin1_output);
   }
