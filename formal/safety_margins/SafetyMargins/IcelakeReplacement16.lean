@@ -3,7 +3,7 @@ import SafetyMargins.IcelakeReal
 /-
 The icelake UTF-16 → UTF-8 kernel with details meets `ReplacementLengths.VKSpec'`.
 
-`convert_utf16_to_utf8_with_details` (src/icelake/implementation.cpp:1412-1425)
+`convert_utf16_to_utf8_with_details` (src/icelake/implementation.cpp:1423-1436)
 runs the AVX-512 loop `utf16_to_utf8_avx512i`
 (src/icelake/icelake_convert_utf16_to_utf8.inl.cpp:9-206) and, when it did not
 consume every unit (`inlen != len`), the scalar
@@ -11,7 +11,7 @@ consume every unit (`inlen != len`), the scalar
 (include/simdutf/scalar/utf16_to_utf8/utf16_to_utf8.h:93-203) on the rest; it
 returns `full_result(res.error, inlen + res.input_count, outlen + res.output_count)`
 or `full_result(SUCCESS, len, outlen)`. It is the kernel of
-`convert_utf16{le,be}_to_utf8_with_errors` (src/icelake/implementation.cpp:1427-1437)
+`convert_utf16{le,be}_to_utf8_with_errors` (src/icelake/implementation.cpp:1438-1448)
 and so of the `_safe` drivers, which read the `result` conversion: the input
 position on an error, the output count on success (include/simdutf/error.h:117-123).
 
@@ -92,7 +92,7 @@ def loop (c : Bool) (us : List Nat) : Nat × Nat × Nat × Bool :=
 termination_by us.length
 decreasing_by simp; omega
 
-/-- **`convert_utf16_to_utf8_with_details`** (src/icelake/implementation.cpp:1412-1425),
+/-- **`convert_utf16_to_utf8_with_details`** (src/icelake/implementation.cpp:1423-1436),
 as the `result` the drivers read (include/simdutf/error.h:117-123): the loop
 from no carry (src/icelake/icelake_convert_utf16_to_utf8.inl.cpp:21), then, if `inlen != len`, the scalar
 `convert_with_errors<big_endian, false>` on the rest, its output at

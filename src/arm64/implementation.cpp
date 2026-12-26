@@ -171,6 +171,8 @@ convert_utf8_1_to_2_byte_to_utf16(uint8x16_t in, size_t shufutf8_idx) {
 #if SIMDUTF_FEATURE_UTF8 || SIMDUTF_FEATURE_DETECT_ENCODING
   #include "generic/utf8_validation/utf8_lookup4_algorithm.h"
   #include "generic/utf8_validation/utf8_validator.h"
+  #include "arm64/arm_utf8_vector_ops.h"
+  #include "generic/utf8_validation/utf8_run_validator.h"
 #endif // SIMDUTF_FEATURE_UTF8 || SIMDUTF_FEATURE_DETECT_ENCODING
 #if SIMDUTF_FEATURE_UTF8
   // needs utf8_checker and buf_block_reader, hence included after the generic
@@ -262,6 +264,9 @@ implementation::detect_encodings(const char *input,
 #if SIMDUTF_FEATURE_UTF8 || SIMDUTF_FEATURE_DETECT_ENCODING
 simdutf_warn_unused bool
 implementation::validate_utf8(const char *buf, size_t len) const noexcept {
+  if (len >= utf8_validation::run_validator::min_length) {
+    return utf8_validation::run_validator::validate(buf, len);
+  }
   return arm64::utf8_validation::generic_validate_utf8(buf, len);
 }
 #endif // SIMDUTF_FEATURE_UTF8 || SIMDUTF_FEATURE_DETECT_ENCODING
@@ -269,6 +274,9 @@ implementation::validate_utf8(const char *buf, size_t len) const noexcept {
 #if SIMDUTF_FEATURE_UTF8
 simdutf_warn_unused result implementation::validate_utf8_with_errors(
     const char *buf, size_t len) const noexcept {
+  if (len >= utf8_validation::run_validator::min_length) {
+    return utf8_validation::run_validator::validate_with_errors(buf, len);
+  }
   return arm64::utf8_validation::generic_validate_utf8_with_errors(buf, len);
 }
 #endif // SIMDUTF_FEATURE_UTF8

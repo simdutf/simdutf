@@ -97,6 +97,11 @@ using namespace simd;
 } // namespace SIMDUTF_IMPLEMENTATION
 } // namespace simdutf
 
+#if SIMDUTF_FEATURE_UTF8 || SIMDUTF_FEATURE_DETECT_ENCODING
+  #include "icelake/icelake_utf8_vector_ops.h"
+  #include "generic/utf8_validation/utf8_run_validator.h"
+#endif // SIMDUTF_FEATURE_UTF8 || SIMDUTF_FEATURE_DETECT_ENCODING
+
 #if SIMDUTF_FEATURE_UTF8 && SIMDUTF_FEATURE_UTF32
   #include "generic/utf32.h"
 #endif // SIMDUTF_FEATURE_UTF8 && SIMDUTF_FEATURE_UTF32
@@ -326,6 +331,9 @@ implementation::detect_encodings(const char *input,
 #if SIMDUTF_FEATURE_UTF8 || SIMDUTF_FEATURE_DETECT_ENCODING
 simdutf_warn_unused bool
 implementation::validate_utf8(const char *buf, size_t len) const noexcept {
+  if (len >= utf8_validation::run_validator::min_length) {
+    return utf8_validation::run_validator::validate(buf, len);
+  }
   return utf8_fast_validation::find_error_block(
              reinterpret_cast<const uint8_t *>(buf), len) == nullptr;
 }
@@ -334,6 +342,9 @@ implementation::validate_utf8(const char *buf, size_t len) const noexcept {
 #if SIMDUTF_FEATURE_UTF8
 simdutf_warn_unused result implementation::validate_utf8_with_errors(
     const char *buf, size_t len) const noexcept {
+  if (len >= utf8_validation::run_validator::min_length) {
+    return utf8_validation::run_validator::validate_with_errors(buf, len);
+  }
   const uint8_t *error_block = utf8_fast_validation::find_error_block(
       reinterpret_cast<const uint8_t *>(buf), len);
   if (error_block == nullptr) {

@@ -51,8 +51,8 @@ def latin1to32 : List Iter := [{ consumed := 16, stores := [.rel 0 16] }]
 theorem m_latin1to32 : optimalMargin 16 false latin1to32 = 0 := by decide
 theorem cur_latin1to32 : latin1to32.all (Iter.ok (need 16 0 false)) = true := by decide
 
-/-- src/icelake/implementation.cpp:1667 (`change_endianness_utf16`),
-`pos + 32 <= length`: one store of 32 units (line 1670); masked tail. -/
+/-- src/icelake/implementation.cpp:1678 (`change_endianness_utf16`),
+`pos + 32 <= length`: one store of 32 units (line 1681); masked tail. -/
 def swap16 : List Iter := [{ consumed := 32, stores := [.rel 0 32] }]
 theorem m_swap16 : optimalMargin 32 false swap16 = 0 := by decide
 theorem cur_swap16 : swap16.all (Iter.ok (need 32 0 false)) = true := by decide

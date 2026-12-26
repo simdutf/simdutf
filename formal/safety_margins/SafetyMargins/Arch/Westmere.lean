@@ -17,7 +17,7 @@ ASCII 8 then fall-through `in = nextin` (:81-90), 1/2-byte path (:116-121),
 1/2/3-byte path (:222-227), `mask == 0` path (:195-206, second store at +12 =
 L(first 4 units)), scalar fallback consuming at most 16 units (:229-267).
 Also used by `convert_utf16*_to_utf8_with_replacement`
-(src/westmere/implementation.cpp:1183)
+(src/westmere/implementation.cpp:1191)
 through `convert_utf16_to_utf8_with_details`. Same table as `Kernels`. -/
 def utf16to8 : List Iter := Kernels.utf16to8_westmere
 
@@ -159,7 +159,7 @@ theorem m_utf32tolatin1_err : optimalMargin 16 false utf32tolatin1_err = 0 := by
 theorem cur_utf32tolatin1_err : utf32tolatin1_err.all (Iter.ok (need 16 0 false)) = true := by decide
 
 /-- src/generic/utf16/change_endianness.h:10, `pos < size / 32 * 32` (called
-from src/westmere/implementation.cpp:1022): one 32-unit store. -/
+from src/westmere/implementation.cpp:1030): one 32-unit store. -/
 def changeEndianness : List Iter := [{ consumed := 32, stores := [.rel 0 32] }]
 theorem m_changeEndianness : optimalMargin 32 false changeEndianness = 0 := by decide
 theorem cur_changeEndianness : changeEndianness.all (Iter.ok (need 32 0 false)) = true := by decide

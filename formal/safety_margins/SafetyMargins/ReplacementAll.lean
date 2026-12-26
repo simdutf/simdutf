@@ -19,7 +19,7 @@ in their own files:
   `trRun_rvv`.
 
 The icelake validator depends on the address of its input
-(`misalignment`, src/icelake/implementation.cpp:363), which changes from call
+(`misalignment`, src/icelake/implementation.cpp:374), which changes from call
 to call of the driver (`input + pos`). `iceVA addr` is the validator called
 with any misalignment chosen as a function of the remaining input; its
 contract holds pointwise (`iceVA_spec2`), so the theorems below hold for
