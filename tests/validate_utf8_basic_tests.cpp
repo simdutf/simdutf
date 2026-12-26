@@ -341,6 +341,31 @@ TEST(errors_after_script_changes) {
   }
 }
 
+TEST(errors_near_the_end) {
+  for (std::string_view character :
+       {"a", "\xc3\xa9", "\xe4\xb8\xad", "\xf0\x9f\x98\x80"}) {
+    for (size_t len = 64; len < 420; len++) {
+      std::string text = repeat("a\xc3\xa9", 20) + repeat(character, 400);
+      text.resize(len);
+      for (size_t back = 1; back <= 150 && back <= len; back++) {
+        for (char byte : {'a', '\x80', '\xc3', '\xe4', '\xf0', '\xff'}) {
+          std::string s = text;
+          s[len - back] = byte;
+          const char *p = s.data();
+          const simdutf::result expected =
+              simdutf::scalar::utf8::validate_with_errors(p, len);
+          const simdutf::result actual =
+              implementation.validate_utf8_with_errors(p, len);
+          ASSERT_EQUAL(actual.error, expected.error);
+          ASSERT_EQUAL(actual.count, expected.count);
+          ASSERT_EQUAL(implementation.validate_utf8(p, len),
+                       expected.error == simdutf::error_code::SUCCESS);
+        }
+      }
+    }
+  }
+}
+
 TEST(character_cut_off_before_ascii) {
   for (std::string_view character :
        {"\xc3\xa9", "\xe4\xb8\xad", "\xc3\xa9\xe4\xb8\xad",

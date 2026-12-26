@@ -306,17 +306,19 @@ template <class ops> struct utf8_run_validator {
         if (ops::all_below(max, 0xe0)) {
           if (narrow_can_start<2>(p)) {
             tried = true;
-            if (narrow_runs<2>(p, end, run)) {
+            const bool valid = narrow_runs<2>(p, end, run);
+            checked = p;
+            if (valid) {
               penalty = 0;
-              checked = p;
               continue;
             }
           }
         } else if (narrow_can_start<3>(p)) {
           tried = true;
-          if (narrow_runs<3>(p, end, run)) {
+          const bool valid = narrow_runs<3>(p, end, run);
+          checked = p;
+          if (valid) {
             penalty = 0;
-            checked = p;
             continue;
           }
         }
@@ -326,7 +328,11 @@ template <class ops> struct utf8_run_validator {
           wait = penalty;
         }
       }
-      const size_t blocks = next_run(run, p, end);
+      size_t blocks = next_run(run, p, end);
+      while (blocks > 1 &&
+             ops::all_below(block_max(p + (blocks - 1) * block), 0x80)) {
+        blocks /= 2;
+      }
       errors = ops::bit_or(errors, block_errors(t, p));
       for (size_t b = 1; b < blocks; b++) {
         errors = ops::bit_or(errors, block_errors(t, p + b * block));
@@ -339,7 +345,11 @@ template <class ops> struct utf8_run_validator {
       checked = p;
     }
     if (p != end && !ops::all_below(block_max(end - block), 0x80)) {
-      errors = ops::bit_or(errors, block_errors(t, end - block));
+      p += width;
+      for (; p < end; p += width) {
+        errors = ops::bit_or(errors, errors_at(t, p - width));
+      }
+      errors = ops::bit_or(errors, errors_at(t, end - width));
     }
     return ops::any(errors) || is_cut(end) ? checked : nullptr;
   }
