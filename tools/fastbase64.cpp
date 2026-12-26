@@ -409,20 +409,30 @@ bool CommandLine::decode_to(std::FILE *fpout) {
       // No progress made, compact the buffer by selecting all valid base64
       // characters, and the padding
       size_t write_index = 0;
-      for (size_t i = 0; i < total_input; ++i) {
-        char c = input_data[i];
-        if (simdutf::base64_valid_or_padding(c, options)) {
-          const size_t p = position(i);
+      if (ignore_garbage) {
+        // There is no padding here, and the characters that we keep are never
+        // reported as errors.
+        for (size_t i = 0; i < total_input; ++i) {
+          char c = input_data[i];
           input_data[write_index] = c;
-          if (write_index < kept.size()) {
-            kept[write_index] = p;
-          } else {
-            kept.push_back(p);
-          }
-          write_index++;
+          write_index += simdutf::base64_valid(c, options) ? 1 : 0;
         }
+      } else {
+        for (size_t i = 0; i < total_input; ++i) {
+          char c = input_data[i];
+          if (simdutf::base64_valid_or_padding(c, options)) {
+            const size_t p = position(i);
+            input_data[write_index] = c;
+            if (write_index < kept.size()) {
+              kept[write_index] = p;
+            } else {
+              kept.push_back(p);
+            }
+            write_index++;
+          }
+        }
+        kept.resize(write_index);
       }
-      kept.resize(write_index);
       size_t removed = total_input - write_index;
       // Update offset to the compacted length and advance position
       offset = write_index;
