@@ -43,7 +43,7 @@ simdutf_really_inline void check_remainder(checker &c, const uint8_t *input,
  * Validates that the string is actual UTF-8.
  */
 template <class checker>
-bool generic_validate_utf8(const uint8_t *input, size_t length) {
+simdutf_never_inline bool validate_long(const uint8_t *input, size_t length) {
   checker c{};
   buf_block_reader<64> reader(input, length);
   size_t next_check = 1024;
@@ -83,8 +83,11 @@ bool generic_validate_utf8(const uint8_t *input, size_t length) {
 }
 
 bool generic_validate_utf8(const char *input, size_t length) {
-  return generic_validate_utf8<utf8_checker>(
-      reinterpret_cast<const uint8_t *>(input), length);
+  const uint8_t *in = reinterpret_cast<const uint8_t *>(input);
+  if (length <= max_short_length) {
+    return length == 0 || validate_short(in, length);
+  }
+  return validate_long<utf8_checker>(in, length);
 }
 
 #if SIMDUTF_FEATURE_UTF8
@@ -92,7 +95,8 @@ bool generic_validate_utf8(const char *input, size_t length) {
  * Validates that the string is actual UTF-8 and stops on errors.
  */
 template <class checker>
-result generic_validate_utf8_with_errors(const uint8_t *input, size_t length) {
+simdutf_never_inline result validate_long_with_errors(const uint8_t *input,
+                                                      size_t length) {
   checker c{};
   buf_block_reader<64> reader(input, length);
   size_t count{0};
@@ -130,8 +134,15 @@ result generic_validate_utf8_with_errors(const uint8_t *input, size_t length) {
 }
 
 result generic_validate_utf8_with_errors(const char *input, size_t length) {
-  return generic_validate_utf8_with_errors<utf8_checker>(
-      reinterpret_cast<const uint8_t *>(input), length);
+  const uint8_t *in = reinterpret_cast<const uint8_t *>(input);
+  if (length <= max_short_length) {
+    if (length == 0 || validate_short(in, length)) {
+      return result(error_code::SUCCESS, length);
+    }
+    SIMDUTF_VZEROUPPER();
+    return scalar::utf8::validate_with_errors(input, length);
+  }
+  return validate_long_with_errors<utf8_checker>(in, length);
 }
 
 /**

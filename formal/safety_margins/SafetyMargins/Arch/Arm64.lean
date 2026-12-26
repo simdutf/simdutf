@@ -61,7 +61,7 @@ only the first 8 are ASCII, an 8-byte store and `in = nextin` fall-through
 into the 1/2-byte path (one 16-byte store), the 1/2/3-byte path (16-byte
 stores at `L` of 0 and 4 units), or the scalar fallback (at most 16 units).
 Same as `Kernels.utf16to8_arm64`. Also used, unchanged, by
-`convert_utf16*_to_utf8_with_replacement` (src/arm64/implementation.cpp:1316). -/
+`convert_utf16*_to_utf8_with_replacement` (src/arm64/implementation.cpp:1317). -/
 def utf16to8 : List Iter := utf16to8_arm64
 
 theorem m_utf16to8 : optimalMargin 16 false utf16to8 = 12 := by decide

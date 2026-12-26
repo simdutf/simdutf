@@ -1,8 +1,41 @@
 #include "simdutf.h"
 
+#include <string>
+
 #include <tests/helpers/fixed_string.h>
 #include <tests/helpers/random_utf8.h>
 #include <tests/helpers/test.h>
+
+// Lengths 17-31 sit between an 8-byte pair of loads and a 32-byte vector.
+// Every byte has to be checked, including a non-ASCII byte in the middle.
+TEST(short_ascii_check_covers_every_byte) {
+  for (size_t length = 1; length < 64; length++) {
+    std::string ascii(length, 'a');
+    ASSERT_TRUE(implementation.validate_utf8(ascii.data(), length));
+    simdutf::result ok =
+        implementation.validate_utf8_with_errors(ascii.data(), length);
+    ASSERT_EQUAL(ok.error, simdutf::error_code::SUCCESS);
+    ASSERT_EQUAL(ok.count, length);
+    for (size_t i = 0; i < length; i++) {
+      std::string bad = ascii;
+      bad[i] = static_cast<char>(0x80);
+      ASSERT_FALSE(implementation.validate_utf8(bad.data(), length));
+      simdutf::result res =
+          implementation.validate_utf8_with_errors(bad.data(), length);
+      ASSERT_EQUAL(res.error, simdutf::error_code::TOO_LONG);
+      ASSERT_EQUAL(res.count, i);
+    }
+  }
+  // A real two-byte character in the old gap is still valid.
+  std::string copyright(20, 'a');
+  copyright[8] = static_cast<char>(0xC2);
+  copyright[9] = static_cast<char>(0xA9);
+  ASSERT_TRUE(implementation.validate_utf8(copyright.data(), copyright.size()));
+  simdutf::result utf8 = implementation.validate_utf8_with_errors(
+      copyright.data(), copyright.size());
+  ASSERT_EQUAL(utf8.error, simdutf::error_code::SUCCESS);
+  ASSERT_EQUAL(utf8.count, copyright.size());
+}
 
 TEST(too_short_at_end_of_chunk) {
   // This test checks the special case that the error is discovered only when
