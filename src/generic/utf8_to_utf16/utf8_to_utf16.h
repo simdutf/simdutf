@@ -200,10 +200,200 @@ struct validating_transcoder {
   }
 
   template <endianness endian>
+  static simdutf_really_inline size_t convert_short_ends(
+      const char *in, size_t size, uint32_t leading, char16_t *utf16_output) {
+    const size_t count = count_ones(leading & 0xffff) +
+                         count_ones((leading >> 16) >> (32 - size));
+    if (size > 16) {
+      convert_1_2_byte_utf8_to_utf16_16<endian, true, false>(
+          in, uint16_t(leading), utf16_output);
+    }
+    const uint16_t last_leading = uint16_t(leading >> 16);
+    convert_1_2_byte_utf8_to_utf16_16<endian, true, true>(
+        in + size - 16, last_leading,
+        utf16_output + count - count_ones(last_leading));
+    return count;
+  }
+
+  template <endianness endian, bool validate, class vec = simd8<uint8_t>,
+            class block = simd8x64<int8_t>>
+  static simdutf_never_inline size_t
+  convert_short_1_2_byte(const char *in, size_t size, char16_t *utf16_output) {
+    constexpr size_t width = sizeof(vec);
+    const uint8_t *input = reinterpret_cast<const uint8_t *>(in);
+    if constexpr (validate) {
+      if (input[size - 1] >= 0xc0) {
+        return 0;
+      }
+    }
+    if constexpr (width == 32) {
+      if (size < 32) {
+        const vec ends = vec::load_ends(input, size);
+        const uint32_t leading = uint32_t(
+            (simd8<int8_t>(ends) > simd8<int8_t>::splat(-65)).to_bitmask());
+        if constexpr (validate) {
+          const uint32_t leads =
+              leading &
+              uint32_t(
+                  (simd8<int8_t>(ends) < simd8<int8_t>::splat(0)).to_bitmask());
+          const uint32_t misplaced = ((leads << 1) ^ ~leading) & 0xfffeffff;
+          const uint32_t overlong = uint32_t(
+              ((ends & uint8_t(0xfe)) == vec::splat(0xc0)).to_bitmask());
+          if (misplaced | overlong) {
+            return 0;
+          }
+        }
+        return convert_short_ends<endian>(in, size, leading, utf16_output);
+      }
+    }
+    const vec first = vec::load(input);
+    vec error = vec::splat(0);
+    if constexpr (validate) {
+      error = check_special_cases(first, first.template prev<1>(vec::splat(0)));
+    }
+    if (size <= 32) {
+      uint32_t leading;
+      if constexpr (width == 32) {
+        leading = uint32_t(
+            (simd8<int8_t>(first) > simd8<int8_t>::splat(-65)).to_bitmask());
+      } else {
+        const vec last = vec::load(input + size - 16);
+        if constexpr (validate) {
+          if (size > 16) {
+            error |= check_special_cases(last, vec::load(input + size - 17));
+          }
+        }
+        leading =
+            uint32_t((simd8<int8_t>(first) > simd8<int8_t>::splat(-65))
+                         .to_bitmask()) |
+            (uint32_t(
+                 (simd8<int8_t>(last) > simd8<int8_t>::splat(-65)).to_bitmask())
+             << 16);
+      }
+      if constexpr (validate) {
+        if (error.any_bits_set_anywhere()) {
+          return 0;
+        }
+      }
+      return convert_short_ends<endian>(in, size, leading, utf16_output);
+    }
+    uint64_t leading;
+    if constexpr (width == 32) {
+      const vec last = vec::load(input + size - 32);
+      if constexpr (validate) {
+        error |= check_special_cases(last, vec::load(input + size - 33));
+      }
+      leading = block(simd8<int8_t>(first), simd8<int8_t>(last)).lt(-65 + 1) ^
+                ~uint64_t(0);
+    } else {
+      const vec second = vec::load(input + 16);
+      const vec third = vec::load(input + size - 32);
+      const vec last = vec::load(input + size - 16);
+      if constexpr (validate) {
+        error |= check_special_cases(second, vec::load(input + 15));
+        error |= check_special_cases(third, vec::load(input + size - 33));
+        error |= check_special_cases(last, vec::load(input + size - 17));
+      }
+      leading = block(simd8<int8_t>(first), simd8<int8_t>(second),
+                      simd8<int8_t>(third), simd8<int8_t>(last))
+                    .lt(-65 + 1) ^
+                ~uint64_t(0);
+    }
+    if constexpr (validate) {
+      if (error.any_bits_set_anywhere()) {
+        return 0;
+      }
+    }
+    const size_t first_half = count_ones(leading & 0xffffffff);
+    const size_t count = first_half + count_ones(leading >> (96 - size));
+    const size_t last_count = count_ones(leading >> 48);
+    const size_t half_count = count_ones(leading >> 32);
+    const size_t start_count =
+        convert_1_2_byte_utf8_to_utf16_16<endian, true, false>(
+            in, uint16_t(leading), utf16_output);
+    convert_1_2_byte_utf8_to_utf16_16<endian, true, false>(
+        in + 16, uint16_t(leading >> 16), utf16_output + start_count);
+    convert_1_2_byte_utf8_to_utf16_16<endian, true, false>(
+        in + size - 32, uint16_t(leading >> 32),
+        utf16_output + count - half_count);
+    convert_1_2_byte_utf8_to_utf16_16<endian, true, true>(
+        in + size - 16, uint16_t(leading >> 48),
+        utf16_output + count - last_count);
+    return count;
+  }
+
+  template <endianness endian>
+  static simdutf_really_inline size_t convert_short_vectorized(
+      const char *in, size_t size, char16_t *utf16_output) {
+    switch (utf8_short::classify(in, size)) {
+    case utf8_short::kind::ascii:
+      utf8_short::widen_ascii<endian>(in, size, utf16_output);
+      return size;
+    case utf8_short::kind::one_two_byte:
+      return convert_short_1_2_byte<endian, true>(in, size, utf16_output);
+    default:
+      return 0;
+    }
+  }
+
+  template <endianness endian>
+  static simdutf_never_inline result convert_short_with_errors(
+      const char *in, size_t size, char16_t *utf16_output) {
+    const size_t howmany =
+        convert_short_vectorized<endian>(in, size, utf16_output);
+    if (howmany != 0) {
+      return result(error_code::SUCCESS, howmany);
+    }
+    SIMDUTF_VZEROUPPER();
+    return scalar::utf8_to_utf16::convert_with_errors<endian>(in, size,
+                                                              utf16_output);
+  }
+
+  template <endianness endian>
+  static simdutf_never_inline result tail_with_errors(size_t prior_bytes,
+                                                      const char *in,
+                                                      size_t size,
+                                                      char16_t *utf16_output,
+                                                      size_t written) {
+    if (size < 64) {
+      const size_t howmany =
+          convert_short_vectorized<endian>(in, size, utf16_output);
+      if (howmany != 0) {
+        return result(error_code::SUCCESS, written + howmany);
+      }
+    }
+    SIMDUTF_VZEROUPPER();
+    result res = scalar::utf8_to_utf16::rewind_and_convert_with_errors<endian>(
+        prior_bytes, in, size, utf16_output);
+    res.count += res.error ? prior_bytes : written;
+    return res;
+  }
+
+  template <endianness endian, bool validate = true>
+  static simdutf_never_inline size_t convert_short(const char *in, size_t size,
+                                                   char16_t *utf16_output) {
+    switch (utf8_short::classify(in, size)) {
+    case utf8_short::kind::ascii:
+      utf8_short::widen_ascii<endian>(in, size, utf16_output);
+      return size;
+    case utf8_short::kind::one_two_byte:
+      return convert_short_1_2_byte<endian, validate>(in, size, utf16_output);
+    default:
+      SIMDUTF_VZEROUPPER();
+      if constexpr (validate) {
+        return scalar::utf8_to_utf16::convert<endian>(in, size, utf16_output);
+      } else {
+        return scalar::utf8_to_utf16::convert_valid<endian>(in, size,
+                                                            utf16_output);
+      }
+    }
+  }
+
+  template <endianness endian>
   simdutf_really_inline size_t convert(const char *in, size_t size,
                                        char16_t *utf16_output) {
-    if (size < 64) { // too short for the main loop
-      return scalar::utf8_to_utf16::convert<endian>(in, size, utf16_output);
+    if (size < 64) {
+      return convert_short<endian>(in, size, utf16_output);
     }
     size_t pos = 0;
     char16_t *start{utf16_output};
@@ -295,6 +485,14 @@ struct validating_transcoder {
     if (pos == size) {
       return utf16_output - start;
     }
+    if (size - pos < 64) {
+      const size_t howmany =
+          convert_short<endian>(in + pos, size - pos, utf16_output);
+      if (howmany == 0) {
+        return 0;
+      }
+      return utf16_output + howmany - start;
+    }
     SIMDUTF_VZEROUPPER();
     size_t howmany = scalar::utf8_to_utf16::convert<endian>(
         in + pos, size - pos, utf16_output);
@@ -307,9 +505,8 @@ struct validating_transcoder {
   template <endianness endian>
   simdutf_really_inline result convert_with_errors(const char *in, size_t size,
                                                    char16_t *utf16_output) {
-    if (size < 64) { // too short for the main loop
-      return scalar::utf8_to_utf16::convert_with_errors<endian>(in, size,
-                                                                utf16_output);
+    if (size < 64) {
+      return convert_short_with_errors<endian>(in, size, utf16_output);
     }
     size_t pos = 0;
     char16_t *start{utf16_output};
@@ -407,15 +604,8 @@ struct validating_transcoder {
     // onward, with the ability to go back up to pos bytes, and read size-pos
     // bytes forward.
     SIMDUTF_VZEROUPPER();
-    result res = scalar::utf8_to_utf16::rewind_and_convert_with_errors<endian>(
-        pos, in + pos, size - pos, utf16_output);
-    if (res.error) { // In case of error, we want the error position
-      res.count += pos;
-      return res;
-    }
-    // In case of success, we want the number of words written
-    utf16_output += res.count;
-    return result(error_code::SUCCESS, utf16_output - start);
+    return tail_with_errors<endian>(pos, in + pos, size - pos, utf16_output,
+                                    utf16_output - start);
   }
 
   simdutf_really_inline bool errors() const {

@@ -103,6 +103,10 @@ must_be_2_3_continuation(const simd8<uint8_t> prev2,
   #include "generic/ascii_validation.h"
 #endif // SIMDUTF_FEATURE_ASCII
 
+#if SIMDUTF_FEATURE_UTF8
+  #include "generic/utf8/short_input.h"
+#endif // SIMDUTF_FEATURE_UTF8
+
 #if SIMDUTF_FEATURE_UTF8 && SIMDUTF_FEATURE_UTF16
   // transcoding from UTF-8 to UTF-16
   #include "generic/utf8_to_utf16/utf8_to_utf16.h"
