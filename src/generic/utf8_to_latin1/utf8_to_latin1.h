@@ -163,10 +163,27 @@ struct validating_transcoder {
     return size - start;
   }
 
-  template <bool validate, class block = simd8x64<int8_t>>
+  static simdutf_really_inline size_t convert_short_ends(const char *in,
+                                                         size_t size,
+                                                         uint32_t leading,
+                                                         char *latin1_output) {
+    const size_t count = count_ones(leading & 0xffff) +
+                         count_ones((leading >> 16) >> (32 - size));
+    if (size > 16) {
+      convert_1_2_byte_utf8_to_latin1_16<true, false>(in, uint16_t(leading),
+                                                      latin1_output);
+    }
+    const uint16_t last_leading = uint16_t(leading >> 16);
+    convert_1_2_byte_utf8_to_latin1_16<true, true>(
+        in + size - 16, last_leading,
+        latin1_output + count - count_ones(last_leading));
+    return count;
+  }
+
+  template <bool validate, class vec = simd8<uint8_t>,
+            class block = simd8x64<int8_t>>
   static simdutf_never_inline size_t
   convert_short_1_2_byte(const char *in, size_t size, char *latin1_output) {
-    using vec = simd8<uint8_t>;
     constexpr size_t width = sizeof(vec);
     const uint8_t *input = reinterpret_cast<const uint8_t *>(in);
     if constexpr (validate) {
@@ -174,10 +191,30 @@ struct validating_transcoder {
         return 0;
       }
     }
+    if constexpr (width == 32) {
+      if (size < 32) {
+        const vec ends = vec::load_ends(input, size);
+        const uint32_t leading = uint32_t(
+            (simd8<int8_t>(ends) > simd8<int8_t>::splat(-65)).to_bitmask());
+        if constexpr (validate) {
+          const uint32_t leads =
+              leading &
+              uint32_t(
+                  (simd8<int8_t>(ends) < simd8<int8_t>::splat(0)).to_bitmask());
+          const uint32_t misplaced = ((leads << 1) ^ ~leading) & 0xfffeffff;
+          const uint32_t latin1_leads = uint32_t(
+              ((ends & uint8_t(0xfe)) == vec::splat(0xc2)).to_bitmask());
+          if (misplaced | (leads ^ latin1_leads)) {
+            return 0;
+          }
+        }
+        return convert_short_ends(in, size, leading, latin1_output);
+      }
+    }
     const vec first = vec::load(input);
     vec error = vec::splat(0);
     if constexpr (validate) {
-      error = check_special_cases(first, first.prev<1>(vec::splat(0)));
+      error = check_special_cases(first, first.template prev<1>(vec::splat(0)));
     }
     if (size <= 32) {
       uint32_t leading;
@@ -203,17 +240,7 @@ struct validating_transcoder {
           return 0;
         }
       }
-      const size_t count = count_ones(leading & 0xffff) +
-                           count_ones((leading >> 16) >> (32 - size));
-      if (size > 16) {
-        convert_1_2_byte_utf8_to_latin1_16<true, false>(in, uint16_t(leading),
-                                                        latin1_output);
-      }
-      const uint16_t last_leading = uint16_t(leading >> 16);
-      convert_1_2_byte_utf8_to_latin1_16<true, true>(
-          in + size - 16, last_leading,
-          latin1_output + count - count_ones(last_leading));
-      return count;
+      return convert_short_ends(in, size, leading, latin1_output);
     }
     uint64_t leading;
     if constexpr (width == 32) {

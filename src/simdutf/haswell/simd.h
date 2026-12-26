@@ -111,6 +111,14 @@ template <typename T> struct base8_numeric : base8<T> {
   static simdutf_really_inline simd8<T> load(const T values[32]) {
     return _mm256_loadu_si256(reinterpret_cast<const __m256i *>(values));
   }
+  static simdutf_really_inline simd8<T> load_ends(const T *values,
+                                                  size_t size) {
+    return _mm256_inserti128_si256(
+        _mm256_castsi128_si256(
+            _mm_loadu_si128(reinterpret_cast<const __m128i *>(values))),
+        _mm_loadu_si128(reinterpret_cast<const __m128i *>(values + size - 16)),
+        1);
+  }
   // Repeat 16 values as many times as necessary (usually for lookup tables)
   static simdutf_really_inline simd8<T> repeat_16(T v0, T v1, T v2, T v3, T v4,
                                                   T v5, T v6, T v7, T v8, T v9,

@@ -305,6 +305,10 @@ template <typename T> struct base8_numeric : base8<T> {
   static simdutf_really_inline simd8<T> load(const T values[32]) {
     return __lasx_xvld(reinterpret_cast<const __m256i *>(values), 0);
   }
+  static simdutf_really_inline simd8<T> load_ends(const T *values,
+                                                  size_t size) {
+    return lasx_set_q(__lsx_vld(values + size - 16, 0), __lsx_vld(values, 0));
+  }
   // Repeat 16 values as many times as necessary (usually for lookup tables)
   static simdutf_really_inline simd8<T> repeat_16(T v0, T v1, T v2, T v3, T v4,
                                                   T v5, T v6, T v7, T v8, T v9,

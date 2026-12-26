@@ -25,8 +25,8 @@ simdutf_really_inline size_t split_point(const char *in) {
 }
   #endif // SIMDUTF_FEATURE_LATIN1
 
+template <class vec = simd8<uint8_t>>
 simdutf_really_inline kind classify(const char *in, size_t size) {
-  using vec = simd8<uint8_t>;
   if (size >= width) {
     constexpr size_t half = 32 / width;
     vec first = vec::splat(0);
@@ -49,6 +49,23 @@ simdutf_really_inline kind classify(const char *in, size_t size) {
       return kind::other;
     }
     return high.any_bits_set_anywhere() ? kind::other : kind::one_two_byte;
+  }
+  if constexpr (width == 32) {
+    if (size >= 16) {
+      const vec ends =
+          vec::load_ends(reinterpret_cast<const uint8_t *>(in), size);
+      const uint32_t non_ascii = uint32_t(
+          (simd8<int8_t>(ends) < simd8<int8_t>::splat(0)).to_bitmask());
+      if (non_ascii == 0) {
+        return kind::ascii;
+      }
+      if ((non_ascii >> 16) == 0) {
+        return kind::other;
+      }
+      return ends.gt_bits(vec::splat(0xdf)).any_bits_set_anywhere()
+                 ? kind::other
+                 : kind::one_two_byte;
+    }
   }
   if (size >= 8) {
     uint64_t any = 0;
