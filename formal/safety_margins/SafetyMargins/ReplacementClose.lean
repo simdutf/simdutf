@@ -393,8 +393,8 @@ theorem trRun_generic (xm : Bool) (ps : List MPath) (hg : gap4 ps = true)
 
 /-! # 5. The vector UTF-16 → UTF-8 `_with_errors` kernel meets `VKSpec`
 
-`convert_utf16_to_utf8_with_details` of westmere (src/westmere/implementation.cpp:717-736),
-haswell (src/haswell/implementation.cpp:762-780), arm64
+`convert_utf16_to_utf8_with_details` of westmere (src/westmere/implementation.cpp:725-744),
+haswell (src/haswell/implementation.cpp:763-781), arm64
 (src/arm64/implementation.cpp:724-741), ppc64 (src/ppc64/implementation.cpp:528-542), lsx
 (src/lsx/implementation.cpp:702-719), lasx (src/lasx/implementation.cpp:804-821): the
 vector loop (e.g. src/westmere/sse_convert_utf16_to_utf8.cpp:282-500), then, if it
@@ -615,7 +615,7 @@ variable (N : Nat) (choose : List Nat → Iter) (ek : List Nat → Nat)
 
 /-- **`convert_utf16_to_utf8_with_details`** (the vector `_with_errors`
 kernel): the vector loop, then the scalar tail if units remain
-(e.g. src/westmere/implementation.cpp:721-735), as the `result` the driver
+(e.g. src/westmere/implementation.cpp:729-743), as the `result` the driver
 reads: error code (0 `SUCCESS`, 1 `SURROGATE`), count (output on success,
 input position on an error), end of stores. -/
 def vk (ys : List Nat) : ReplacementRest.KR :=
@@ -628,10 +628,10 @@ def vk (ys : List Nat) : ReplacementRest.KR :=
     else ⟨t.err, r.2.1 + t.inp, max r.2.2.2 (r.2.2.1 + t.hi)⟩
 
 /-- **The plain vector `convert_utf16_to_utf8`** (e.g.
-src/westmere/implementation.cpp:677-695): the same loop (the plain and
+src/westmere/implementation.cpp:685-703): the same loop (the plain and
 `_with_errors` functions share the path table, `Kernels.fallthrough8`), an
-error returns 0 (`nullptr`, :681-683), then the plain scalar `convert` on the
-rest, 0 on its error (:685-691). `(returned, end of stores)`. -/
+error returns 0 (`nullptr`, :689-691), then the plain scalar `convert` on the
+rest, 0 on its error (:693-699). `(returned, end of stores)`. -/
 def pk (ys : List Nat) : Nat × Nat :=
   let r := vkLoop N choose ek ys fuel 0 0 0
   if r.1 then (0, r.2.2.2)
@@ -880,7 +880,7 @@ def lkStages (fuel : Nat) : List (Nat × (List Nat → Iter)) → Nat × Nat × 
 
 /-- **`convert_latin1_to_utf8`** of a kernel: its loops, then the scalar
 `latin1_to_utf8::convert` on the rest (include/simdutf/scalar/latin1_to_utf8/latin1_to_utf8.h:11-62,
-one or two bytes per byte, `L` of the rest; e.g. src/westmere/implementation.cpp:409-423),
+one or two bytes per byte, `L` of the rest; e.g. src/westmere/implementation.cpp:417-431),
 or on Ice Lake the two masked calls (src/icelake/icelake_convert_latin1_to_utf8.inl.cpp:85-107),
 which store exactly what they produce. `(returned, end of stores)`. -/
 def lk (fuel : Nat) (stages : List (Nat × (List Nat → Iter))) : Nat × Nat :=

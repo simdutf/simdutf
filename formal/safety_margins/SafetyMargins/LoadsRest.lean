@@ -342,17 +342,17 @@ def v_utf16_ascii : Loop := { B := 32, m := 0, strict := false, loads := [(0, 32
 theorem as_ascii_test (pos size : Nat) (hm : pos % 32 = 0) (h : pos < size / 32 * 32) :
     pos + 32 ≤ size := by omega
 
-/-- `validate_utf16_blocks`, haswell and westmere (src/haswell/implementation.cpp:265,
-src/westmere/implementation.cpp:248), src/generic/utf16/validate_utf16_blocks.h:103-188,
+/-- `validate_utf16_blocks`, haswell and westmere (src/haswell/implementation.cpp:266,
+src/westmere/implementation.cpp:256), src/generic/utf16/validate_utf16_blocks.h:148-233,
 with blocks of `4 N` units, `N` = 16 or 8 units per register. Screening loads two
-blocks (:168, :173, :146) or one (:179, :140) at the cursor. `utf16_unpaired_in_block`
-loads the same registers as the latter, at `size - B` (:107-111) and at 0 (:118). -/
+blocks (:213, :218, :191) or one (:224, :185) at the cursor. `utf16_unpaired_in_block`
+loads the same registers as the latter, at `size - B` (:152-156) and at 0 (:163). -/
 def v_utf16_screen2 (N : Nat) : Loop :=
   { B := 8 * N, m := 0, strict := false, loads := (List.range 8).map fun j => (j * N, N) }
 def v_utf16_screen1 (N : Nat) : Loop :=
   { B := 4 * N, m := 0, strict := false, loads := (List.range 4).map fun j => (j * N, N) }
 
-/-- One block of `utf16_all_paired` (src/generic/utf16/validate_utf16_blocks.h:62-63):
+/-- One block of `utf16_all_paired` (src/generic/utf16/validate_utf16_blocks.h:114-115):
 the registers at `j N` and at `j N - 1`. The cursor is at least 1. -/
 def v_utf16_paired (N : Nat) : Loop :=
   { B := 4 * N, m := 0, strict := false,
@@ -361,11 +361,11 @@ def v_utf16_paired (N : Nat) : Loop :=
     back := [(1, N)], start := 1 }
 
 /-- Cursors of src/generic/utf16/validate_utf16_blocks.h, `B` = 64 or 32 units per block.
-* The first block of pairs is at 0, for `size > B` (:117-118); the next cursor is `B`.
-* The aligned start is in `[1, 2 B]`, for `size >= 8 B` (:167-170).
-* Block `k` of a run of at most `(size - i) / B` blocks fits (:125-129).
-* The last block is at `size - B`, at least 1 (:153-154), as `B <= i < size`.
-* The block of `utf16_unpaired_in_block` is at `size - B`, for `size >= B` (:107-111). -/
+* The first block of pairs is at 0, for `size > B` (:162-163); the next cursor is `B`.
+* The aligned start is in `[1, 2 B]`, for `size >= 8 B` (:212-215).
+* Block `k` of a run of at most `(size - i) / B` blocks fits (:170-174).
+* The last block is at `size - B`, at least 1 (:198-199), as `B <= i < size`.
+* The block of `utf16_unpaired_in_block` is at `size - B`, for `size >= B` (:152-156). -/
 theorem utf16_blocks_cursors (B size off i k : Nat) (hB : B = 64 ∨ B = 32) (ho : off < 64) :
     (B ≤ size → size ≠ B → 0 + B ≤ size ∧ 1 ≤ B ∧ B ≤ size) ∧
     (8 * B ≤ size → 1 ≤ 2 * B - off / 2 ∧ 2 * B - off / 2 ≤ size) ∧

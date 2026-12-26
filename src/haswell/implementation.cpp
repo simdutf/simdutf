@@ -149,6 +149,7 @@ namespace utf16 {
 #endif // SIMDUTF_FEATURE_DETECT_ENCODING
 
 #if SIMDUTF_FEATURE_UTF16
+  #include "generic/utf16/to_well_formed_blocks.h"
 namespace simdutf {
 namespace SIMDUTF_IMPLEMENTATION {
 namespace {

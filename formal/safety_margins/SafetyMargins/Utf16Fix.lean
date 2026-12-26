@@ -27,7 +27,8 @@ writes `output[i - 1]` only for `1 ≤ i` (its `high_surrogate_prev` is false at
 masked-off lanes (only the active lanes are listed for `utf16fix_short` and
 the `out - 1` masked store).
 
-Main results: `westmere_inBounds`, `haswell_inBounds`, `icelake_inBounds`,
+Main results: `westmere_inBounds`, `haswell_inBounds`, `blocks_inBounds`
+(westmere and haswell, `n ≥ 32` and `n ≥ 64`), `icelake_inBounds`,
 `arm64_inBounds`, `generic_inBounds` (lsx `N = 8`, lasx `N = 16`),
 `rvv_inBounds` (any `VL ≥ 1`), `scalar_inBounds` (fallback, ppc64), each for
 every `n`.
@@ -152,19 +153,27 @@ theorem finalBlock_inB {W n : Nat} (h : W + 1 ≤ n) :
 theorem finalBlock_ends_at_n (W n : Nat) :
     ((n : Int) - W) + W = n := by omega
 
-/-- The common shape `n > W`: head, loop from 1, final block at `n - W`,
-tail. Used by westmere, haswell (both widths), icelake, lsx and lasx. -/
-def fixAcc (W n : Nat) : List Acc :=
-  headAcc ++ (loopStarts W n 1).flatMap (fun (p : Nat) => blockAcc W p) ++
+/-- The common shape `n > W`: head, loop from `s`, final block at `n - W`,
+tail. -/
+def fixFrom (W n s : Nat) : List Acc :=
+  headAcc ++ (loopStarts W n s).flatMap (fun (p : Nat) => blockAcc W p) ++
     blockAcc W ((n : Int) - W) ++ tailAcc n
 
-theorem fixAcc_inB {W n : Nat} (h : W + 1 ≤ n) : AllInB n (fixAcc W n) := by
-  unfold fixAcc
+/-- `fixFrom` with the loop from 1. Used by westmere, haswell (both widths),
+icelake, lsx and lasx. -/
+def fixAcc (W n : Nat) : List Acc := fixFrom W n 1
+
+theorem fixFrom_inB {W n s : Nat} (h : W + 1 ≤ n) (hs : 1 ≤ s) :
+    AllInB n (fixFrom W n s) := by
+  unfold fixFrom
   refine allInB_append (allInB_append (allInB_append ?_ ?_) ?_) ?_
   · exact headAcc_inB (by omega)
-  · exact loopBlocks_inB (Nat.le_refl 1)
+  · exact loopBlocks_inB hs
   · exact finalBlock_inB h
   · exact tailAcc_inB (by omega)
+
+theorem fixAcc_inB {W n : Nat} (h : W + 1 ≤ n) : AllInB n (fixAcc W n) :=
+  fixFrom_inB h (Nat.le_refl 1)
 
 /-! ## Scalar fallback -/
 
@@ -195,12 +204,15 @@ theorem scalar_inBounds (n : Nat) : AllInB n (scalarAcc n) := by
 
 /-! ## Westmere -/
 
-/-- `utf16fix_sse`, src/westmere/sse_utf16fix.cpp:52-82: scalar for `n < 9`
-(line 56); otherwise `out[0]` (line 61), blocks of 8 at `i = 1, 9, ...` while
-`i + 8 < n` (lines 66, 72), the final block at `n - 8` (lines 70, 76), and
-`out[n - 1]` (line 79). The block, lines 9-50, loads `in - 1` and `in`
-(16 bytes each, lines 20-21), rewrites `out[-1]` (lines 40-41) and stores 8
-units at `out` (lines 46, 48). -/
+/-- `utf16fix_sse`, src/westmere/sse_utf16fix.cpp:52-99: scalar for `n < 9`
+(line 82); for `n ≥ 32`, first `to_well_formed_blocks` (lines 88-91,
+`blocksAcc` with `B = 32`), which returns how many units are done; if not all,
+`out[0]` (line 57), blocks of 8 at `i = start, start + 8, ...` while
+`i + 8 < n` (lines 62, 68), the final block at `n - 8` (lines 66, 72), and
+`out[n - 1]` (line 75). Here `start` is 1; `fixFrom_inB` covers the larger ones
+(line 95). The block, lines 9-50, loads `in - 1` and `in` (16 bytes each, lines
+20-21), rewrites `out[-1]` (lines 40-41) and stores 8 units at `out`
+(lines 46, 48). -/
 def westmereAcc (n : Nat) : List Acc :=
   if n < 9 then scalarAcc n else fixAcc 8 n
 
@@ -212,14 +224,17 @@ theorem westmere_inBounds (n : Nat) : AllInB n (westmereAcc n) := by
 
 /-! ## Haswell -/
 
-/-- `utf16fix_avx`, src/haswell/avx2_utf16fix.cpp:158-193: `utf16fix_sse`
-for `n < 17` (line 163), which is lines 109-140, the westmere kernel above
+/-- `utf16fix_avx`, src/haswell/avx2_utf16fix.cpp:142-189: `utf16fix_sse`
+for `n < 17` (line 173), which is lines 109-140, the westmere kernel above
 with the same 8-unit block (lines 71-107) and scalar for `n < 9` (line 114);
-otherwise `out[0]` (line 172), blocks of 16 at `i = 1, 17, ...` while
-`i + 16 < n` (lines 177, 183), the final block at `n - 16` (lines 181, 187),
-and `out[n - 1]` (line 190). The 16-unit block, lines 9-69, loads 32 bytes at
-`in - 1` and `in` (lines 18-19), rewrites `out[-1]` (lines 59-60) and stores
-at `out` (lines 65, 67). -/
+for `n ≥ 64`, first `to_well_formed_blocks` (lines 178-181, `blocksAcc` with
+`B = 64`), which returns how many units are done; if not all, `out[0]`
+(line 147), blocks of 16 at `i = start, start + 16, ...` while `i + 16 < n`
+(lines 152, 158), the final block at `n - 16` (lines 156, 162), and
+`out[n - 1]` (line 165). Here `start` is 1; `fixFrom_inB` covers the larger
+ones (line 185). The 16-unit block, lines 9-69, loads 32 bytes at `in - 1` and
+`in` (lines 18-19), rewrites `out[-1]` (lines 59-60) and stores at `out`
+(lines 65, 67). -/
 def haswellAcc (n : Nat) : List Acc :=
   if n < 17 then westmereAcc n else fixAcc 16 n
 
@@ -229,26 +244,59 @@ theorem haswell_inBounds (n : Nat) : AllInB n (haswellAcc n) := by
   · exact westmere_inBounds n
   · exact fixAcc_inB (by omega)
 
-/-- In place with `n ≥ 512`, `utf16fix_in_place_avx`
-(src/haswell/avx2_utf16fix.cpp:143): blocks of 16 from the position where
-`validate_utf16_blocks` stops (line 149, `i + 16 < n`), at least 1, then the
-final block (line 152). `qs` is any list of positions that satisfies these
-tests. The loads of `validate_utf16_blocks` are in `LoadsRest`. -/
-def haswellInPlaceAcc (n : Nat) (qs : List Nat) : List Acc :=
-  headAcc ++
-    qs.flatMap (fun (q : Nat) => blockAcc 16 q) ++ blockAcc 16 ((n : Int) - 16) ++ tailAcc n
+/-! ## Blocks of four registers (Westmere, Haswell) -/
 
-theorem haswell_inPlace_inBounds (n : Nat) (qs : List Nat) (h : 512 ≤ n)
-    (hq : ∀ q ∈ qs, 1 ≤ q ∧ q + 16 < n) : AllInB n (haswellInPlaceAcc n qs) := by
-  unfold haswellInPlaceAcc
-  refine allInB_append (allInB_append (allInB_append ?_ ?_) ?_) ?_
-  · exact headAcc_inB (by omega)
-  · apply allInB_flatMap
-    intro q hm
+/-- `to_well_formed_blocks`, src/generic/utf16/to_well_formed_blocks.h:275-293,
+for `n ≥ B`, with blocks of `B` = 32 (westmere) or 64 (haswell) units.
+Screening loads and stores one block at `q`, for `q + B ≤ n`
+(src/generic/utf16/to_well_formed_blocks.h:279) and at `n - B` (line 285). For
+`n ≥ 5 B`, `to_well_formed_blocks_from` reads the first two and the last two
+units (lines 224-233), writes the first and the last one (lines 268-269), and
+runs blocks at `p`, for `1 ≤ p` and `p + B ≤ n - 1` (lines 180, 187, 198,
+237-238, 250), and at `n - 1 - B` (line 259). Those load
+`in[p - 1, p + B + 1)`, the units before and after the block included (lines 50-53, 87-93, 119-122, 133-134), write
+`out[p - 1]` (lines 75, 95, 146) and store `out[p, p + B)` (lines 55-56, 88,
+136). Block `k` of a run is at `p = i + k B` (`run_block`). `qs` and `ps` are
+any lists of positions that satisfy these tests. -/
+def blocksAcc (B n : Nat) (qs ps : List Nat) : List Acc :=
+  qs.flatMap (fun (q : Nat) => [⟨.inp, q, B⟩, ⟨.out, q, B⟩]) ++
+    [⟨.inp, (n : Int) - B, B⟩, ⟨.out, (n : Int) - B, B⟩] ++
+    (if 5 * B ≤ n then
+      [⟨.inp, 0, 2⟩, ⟨.inp, (n : Int) - 2, 2⟩, ⟨.out, 0, 1⟩, ⟨.out, (n : Int) - 1, 1⟩] ++
+        (ps ++ [n - 1 - B]).flatMap
+          (fun (p : Nat) => [⟨.inp, (p : Int) - 1, B + 2⟩, ⟨.out, (p : Int) - 1, B + 1⟩])
+    else [])
+
+theorem run_block (B e i k : Nat) (hB : B = 32 ∨ B = 64) (hi : i ≤ e) (hk : k < (e - i) / B) :
+    i + k * B + B ≤ e := by
+  rcases hB with rfl | rfl <;> omega
+
+theorem blocks_inBounds (B n : Nat) (qs ps : List Nat) (hB : 2 ≤ B) (hn : B ≤ n)
+    (hq : ∀ q ∈ qs, q + B ≤ n) (hp : ∀ p ∈ ps, 1 ≤ p ∧ p + B ≤ n - 1) :
+    AllInB n (blocksAcc B n qs ps) := by
+  unfold blocksAcc
+  refine allInB_append (allInB_append (allInB_flatMap ?_) ?_) ?_
+  · intro q hm a ha
     have := hq q hm
-    exact blockAcc_inB (by omega) (by omega)
-  · exact finalBlock_inB (by omega)
-  · exact tailAcc_inB (by omega)
+    simp at ha
+    rcases ha with rfl | rfl <;> simp [Acc.InB] <;> omega
+  · intro a ha
+    simp at ha
+    rcases ha with rfl | rfl <;> simp [Acc.InB] <;> omega
+  · split
+    · refine allInB_append ?_ (allInB_flatMap ?_)
+      · intro a ha
+        simp at ha
+        rcases ha with rfl | rfl | rfl | rfl <;> simp [Acc.InB] <;> omega
+      · intro p hm a ha
+        have h : 1 ≤ p ∧ p + B ≤ n - 1 := by
+          rcases List.mem_append.mp hm with h | h
+          · exact hp p h
+          · simp at h; omega
+        simp at ha
+        rcases ha with rfl | rfl <;> simp [Acc.InB] <;> omega
+    · intro a ha
+      simp at ha
 
 /-! ## Ice Lake -/
 
