@@ -142,12 +142,9 @@ simdutf_really_inline bool validate_under_16(const uint8_t *p, size_t n) {
       sse_errors_at_start(_mm_set_epi64x(int64_t(high), int64_t(low))));
 }
 
-simdutf_never_inline bool validate_short(const uint8_t *p, size_t n) {
+simdutf_never_inline bool validate_short_non_ascii(const uint8_t *p, size_t n) {
   constexpr size_t width = sizeof(simd8<uint8_t>);
   constexpr size_t min_wide = width + 3 > 30 ? width + 3 : 30;
-  if (n < 64 ? is_ascii_under_64(p, n) : is_ascii_from_64(p, n)) {
-    return true;
-  }
   if (n < 16) {
     return validate_under_16(p, n);
   }
@@ -171,6 +168,16 @@ simdutf_never_inline bool validate_short(const uint8_t *p, size_t n) {
   c.prev_incomplete = is_incomplete(simd8<uint8_t>(p + n - width));
   c.check_eof();
   return !c.errors();
+}
+
+simdutf_never_inline bool validate_short(const uint8_t *p, size_t n) {
+  return (n < 64 ? is_ascii_under_64(p, n) : is_ascii_from_64(p, n)) ||
+         validate_short_non_ascii(p, n);
+}
+
+simdutf_really_inline bool validate_under_64(const char *input, size_t n) {
+  const uint8_t *p = reinterpret_cast<const uint8_t *>(input);
+  return n == 0 || is_ascii_under_64(p, n) || validate_short_non_ascii(p, n);
 }
 
 } // namespace utf8_validation

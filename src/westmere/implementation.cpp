@@ -179,6 +179,9 @@ simdutf_really_inline bool validate_utf8_unsplit(const char *buf,
 
 simdutf_warn_unused bool
 implementation::validate_utf8(const char *buf, size_t len) const noexcept {
+  if (len < 64) {
+    return utf8_validation::validate_under_64(buf, len);
+  }
   return aligned_split::all<validate_utf8_unsplit>(
       buf, len, aligned_split::utf8_head(buf, len));
 }
@@ -192,6 +195,13 @@ validate_utf8_with_errors_unsplit(const char *buf, size_t len) noexcept {
 
 simdutf_warn_unused result implementation::validate_utf8_with_errors(
     const char *buf, size_t len) const noexcept {
+  if (len < 64) {
+    if (utf8_validation::validate_under_64(buf, len)) {
+      return result(error_code::SUCCESS, len);
+    }
+    SIMDUTF_VZEROUPPER();
+    return scalar::utf8::validate_with_errors(buf, len);
+  }
   return aligned_split::first_error<validate_utf8_with_errors_unsplit>(
       buf, len, aligned_split::utf8_head(buf, len));
 }
