@@ -5,7 +5,7 @@ namespace utf8_validation {
 
 // Short inputs after rogue-unit by Yagiz Nizipli (@anonrig):
 // https://github.com/anonrig/rogue-unit
-constexpr size_t max_short_length = 256;
+constexpr size_t max_short_length = 128;
 
 simdutf_really_inline uint64_t load64(const uint8_t *p) {
   uint64_t v;
