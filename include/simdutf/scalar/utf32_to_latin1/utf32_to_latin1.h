@@ -57,7 +57,7 @@ inline simdutf_constexpr23 result convert_with_errors(const char32_t *data,
       pos++;
     } else {
       return result(error_code::TOO_LARGE, pos);
-    };
+    }
   }
   return result(error_code::SUCCESS, latin1_output - start);
 }
