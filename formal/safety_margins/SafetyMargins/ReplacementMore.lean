@@ -62,23 +62,23 @@ theorem masks : ∀ b, b < 256 →
     ((b &&& 0xF0 == 0xE0) = decide (0xE0 ≤ b ∧ b < 0xF0)) ∧
     ((b &&& 0xF8 == 0xF0) = decide (0xF0 ≤ b ∧ b < 0xF8)) := by decide +kernel
 
-/-- Code point of a 2-byte sequence as include/simdutf/scalar/utf8.h:308 computes
+/-- Code point of a 2-byte sequence as include/simdutf/scalar/utf8.h:313 computes
 it (`x & (2^k - 1)` is `x % 2^k`; `<<` and `|` of disjoint fields are `*` and
 `+`). -/
 def cp2 (b b1 : Nat) : Nat := (b % 32) * 64 + b1 % 64
-/-- Code point of a 3-byte sequence, include/simdutf/scalar/utf8.h:328-330. -/
+/-- Code point of a 3-byte sequence, include/simdutf/scalar/utf8.h:333-335. -/
 def cp3 (b b1 b2 : Nat) : Nat := (b % 16) * 4096 + (b1 % 64) * 64 + b2 % 64
-/-- Code point of a 4-byte sequence, include/simdutf/scalar/utf8.h:357-359. -/
+/-- Code point of a 4-byte sequence, include/simdutf/scalar/utf8.h:362-364. -/
 def cp4 (b b1 b2 b3 : Nat) : Nat :=
   (b % 8) * 262144 + (b1 % 64) * 4096 + (b2 % 64) * 64 + b3 % 64
 
 /-- One iteration of the loop of the scalar `validate_with_counts`
-(include/simdutf/scalar/utf8.h:256-380) at the head of `ys`: `some (bytes,
+(include/simdutf/scalar/utf8.h:261-385) at the head of `ys`: `some (bytes,
 units)` for a character it accepts (`units` is its share of
 `utf16_length()`, include/simdutf/error.h:144-146: bytes minus continuation
 bytes plus four-byte leads), `none` where it returns an error (at the head).
-The ASCII loop (include/simdutf/scalar/utf8.h:290-295) and the 16-byte
-ASCII probe (:271-285) accept
+The ASCII loop (include/simdutf/scalar/utf8.h:295-300) and the 16-byte
+ASCII probe (:276-290) accept
 ASCII bytes one character each, as here. -/
 def vchar : List Nat → Option (Nat × Nat)
   | [] => none
@@ -674,7 +674,7 @@ theorem bytes_take {ys : List Nat} (h : Bytes ys) (k : Nat) : Bytes (ys.take k) 
 
 /-! # B1: the buffer size is `count` -/
 
-/-- **The scalar `validate_with_counts`** (include/simdutf/scalar/utf8.h:256-380)
+/-- **The scalar `validate_with_counts`** (include/simdutf/scalar/utf8.h:261-385)
 with fuel: `(error == SUCCESS, input_count, utf16_length())`. -/
 def vwcF : Nat → List Nat → Bool × Nat × Nat
   | 0, _ => (true, 0, 0)
@@ -1845,7 +1845,7 @@ theorem compose_tail (r : List Nat) (q o : Nat) (hq : q ≤ r.length)
   · rw [et, List.map_append, L_append, ho, c]
 
 /-- **The scalar `convert_with_replacement`** of the fallback kernel
-(include/simdutf/scalar/utf16_to_utf8/utf16_to_utf8.h:211-290,
+(include/simdutf/scalar/utf16_to_utf8/utf16_to_utf8.h:211-293,
 src/fallback/implementation.cpp:501-511): bytes written. -/
 def scRepl : List Nat → Nat
   | [] => 0

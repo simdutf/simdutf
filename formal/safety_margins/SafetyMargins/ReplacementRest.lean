@@ -1327,7 +1327,7 @@ theorem run_inv2 (bs : List Nat) : ∀ (s : St) (n w : Nat), Inv2 s n w →
     rw [e1, e2]; exact h2
 
 /-- **A buffer of `length` units is always large enough**
-(include/simdutf/implementation.h:1526-1527, :2110-2111): `count ≤ length`. -/
+(include/simdutf/implementation.h:1527-1528, :2113-2114): `count ≤ length`. -/
 theorem count_le_length (bs : List Nat) : count bs ≤ bs.length := by
   have h := run_inv2 bs init 0 0 ⟨fun _ => by omega, fun h => absurd rfl h⟩
   simp only [Nat.zero_add] at h
@@ -1373,10 +1373,10 @@ section
 variable (xs : List Nat) (probe : Nat → Bool)
 
 /-- **`scalar::utf16_to_utf8::convert_with_replacement`**
-(include/simdutf/scalar/utf16_to_utf8/utf16_to_utf8.h:211-290), with fuel:
+(include/simdutf/scalar/utf16_to_utf8/utf16_to_utf8.h:211-293), with fuel:
 the number of bytes written (it writes them in order, so the end of its
-stores). `probe pos` is the 8-byte ASCII test (:223-230): it writes one byte
-for each of 4 units (:231-238). -/
+stores). `probe pos` is the 8-byte ASCII test (:226-233): it writes one byte
+for each of 4 units (:234-241). -/
 def scr : Nat → Nat → Nat → Nat
   | 0, _, out => out
   | f + 1, pos, out =>
@@ -1609,7 +1609,7 @@ theorem U16_take {ys : List Nat} (h : U16 ys) (k : Nat) : U16 (ys.take k) :=
   fun u hu => h u (List.mem_of_mem_take hu)
 
 /-- The unpaired test of `convert_with_replacement_safe` on an
-`OUTPUT_BUFFER_TOO_SMALL` (include/simdutf/scalar/utf16_to_utf8/utf16_to_utf8.h:319-340):
+`OUTPUT_BUFFER_TOO_SMALL` (include/simdutf/scalar/utf16_to_utf8/utf16_to_utf8.h:322-343):
 a low surrogate, or a high one at the end or not followed by a low one. It
 reads `data[input_count]`, inside the input (`crs_safe`), and
 `data[input_count + 1]` only when it exists. -/
@@ -1621,11 +1621,11 @@ section
 variable (SK : List Nat → Nat → FR) (xs : List Nat) (cap : Nat)
 
 /-- **`scalar::utf16_to_utf8::convert_with_replacement_safe`**
-(include/simdutf/scalar/utf16_to_utf8/utf16_to_utf8.h:292-355), the loop with
+(include/simdutf/scalar/utf16_to_utf8/utf16_to_utf8.h:295-358), the loop with
 fuel, over a kernel `SK` (`convert_with_errors<big_endian, true>`, `cwe`): on
 `OUTPUT_BUFFER_TOO_SMALL` it returns unless 3 bytes are left and the unit is
 an unpaired surrogate; on any error but `SURROGATE` it returns; otherwise it
-checks for 3 bytes, writes U+FFFD and skips one unit (:345-352). -/
+checks for 3 bytes, writes U+FFFD and skips one unit (:348-355). -/
 def crsLoop : Nat → Nat → Nat → Nat → FR
   | 0, ic, oc, hi => ⟨3, ic, oc, hi⟩
   | f + 1, ic, oc, hi =>
@@ -1641,7 +1641,7 @@ def crsLoop : Nat → Nat → Nat → Nat → FR
       else crsLoop f (ic1 + 1) (oc1 + 3) (max hi1 (oc1 + 3))
     else ⟨0, ic, oc, hi⟩
 
-/-- With its early returns for `len == 0` and `utf8_len == 0` (:299-304). -/
+/-- With its early returns for `len == 0` and `utf8_len == 0` (:302-307). -/
 def crs : FR :=
   if xs.length = 0 then ⟨0, 0, 0, 0⟩ else if cap = 0 then ⟨2, 0, 0, 0⟩
   else crsLoop SK xs cap (xs.length + 1) 0 0 0
@@ -1901,7 +1901,7 @@ theorem replSafe_safe (VK : List Nat → KR) (SL : List Nat → Nat) (hVK : VKSp
   ⟨h.1, h.2.1⟩
 
 /-- **(c) The scalar counterpart** (`scalar::utf16_to_utf8::convert_with_replacement_safe`,
-used by the `consteval` branch of include/simdutf/implementation.h:2868-2884)
+used by the `consteval` branch of include/simdutf/implementation.h:2874-2890)
 never writes past `utf8_len`. -/
 theorem crs_safe (probe : List Nat → Nat → Bool) (xs : List Nat) (hu : U16 xs) (cap : Nat) :
     (crs (cwe probe) xs cap).hi ≤ cap ∧ (crs (cwe probe) xs cap).outp ≤ cap :=

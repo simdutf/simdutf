@@ -176,10 +176,10 @@ theorem rvv_reparse_in (len tail : Nat) (ht : tail ≤ len)
 
 /-! ## 2. Backward scans -/
 
-/-- **`rewind_and_validate_with_errors`** (include/simdutf/scalar/utf8.h:231-251)
+/-- **`rewind_and_validate_with_errors`** (include/simdutf/scalar/utf8.h:236-256)
 and the rvv scan (src/rvv/rvv_validate.inl.cpp:145): read `byte[c - k]` for
 `k = 0, 1, ...`, and step again only on a continuation byte. If the first byte
-of the input is not a continuation byte (checked at include/simdutf/scalar/utf8.h:234; for
+of the input is not a continuation byte (checked at include/simdutf/scalar/utf8.h:239; for
 rvv, `scalar::utf8::validate(src, idx)` of the prologue rejects a first
 continuation byte), every step `k` reached has `k ≤ c`: the scan never reads
 before the input, whatever its step bound (5 there, none for rvv). `byte` is
@@ -191,10 +191,10 @@ theorem walk_errors (byte : Int → Nat) (cont : Nat → Bool) (h0 : cont (byte 
   rw [Int.sub_self] at this
   rw [h0] at this; cases this
 
-/-- **`rewind_and_validate_with_counts`** (include/simdutf/scalar/utf8.h:400-449): when
+/-- **`rewind_and_validate_with_counts`** (include/simdutf/scalar/utf8.h:405-454): when
 `buf ≠ start` it steps back first and reads `byte[c - k]`, `k = 1, 2, 3, 4`,
 stepping again only on a continuation byte; the first byte is checked at
-:403-405. Every step reached has `k ≤ c`. The comment at :419-422 says callers
+:408-410. Every step reached has `k ≤ c`. The comment at :424-427 says callers
 pass a block boundary at least 64 bytes in; Ice Lake does not
 (src/icelake/implementation.cpp:378 sets `count = 64 - misalignment`, which can be 1, 2
 or 3, and :391-393 rewinds from it), but this theorem, which needs only `1 ≤ c`,
@@ -208,7 +208,7 @@ theorem walk_counts (byte : Int → Nat) (cont : Nat → Bool) (h0 : cont (byte 
   rw [h0] at this; cases this
 
 /-- After the scan, `validate_with_errors(buf, len + extra_len)` /
-`validate_with_counts(buf, len + extra_len)` (include/simdutf/scalar/utf8.h:249, :445)
+`validate_with_counts(buf, len + extra_len)` (include/simdutf/scalar/utf8.h:254, :450)
 reads `[c - extra, c - extra + (n - c) + extra) = [c - extra, n)`. -/
 theorem rewind_validate_range (n c extra : Nat) (hc : c ≤ n) (he : extra ≤ c) :
     c - extra + ((n - c) + extra) = n := by omega
@@ -696,9 +696,9 @@ theorem chunk_in (len cap rl cnt : Nat) (h16 : 16 < min len (cap / 3))
 theorem chunk_latin1_in (len cap : Nat) : min len (cap / 2) ≤ len := Nat.min_le_left _ _
 
 /-- **`convert_with_replacement_safe`**
-(include/simdutf/scalar/utf16_to_utf8/utf16_to_utf8.h:308-353) reads
-`data[input_count]` on `OUTPUT_BUFFER_TOO_SMALL` (:324-326) and
-`data[input_count + 1]` only when `input_count + 1 != len` (:329-334). The
+(include/simdutf/scalar/utf16_to_utf8/utf16_to_utf8.h:311-356) reads
+`data[input_count]` on `OUTPUT_BUFFER_TOO_SMALL` (:327-329) and
+`data[input_count + 1]` only when `input_count + 1 != len` (:332-337). The
 kernel `convert_with_errors<…, true>` reports that error at a unit of its
 input (`ReplacementRest.FSpec`, met by `cwe_spec`), so both reads are inside. -/
 theorem crs_read_in (SK : List Nat → Nat → ReplacementRest.FR) (hSK : ReplacementRest.FSpec SK)

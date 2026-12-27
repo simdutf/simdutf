@@ -217,7 +217,7 @@ def mask80 : Nat → Nat
 theorem mask80_8 : mask80 8 = 0x8080808080808080 := by decide
 
 /-- The 16-byte test of `include/simdutf/scalar/utf8_to_utf16/utf8_to_utf16.h:25-32`, `include/simdutf/scalar/utf8_to_utf32/utf8_to_utf32.h:25-32`,
-`include/simdutf/scalar/utf8_to_latin1/utf8_to_latin1.h:27-35`, `include/simdutf/scalar/utf8_to_latin1/valid_utf8_to_latin1.h:27-36` and
+`include/simdutf/scalar/utf8_to_latin1/utf8_to_latin1.h:27-35`, `include/simdutf/scalar/utf8_to_latin1/valid_utf8_to_latin1.h:28-37` and
 `latin1_to_utf8.h:28-37` (in include/simdutf/scalar/latin1_to_utf8/). -/
 def probe16 (xs : List Nat) : Bool := (word8 xs 0 ||| word8 xs 8) &&& 0x8080808080808080 == 0
 
@@ -439,10 +439,10 @@ def u8to32 : Option (Nat × Nat) :=
   else none
 
 /-- One step of `scalar::utf8_to_latin1::convert` and `convert_with_errors`
-(include/simdutf/scalar/utf8_to_latin1/utf8_to_latin1.h:21-83 and :96-170): the 16-byte fast
-path (:27-45, :102-120); ASCII (:50-53); a 2-byte character whose code point
-is in `0x80 .. 0xFF` (:54-79, :128-155); anything else returns (:80-82,
-:156-169). -/
+(include/simdutf/scalar/utf8_to_latin1/utf8_to_latin1.h:21-83 and :97-171): the 16-byte fast
+path (:27-45, :103-121); ASCII (:50-53); a 2-byte character whose code point
+is in `0x80 .. 0xFF` (:54-79, :129-156); anything else returns (:80-82,
+:157-170). -/
 def u8toL : Option (Nat × Nat) :=
   if 16 ≤ xs.length ∧ probe16 xs = true then some (16, 16) else
   let b := g xs 0
@@ -474,7 +474,7 @@ def u8valid (four : Nat) : Option (Nat × Nat) :=
   else none
 
 /-- One step of `scalar::utf8_to_latin1::convert_valid`
-(include/simdutf/scalar/utf8_to_latin1/valid_utf8_to_latin1.h:21-80): the 16-byte fast path;
+(include/simdutf/scalar/utf8_to_latin1/valid_utf8_to_latin1.h:22-81): the 16-byte fast path;
 ASCII; a 2-byte lead followed by a continuation byte; anything else returns. -/
 def u8validL : Option (Nat × Nat) :=
   if 16 ≤ xs.length ∧ probe16 xs = true then some (16, 16) else
@@ -653,7 +653,7 @@ theorem valid8toL_le (f : Nat) (xs : List Nat) (hb : Bytes xs) :
 
 include/simdutf/scalar/utf8_to_utf16/utf8_to_utf16.h:295-342,
 include/simdutf/scalar/utf8_to_utf32/utf8_to_utf32.h:247-293 and
-include/simdutf/scalar/utf8_to_latin1/utf8_to_latin1.h:174-220. `pre` are the
+include/simdutf/scalar/utf8_to_latin1/utf8_to_latin1.h:175-221. `pre` are the
 `prior_bytes` bytes before `buf`, `xs` the bytes from `buf` on. The loop
 (include/simdutf/scalar/utf8_to_utf16/utf8_to_utf16.h:308-321) looks at `buf[-i]` for `i = 0 .. how_far_back`
 (`prior_bytes`; `min(3, prior_bytes)` in include/simdutf/scalar/utf8_to_utf32/utf8_to_utf32.h:252-255) and stops
@@ -1239,8 +1239,8 @@ def u32to16valid : Option (Nat × Nat) :=
   if g xs 0 &&& 0xFFFF0000 = 0 then some (1, 1) else some (1, 2)
 
 /-- One step of `scalar::utf32_to_latin1::convert_with_errors`
-(include/simdutf/scalar/utf32_to_latin1/utf32_to_latin1.h:35-61): the 2-unit fast path (:39-51),
-any test; one byte below 0x100 (:53-57); else return. -/
+(include/simdutf/scalar/utf32_to_latin1/utf32_to_latin1.h:42-68): the 2-unit fast path (:46-58),
+any test; one byte below 0x100 (:60-64); else return. -/
 def u32toL : Option (Nat × Nat) :=
   if 2 ≤ xs.length ∧ pr xs = true then some (2, 2)
   else if g xs 0 &&& 0xFFFFFF00 = 0 then some (1, 1) else none

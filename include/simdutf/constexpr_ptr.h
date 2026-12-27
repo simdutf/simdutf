@@ -2,6 +2,7 @@
 #define SIMDUTF_CONSTEXPR_PTR_H
 
 #include <cstddef>
+#include <type_traits>
 
 namespace simdutf {
 namespace detail {
@@ -130,7 +131,11 @@ template <typename SrcType, typename TargetType> struct constexpr_write_ptr {
 
 template <typename SrcType, typename TargetType>
 constexpr auto constexpr_cast_writeptr(TargetType *raw) {
-  return constexpr_write_ptr<SrcType, TargetType>{raw};
+  if constexpr (std::is_same_v<SrcType, TargetType>) {
+    return raw;
+  } else {
+    return constexpr_write_ptr<SrcType, TargetType>{raw};
+  }
 }
 
 } // namespace detail

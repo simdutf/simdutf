@@ -208,12 +208,15 @@ inline result simple_convert_with_errors(const char16_t *buf, size_t len,
   return convert_with_errors<big_endian, false>(buf, len, utf8_output, 0);
 }
 
-template <endianness big_endian>
+template <endianness big_endian, typename OutputPtr>
+#if SIMDUTF_CPLUSPLUS20
+  requires simdutf::detail::index_assignable_from_char<OutputPtr>
+#endif
 simdutf_constexpr23 size_t convert_with_replacement(const char16_t *data,
                                                     size_t len,
-                                                    char *utf8_output) {
+                                                    OutputPtr utf8_output) {
   size_t pos = 0;
-  char *start = utf8_output;
+  const auto start = utf8_output;
   while (pos < len) {
 #if SIMDUTF_CPLUSPLUS23
     if !consteval
