@@ -16,7 +16,7 @@ validate_unaligned_utf16le(const implementation &impl, const char *input,
                                  length);
   }
   constexpr size_t block_size = 1024;
-  char16_t block[block_size];
+  simdutf_indeterminate char16_t block[block_size];
   while (length > 0) {
     size_t n = (std::min)(length, block_size);
     std::memcpy(block, input, n * sizeof(char16_t));
@@ -42,7 +42,7 @@ simdutf_unused inline bool validate_unaligned_utf32(const implementation &impl,
                                length);
   }
   constexpr size_t block_size = 512;
-  char32_t block[block_size];
+  simdutf_indeterminate char32_t block[block_size];
   while (length > 0) {
     const size_t n = (std::min)(length, block_size);
     std::memcpy(block, input, n * sizeof(char32_t));
