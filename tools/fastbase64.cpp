@@ -36,6 +36,7 @@ public:
   bool run_procedure(std::FILE *fpout);
   bool encode_to(std::FILE *fpout);
   bool decode_to(std::FILE *fpout);
+  bool decode_last_group(std::FILE *fpout, const char *group, size_t count);
   bool run();
   std::pair<bool, size_t> load_chunk(char *input_data, size_t chunk_size,
                                      size_t offset);
@@ -319,139 +320,126 @@ void CommandLine::write_with_wrapping(std::FILE *fp, const char *data,
   }
 }
 
+bool CommandLine::decode_last_group(std::FILE *fpout, const char *group,
+                                    size_t count) {
+  std::array<char, 4> input{'=', '=', '=', '='};
+  std::array<char, 3> output;
+  std::memcpy(input.data(), group, count);
+  const simdutf::full_result r = simdutf::base64_to_binary_details(
+      input.data(), input.size(), output.data(), simdutf::base64_default,
+      simdutf::last_chunk_handling_options::strict);
+  if (r.error != simdutf::error_code::SUCCESS) {
+    fprintf(stderr, "The base64 input contained non-zero padding bits.\n");
+    return false;
+  }
+  write_to_file_descriptor(fpout, output.data(), r.output_count);
+  return true;
+}
+
 bool CommandLine::decode_to(std::FILE *fpout) {
   const size_t chunk_size = 65536;
   std::array<char, chunk_size> input_data;
   std::array<char, (chunk_size + 3) / 4 * 3> output_buffer;
-  size_t pos =
-      0; // the pos variable keeps track of the position in the input file.
-  // Its purpose is to provide a position for error messages.
-  size_t offset = 0;
-  // Positions in the input file of the first bytes of the buffer, for those
-  // kept when we removed the characters around them.
-  std::vector<size_t> kept;
-  auto position = [&pos, &kept](size_t i) {
-    return i < kept.size() ? kept[i] : pos + i;
-  };
-  bool padded = false; // whether we have decoded the padding characters
-  simdutf::base64_options options =
+  const simdutf::base64_options options =
       ignore_garbage ? simdutf::base64_options::base64_default_accept_garbage
                      : simdutf::base64_options::base64_default;
-  // load_chunk returns a pair of a boolean and a size_t, the boolean is true
-  // until we reach the end of the stream, the size_t is the number of bytes
-  // read.
-  for (auto p = load_chunk(input_data.data(), chunk_size, offset);
-       p.second + offset > 0;
-       p = load_chunk(input_data.data(), chunk_size, offset)) {
-    size_t total_input = p.second + offset;
-    if (padded) {
-      // Only ignorable characters may follow the padding.
-      for (size_t i = 0; i < total_input; ++i) {
-        if (!simdutf::base64_ignorable(input_data[i], options)) {
-          fprintf(stderr, "Invalid base64 character at position %zu.\n",
-                  position(i));
-          return false;
-        }
-      }
-      kept.clear();
-      pos += total_input;
-      offset = 0;
-      continue;
-    }
-    // if p.first is false, we have reached the end of the file. When we ignore
-    // garbage, the input stops with the first '=' if any.
-    if (!p.first || (ignore_garbage && std::memchr(input_data.data(), '=',
-                                                   total_input) != nullptr)) {
-      // Final chunk: use loose mode.
+  size_t pos = 0;
+  size_t offset = 0;
+  std::array<size_t, 4> kept{};
+  auto position = [&](size_t i) { return i < offset ? kept[i] : pos + i; };
+  auto invalid_character = [](size_t where) {
+    fprintf(stderr, "Invalid base64 character at position %zu.\n", where);
+    return false;
+  };
+  auto invalid_length = []() {
+    fprintf(stderr, "The base64 input contained an invalid number of "
+                    "characters or could not be read.\n");
+    return false;
+  };
+
+  bool more = true;
+  while (more) {
+    auto p = load_chunk(input_data.data(), chunk_size, offset);
+    more = p.first;
+    const size_t total_input = p.second + offset;
+    size_t begin = 0;
+    std::array<char, 4> group{};
+    std::array<size_t, 4> group_position{};
+    size_t count = 0;
+    while (begin < total_input) {
+      const char *start = input_data.data() + begin;
+      const void *found = std::memchr(start, '=', total_input - begin);
+      const size_t end =
+          found ? size_t(static_cast<const char *>(found) - input_data.data())
+                : total_input;
       simdutf::full_result r = simdutf::base64_to_binary_details(
-          input_data.data(), total_input, output_buffer.data(), options,
-          simdutf::last_chunk_handling_options::loose);
+          start, end - begin, output_buffer.data(), options,
+          simdutf::last_chunk_handling_options::stop_before_partial);
       if (r.error == simdutf::error_code::INVALID_BASE64_CHARACTER) {
-        fprintf(stderr, "Invalid base64 character at position %zu.\n",
-                position(r.input_count));
-        return false;
-      }
-      if (r.error == simdutf::error_code::BASE64_INPUT_REMAINDER) {
-        fprintf(stderr, "The base64 input contained an invalid number of "
-                        "characters or could not be read.\n");
-        return false;
+        return invalid_character(position(begin + r.input_count));
       }
       if (r.error != simdutf::error_code::SUCCESS) {
         fprintf(stderr, "Unexpected error during base64 decoding.\n");
         return false;
       }
       write_to_file_descriptor(fpout, output_buffer.data(), r.output_count);
-      return true;
-    }
-    // Non-final chunk: use stop_before_partial so incomplete 4-char groups
-    // at the end are not decoded and can be carried over to the next chunk.
-    // base64_to_binary_details returns both input_count and output_count,
-    // so we know exactly how many input bytes were consumed.
-    simdutf::full_result r = simdutf::base64_to_binary_details(
-        input_data.data(), total_input, output_buffer.data(), options,
-        simdutf::last_chunk_handling_options::stop_before_partial);
-    if (r.error == simdutf::error_code::INVALID_BASE64_CHARACTER) {
-      fprintf(stderr, "Invalid base64 character at position %zu.\n",
-              position(r.input_count));
-      return false;
-    }
-    if (r.error == simdutf::error_code::BASE64_INPUT_REMAINDER) {
-      fprintf(stderr, "The base64 input contained an invalid number of "
-                      "characters: remainder of one base64 character.\n");
-      return false;
-    }
-    if (r.error != simdutf::error_code::SUCCESS) {
-      fprintf(stderr,
-              "There was an unexpected error during base64 decoding.\n");
-      return false;
-    }
-    if (r.input_count == 0) {
-      // No progress made, compact the buffer by selecting all valid base64
-      // characters, and the padding
-      size_t write_index = 0;
-      if (ignore_garbage) {
-        // There is no padding here, and the characters that we keep are never
-        // reported as errors.
-        for (size_t i = 0; i < total_input; ++i) {
-          char c = input_data[i];
-          input_data[write_index] = c;
-          write_index += simdutf::base64_valid(c, options) ? 1 : 0;
-        }
-      } else {
-        for (size_t i = 0; i < total_input; ++i) {
-          char c = input_data[i];
-          if (simdutf::base64_valid_or_padding(c, options)) {
-            const size_t p = position(i);
-            input_data[write_index] = c;
-            if (write_index < kept.size()) {
-              kept[write_index] = p;
-            } else {
-              kept.push_back(p);
-            }
-            write_index++;
+
+      count = 0;
+      for (size_t i = begin + r.input_count; i < end; ++i) {
+        if (simdutf::base64_valid(input_data[i], options)) {
+          if (count == 3) {
+            fprintf(stderr, "Unexpected error during base64 decoding.\n");
+            return false;
           }
+          group[count] = input_data[i];
+          group_position[count++] = position(i);
         }
-        kept.resize(write_index);
       }
-      size_t removed = total_input - write_index;
-      // Update offset to the compacted length and advance position
-      offset = write_index;
-      pos += removed;
-    } else {
-      write_to_file_descriptor(fpout, output_buffer.data(), r.output_count);
-      padded = r.output_count % 3 != 0;
-      // Carry over unconsumed input bytes for the next iteration.
-      offset = total_input - r.input_count;
-      if (offset > 0) {
-        std::memmove(input_data.data(), input_data.data() + r.input_count,
-                     offset);
+      begin = end;
+      if (!found) {
+        break;
       }
-      kept.erase(kept.begin(), kept.begin() + simdutf::detail::min(
-                                                  r.input_count, kept.size()));
-      pos += r.input_count;
+
+      const size_t padding = position(end);
+      if (count < 2) {
+        return invalid_character(padding);
+      }
+      group[count] = '=';
+      group_position[count++] = padding;
+      begin++;
+      if (count == 3) {
+        while (begin < total_input && input_data[begin] != '=' &&
+               !simdutf::base64_valid(input_data[begin], options) &&
+               simdutf::base64_ignorable(input_data[begin], options)) {
+          begin++;
+        }
+        if (begin == total_input) {
+          break;
+        }
+        if (input_data[begin] != '=') {
+          return invalid_character(padding);
+        }
+        begin++;
+      }
+      if (!decode_last_group(fpout, group.data(), count == 3 ? 2 : 3)) {
+        return false;
+      }
+      count = 0;
+    }
+    pos += total_input - count;
+    offset = count;
+    for (size_t i = 0; i < count; ++i) {
+      input_data[i] = group[i];
+      kept[i] = group_position[i];
     }
   }
-  return true;
+  if (offset == 0) {
+    return true;
+  }
+  if (offset == 1 || input_data[offset - 1] == '=') {
+    return invalid_length();
+  }
+  return decode_last_group(fpout, input_data.data(), offset);
 }
 
 bool CommandLine::encode_to(std::FILE *fpout) {

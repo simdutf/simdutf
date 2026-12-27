@@ -4,12 +4,15 @@ Comprehensive tests for fastbase64 (BSD-like) and
 fastbase64.coreutils (GNU-like).
 """
 import base64
+import itertools
 import os
 import platform
 import shutil
+import string
 import subprocess
 import sys
 import tempfile
+from concurrent.futures import ThreadPoolExecutor
 
 is_windows = platform.system() == 'Windows'
 
@@ -731,75 +734,168 @@ def test_super_sparse_decoding(fast_path, core_path):
                      f'got {len(dec)} bytes, expected {len(expected)}')
 
 # ---------------------------------------------------------------------------
-# Padding at and across chunk boundaries
+# Drop-in compatibility with GNU base64
 # ---------------------------------------------------------------------------
+ALPHABET = string.ascii_uppercase + string.ascii_lowercase + string.digits + '+/'
+VALUES = {ord(c): i for i, c in enumerate(ALPHABET)}
+
+def gnu_decode(data, ignore_garbage=False):
+    """What GNU base64 -d (9.5 or better) returns: (success, output).
+    The output is only provided on success. As an extension, all ASCII spaces
+    are skipped, and not just the line feeds."""
+    if ignore_garbage:
+        data = bytes(c for c in data if c in VALUES or c == ord('='))
+    else:
+        data = data.translate(None, b' \t\n\r\f')
+    out = bytearray()
+    for i in range(0, len(data), 4):
+        group = data[i:i + 4]
+        digits = group.rstrip(b'=')
+        if len(digits) < 2 or any(c not in VALUES for c in digits):
+            return False, b''
+        if len(group) < 4 and len(digits) != len(group):
+            return False, b''
+        bits = 0
+        for c in digits:
+            bits = bits << 6 | VALUES[c]
+        extra = len(digits) * 6 % 8
+        if bits & ((1 << extra) - 1):
+            return False, b''
+        out += (bits >> extra).to_bytes(len(digits) * 6 // 8, 'big')
+    return True, bytes(out)
+
+def decode_status(cmd, data):
+    rc, out, _ = run(cmd, input=data, expect_failure=True)
+    return (True, out) if rc == 0 else (False, b'')
+
+def compare_all(label, jobs):
+    """Each job is (command, input, expected result)."""
+    with ThreadPoolExecutor(max_workers=min(8, os.cpu_count() or 1)) as pool:
+        results = list(pool.map(lambda j: decode_status(j[0], j[1]), jobs))
+    wrong = [(j, r) for j, r in zip(jobs, results) if j[2] != r]
+    for (cmd, data, expected), got in wrong[:10]:
+        shown = data if len(data) < 60 else data[:25] + b'...' + data[-25:]
+        fail(f'{label}: {cmd[1:]} {shown!r} ({len(data)} bytes)',
+             f'got {got[0]} and {len(got[1])} bytes, '
+             f'expected {expected[0]} and {len(expected[1])} bytes')
+    if not wrong:
+        ok(f'{label}: {len(jobs)} inputs')
+
+def dropin_inputs():
+    inputs = [bytes(t) for n in range(5)
+              for t in itertools.product(b'QR=\n!', repeat=n)]
+    ends = [b'QQ==', b'QUI=', b'QUJD', b'QQ', b'QUI', b'Q', b'=', b'==', b'QQ=',
+            b'QR==', b'QUJ=', b'!', b'\n']
+    inputs += [a + b for a in ends for b in ends]
+    inputs += [a + b'\n' + b for a in ends for b in ends]
+    return sorted(set(inputs))
+
+def test_dropin_decoding(fast_path, core_path):
+    print("\n=== Same decoding as GNU base64 ===")
+    A, AB = b'A', b'AB'
+    for data, ignore, expected in [
+        (b'QQ==QUJD', False, (True, b'AABC')),
+        (b'QQ==\nQUJD', False, (True, b'AABC')),
+        (b'QUI=QUJD', True, (True, b'ABABC')),
+        (b'QQ==QQ==', False, (True, b'AA')),
+        (b'QQ', False, (True, A)),
+        (b'QUI', False, (True, AB)),
+        (b'QQ==!', True, (True, A)),
+        (b'QQ==!', False, (False, b'')),
+        (b'QQ=', False, (False, b'')),
+        (b'QQ=', True, (False, b'')),
+        (b'Q', True, (False, b'')),
+        (b'QQ===', True, (False, b'')),
+        (b'QUJD=', True, (False, b'')),
+        (b'QR==', False, (False, b'')),
+        (b'QR==', True, (False, b'')),
+    ]:
+        if gnu_decode(data, ignore) == expected:
+            ok(f'reference: {data!r}')
+        else:
+            fail(f'reference: {data!r}', f'got {gnu_decode(data, ignore)}')
+
+    for tool, name in [(fast_path, 'fastbase64'), (core_path, 'coreutils')]:
+        for options in [[], ['--ignore-garbage']]:
+            compare_all(f'{name} {options}',
+                        [([tool, '-d'] + options, d,
+                          gnu_decode(d, bool(options)))
+                         for d in dropin_inputs()])
+
+def find_gnu_base64():
+    for name in ['gbase64', 'base64']:
+        path = shutil.which(name)
+        if path and b'GNU coreutils' in run([path, '--version'],
+                                            expect_failure=True)[1]:
+            return path
+    return None
+
+def test_reference_against_gnu():
+    """Make sure that gnu_decode is what GNU base64 does."""
+    print("\n=== Reference against the system GNU base64 ===")
+    gnu = find_gnu_base64()
+    if gnu is None:
+        print(" SKIP no GNU base64")
+        return
+    unpadded = decode_status([gnu, '-d'], b'QQ')[0]
+    extra_bits = not decode_status([gnu, '-d'], b'QR==')[0]
+    if not (unpadded and extra_bits):
+        print(" SKIP this GNU base64 is older than the reference")
+        return
+    for options in [[], ['--ignore-garbage']]:
+        compare_all(f'GNU {options}',
+                    [([gnu, '-d'] + options, d, gnu_decode(d, bool(options)))
+                     for d in dropin_inputs()])
+
 def test_padding_and_chunks(fast_path, core_path):
     """The result must not depend on where the chunks of 65536 bytes end."""
     print("\n=== Padding and chunk boundaries ===")
     CHUNK = 65536
-
-    def decode(tool, options, data):
-        rc, out, _ = run([tool, '-d'] + options, input=data,
-                         expect_failure=True)
-        return (True, out) if rc == 0 else (False, b'')
-
-    def check(label, tool, options, small, large, prefix=b''):
-        success, out = decode(tool, options, small)
-        expected = (success, prefix + out if success else b'')
-        got = decode(tool, options, large)
-        if got == expected:
-            return True
-        fail(f'{label}: {small!r}',
-             f'got {got[0]} and {len(got[1])} bytes, '
-             f'expected {expected[0]} and {len(expected[1])} bytes')
-        return False
-
-    # What is accepted and what is not, in a single chunk.
-    for data, options, expected in [
-        (b'QQ==', [], (True, b'A')),
-        (b'QQ==\n \n', [], (True, b'A')),
-        (b'QQ= =', [], (True, b'A')),
-        (b'QQ==QUJD', [], (False, b'')),
-        (b'QQ==\nQUJD', [], (False, b'')),
-        (b'QQ===', [], (False, b'')),
-        (b'QQ=', [], (False, b'')),
-        (b'QUI=QUJD', ['--ignore-garbage'], (True, b'AB')),
-    ]:
-        for tool, name in [(fast_path, 'fastbase64'), (core_path, 'coreutils')]:
-            if decode(tool, options, data) == expected:
-                ok(f'{name}: {options} {data!r}')
-            else:
-                fail(f'{name}: {options} {data!r}')
-
     ends = [b'QQ==', b'QUI=', b'QQ==QUJD', b'QUI=QUJD', b'QQ==\n', b'QQ==\nQUJD',
             b'QQ == QUJD', b'QQ===', b'QUI==', b'QQ= =', b'QQ=', b'QQ', b'Q',
-            b'QQ==!', b'QUJD=', b'QUJD=QUJD']
+            b'QQ==!', b'QUJD=', b'QUJD=QUJD', b'QR==', b'QQ==QQ==QQ==']
+    inputs = []
+    for end in ends:
+        for k in range(len(end) + 1):
+            groups = (CHUNK - k) // 4
+            inputs.append(b'QUJD' * groups + b' ' * (CHUNK - k - 4 * groups)
+                          + end)
+    for start in [b'QQ==', b'QUI=', b'QUJD=', b'=', b'QUJDQUI=']:
+        for more in [b'QUJD', b'!!!!', b'    ', b'====', b'QQ==', b'QUI=\n']:
+            inputs.append(start + more * 40000)
+    for start, end in [(b'QQ=', b'='), (b'QQ', b'=='), (b'Q', b'Q=='),
+                       (b'QQ=', b'=='), (b'QQ=', b''), (b'Q', b''),
+                       (b'QQ=', b'QUJD'), (b'QU', b'I=QUJD'),
+                       (b'QUJDQQ=', b'='), (b'QQ==', b'QUJD')]:
+        for spaces in [CHUNK - 4, CHUNK - 3, CHUNK - 2, CHUNK - 1, CHUNK,
+                       2 * CHUNK]:
+            inputs.append(start + b' ' * spaces + end)
     for options in [[], ['--ignore-garbage']]:
-        success = True
-        # The first chunk ends after k bytes of the end.
-        for end in ends:
-            for k in range(len(end) + 1):
-                groups = (CHUNK - k) // 4
-                prefix = b'QUJD' * groups + b' ' * (CHUNK - k - 4 * groups)
-                success &= check(f'chunk ends after {k} bytes', fast_path,
-                                 options, end, prefix + end, b'ABC' * groups)
-        # What follows the padding is in the chunks after it.
-        for start in [b'QQ==', b'QUI=', b'QUJD=', b'=', b'QUJDQUI=']:
-            for more in [b'QUJD', b'!!!!', b'    ', b'====']:
-                success &= check(f'followed by {more!r}', fast_path, options,
-                                 start + more, start + more * 40000)
-        # Spaces separate the last characters and the padding.
-        for start, end in [(b'QQ=', b'='), (b'QQ', b'=='), (b'Q', b'Q=='),
-                           (b'QQ=', b'=='), (b'QQ=', b''), (b'Q', b''),
-                           (b'QQ=', b'QUJD'), (b'QU', b'I=QUJD'),
-                           (b'QUJDQQ=', b'=')]:
-            for spaces in [CHUNK - 4, CHUNK - 3, CHUNK - 2, CHUNK - 1, CHUNK,
-                           2 * CHUNK]:
-                success &= check(f'{spaces} spaces inside', fast_path, options,
-                                 start + b'    ' + end,
-                                 start + b' ' * spaces + end)
-        if success:
-            ok(f'padding does not depend on chunks {options}')
+        compare_all(f'chunks {options}',
+                    [([fast_path, '-d'] + options, d,
+                      gnu_decode(d, bool(options))) for d in inputs])
+
+def test_input_is_consumed(fast_path, core_path):
+    """The program that writes to our standard input must not fail."""
+    print("\n=== The whole input is read ===")
+    data = b'QUI=' + b'QUJD' * 500000
+    for tool, name in [(fast_path, 'fastbase64'), (core_path, 'coreutils')]:
+        for options in [[], ['--ignore-garbage']]:
+            with tempfile.TemporaryFile() as out:
+                process = subprocess.Popen([tool, '-d'] + options,
+                                           stdin=subprocess.PIPE, stdout=out)
+                try:
+                    process.stdin.write(data)
+                    process.stdin.close()
+                    complete = True
+                except OSError:
+                    complete = False
+                rc = process.wait()
+            if complete and rc == 0:
+                ok(f'{name} {options}: whole input read')
+            else:
+                fail(f'{name} {options}: whole input read',
+                     f'complete={complete} rc={rc}')
 
 # ---------------------------------------------------------------------------
 def test_error_positions(fast_path, core_path):
@@ -820,7 +916,7 @@ def test_error_positions(fast_path, core_path):
                    4 * n + CHUNK + 2) for n in (1, CHUNK // 4, CHUNK)],
                 # What follows the padding.
                 *[(b'QQ=' + b' ' * n + b'=' + b' ' * n + b'!', 2 * n + 4)
-                  for n in (CHUNK, 2 * CHUNK)]]:
+                  for n in (0, 1, CHUNK - 4, CHUNK, 2 * CHUNK)]]:
             rc, _, err = run([tool, '-d'], input=text, expect_failure=True)
             expected = f'at position {position}.'
             if rc == 0 or expected not in err.decode():
@@ -881,7 +977,10 @@ if __name__ == '__main__':
     test_adversarial_decoding(fast_path, core_path)
     test_chunk_boundary_whitespace(fast_path, core_path)
     test_super_sparse_decoding(fast_path, core_path)
+    test_dropin_decoding(fast_path, core_path)
+    test_reference_against_gnu()
     test_padding_and_chunks(fast_path, core_path)
+    test_input_is_consumed(fast_path, core_path)
     test_error_positions(fast_path, core_path)
     test_error_conditions(fast_path, core_path)
     print(f"\n{'='*60}")
