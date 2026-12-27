@@ -34,7 +34,13 @@
 
 #if SIMDUTF_IMPLEMENTATION_HASWELL
 
-  #define SIMDUTF_TARGET_HASWELL SIMDUTF_TARGET_REGION("avx2,bmi,lzcnt,popcnt")
+  #if defined(__clang__) && __clang_major__ >= 13
+    #define SIMDUTF_TARGET_HASWELL                                             \
+      SIMDUTF_TARGET_REGION("avx2,bmi,lzcnt,popcnt,tune=haswell")
+  #else
+    #define SIMDUTF_TARGET_HASWELL                                             \
+      SIMDUTF_TARGET_REGION("avx2,bmi,lzcnt,popcnt")
+  #endif
 
 namespace simdutf {
 /**

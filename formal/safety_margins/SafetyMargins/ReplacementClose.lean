@@ -39,9 +39,9 @@ the documented buffer):
   `dSafe_generic`: `convert_utf16_to_utf8_safe_with_details`; the buffer is
   `utf8_len`. Hypothesis: `SLSpec`.
 * `pSafe_generic`: the plain `convert_utf16_to_utf8_safe`
-  (src/implementation.cpp:1978-2025, new model `pLoop` over the plain kernel `pk`).
+  (src/implementation.cpp:1977-2024, new model `pLoop` over the plain kernel `pk`).
   No hypothesis.
-* `latin1Safe`: `convert_latin1_to_utf8_safe` (src/implementation.cpp:2700-2724,
+* `latin1Safe`: `convert_latin1_to_utf8_safe` (src/implementation.cpp:2699-2723,
   new model `l8Loop`, the kernel `lk` over the Latin-1 path tables, including
   icelake, and the scalar `convert_safe`, `csLoop`). No hypothesis.
 `kScalar`/`cvScalar` show the model hypotheses are satisfiable
@@ -96,13 +96,13 @@ theorem vecV_spec2 (xm : Bool) : ReplacementRest.VSpec2 (ValidatorSound.vecV xm)
 /-! # 2. The bulk UTF-8 → UTF-16 `_with_errors` kernel meets `BSpec`
 
 `ValidatorSound.KR`/`KOut` model `validating_transcoder::convert_with_errors`
-(src/generic/utf8_to_utf16/utf8_to_utf16.h:307-419) and its returns. Here are
+(src/generic/utf8_to_utf16/utf8_to_utf16.h:508-616) and its returns. Here are
 its stores, every one of them (`KStore`):
-* `call`: a `convert_masked_utf8_to_utf16` call (:388-391) stores `q.s` units
+* `call`: a `convert_masked_utf8_to_utf16` call (:592-595) stores `q.s` units
   at the cursor `o`, for a path `q` of the kernel's list with `q.f ≤ p + 1`
   (`p` the units it produces, `Utf8.MPath`, the reading of `Exact.xreach_okK`);
-* `ascii`: the 64-unit ASCII stores (:333-336) and those of
-  `convert_ascii_tail` (:168-200, :399-402), which end at the cursor after the
+* `ascii`: the 64-unit ASCII stores (:537-540) and those of
+  `convert_ascii_tail` (:168-200, :603-606), which end at the cursor after the
   ASCII bytes (the last, backward, store ends at the end of the input,
   `Exact.tail_last`);
 * `rewind`: `rewind_and_convert_with_errors`
@@ -283,11 +283,11 @@ theorem genericKernels_gap4 : ∀ k ∈ genericKernels, gap4 k.2 = true := by
 `convert_valid_prefix` (src/utf8_to_utf16_with_replacement.inl.h:26-34) is
 `convert_valid_utf8_to_utf16{le,be}`, which for westmere, haswell, arm64,
 ppc64, lsx and lasx is `utf8_to_utf16::convert_valid`
-(src/generic/utf8_to_utf16/valid_utf8_to_utf16.h:9-86): the loop
-`ValidMargin.HX` (blocks on the fixed margin 12, :20-75), then the scalar
-`convert_valid` on the rest (:83-84), which writes `L` of the rest, one character at a time. Its stores (`CVStore`): a
+(src/generic/utf8_to_utf16/valid_utf8_to_utf16.h:9-99): the loop
+`ValidMargin.HX` (blocks on the fixed margin 12, :28-83), then the scalar
+`convert_valid` on the rest (:96-97), which writes `L` of the rest, one character at a time. Its stores (`CVStore`): a
 call storing `s ≤ p + d` units at the cursor (`d = 4`, or `d = 2` on arm64,
-the per-path deficits of `ValidExact`), a 64-unit ASCII block (:25-28), the
+the per-path deficits of `ValidExact`), a 64-unit ASCII block (:33-36), the
 scalar tail. -/
 
 inductive CVStore (d m : Nat) (bs : List Nat) : Nat → Prop
@@ -393,13 +393,13 @@ theorem trRun_generic (xm : Bool) (ps : List MPath) (hg : gap4 ps = true)
 
 /-! # 5. The vector UTF-16 → UTF-8 `_with_errors` kernel meets `VKSpec`
 
-`convert_utf16_to_utf8_with_details` of westmere (src/westmere/implementation.cpp:668-687),
-haswell (src/haswell/implementation.cpp:743-761), arm64
-(src/arm64/implementation.cpp:724-741), ppc64 (src/ppc64/implementation.cpp:528-542), lsx
-(src/lsx/implementation.cpp:702-719), lasx (src/lasx/implementation.cpp:804-821): the
+`convert_utf16_to_utf8_with_details` of westmere (src/westmere/implementation.cpp:753-772),
+haswell (src/haswell/implementation.cpp:791-809), arm64
+(src/arm64/implementation.cpp:743-760), ppc64 (src/ppc64/implementation.cpp:528-542), lsx
+(src/lsx/implementation.cpp:714-731), lasx (src/lasx/implementation.cpp:816-833): the
 vector loop (e.g. src/westmere/sse_convert_utf16_to_utf8.cpp:282-500), then, if it
 did not consume everything, the scalar `convert_with_errors<…, false>`
-(include/simdutf/scalar/utf16_to_utf8/utf16_to_utf8.h:93-203) on the rest. The
+(include/simdutf/scalar/utf16_to_utf8/utf16_to_utf8.h:93-206) on the rest. The
 returned `result` is the error and the input position on an error, else
 the output count (include/simdutf/error.h:117-123).
 
@@ -433,7 +433,7 @@ section
 variable (xs : List Nat) (probe : Nat → Bool)
 
 /-- **`scalar::utf16_to_utf8::convert_with_errors<big_endian, false>`**
-(include/simdutf/scalar/utf16_to_utf8/utf16_to_utf8.h:93-203) with fuel; as
+(include/simdutf/scalar/utf16_to_utf8/utf16_to_utf8.h:93-206) with fuel; as
 `ReplacementRest.cweLoop` with `check_output = false` (no capacity test).
 The plain `scalar::utf16_to_utf8::convert` (:11-91) stores the same bytes and
 returns 0 where this one returns `SURROGATE`. -/
@@ -615,7 +615,7 @@ variable (N : Nat) (choose : List Nat → Iter) (ek : List Nat → Nat)
 
 /-- **`convert_utf16_to_utf8_with_details`** (the vector `_with_errors`
 kernel): the vector loop, then the scalar tail if units remain
-(e.g. src/westmere/implementation.cpp:672-686), as the `result` the driver
+(e.g. src/westmere/implementation.cpp:757-771), as the `result` the driver
 reads: error code (0 `SUCCESS`, 1 `SURROGATE`), count (output on success,
 input position on an error), end of stores. -/
 def vk (ys : List Nat) : ReplacementRest.KR :=
@@ -628,10 +628,10 @@ def vk (ys : List Nat) : ReplacementRest.KR :=
     else ⟨t.err, r.2.1 + t.inp, max r.2.2.2 (r.2.2.1 + t.hi)⟩
 
 /-- **The plain vector `convert_utf16_to_utf8`** (e.g.
-src/westmere/implementation.cpp:628-646): the same loop (the plain and
+src/westmere/implementation.cpp:713-731): the same loop (the plain and
 `_with_errors` functions share the path table, `Kernels.fallthrough8`), an
-error returns 0 (`nullptr`, :632-634), then the plain scalar `convert` on the
-rest, 0 on its error (:636-642). `(returned, end of stores)`. -/
+error returns 0 (`nullptr`, :717-719), then the plain scalar `convert` on the
+rest, 0 on its error (:721-727). `(returned, end of stores)`. -/
 def pk (ys : List Nat) : Nat × Nat :=
   let r := vkLoop N choose ek ys fuel 0 0 0
   if r.1 then (0, r.2.2.2)
@@ -715,7 +715,7 @@ theorem ek_inside (ek : List Nat → Nat) (h : ∀ us, ek us < 23) :
 /-! # 6. UTF-16 → UTF-8 `_safe` entry points, end to end -/
 
 /-- **`convert_utf16_to_utf8_with_replacement_safe`**
-(src/implementation.cpp:2501-2546) **on westmere, haswell, arm64, ppc64, lsx and
+(src/implementation.cpp:2500-2545) **on westmere, haswell, arm64, ppc64, lsx and
 lasx, from the entry point, on every input of 16-bit units**: with the vector
 kernel of the model (`vk` over any of the six tables, `tables_ok`), the
 scalar tails `cwe` and `crs`, every store ends inside `utf8_len` and the
@@ -736,7 +736,7 @@ theorem replSafe_generic (N : Nat) (paths : List Iter) (hT : TableOK N paths)
   ReplacementRest.replSafe_safe _ SL (vkspec_of_model N paths hT choose hc ek hek probe fuel) hSL
     probe xs hu cap
 
-/-- **`convert_utf16_to_utf8_safe_with_details`** (src/implementation.cpp:2035-2098),
+/-- **`convert_utf16_to_utf8_safe_with_details`** (src/implementation.cpp:2034-2097),
 same kernels: stores and `output_count` within `utf8_len`. Remaining
 hypothesis: `SLSpec`. -/
 theorem dSafe_generic (N : Nat) (paths : List Iter) (hT : TableOK N paths)
@@ -756,7 +756,7 @@ theorem dSafe_generic (N : Nat) (paths : List Iter) (hT : TableOK N paths)
 section
 variable (PK : List Nat → Nat × Nat) (SK : List Nat → Nat → ReplacementRest.FR) (xs : List Nat)
 
-/-- After the loop (src/implementation.cpp:2018-2032): the scalar
+/-- After the loop (src/implementation.cpp:2017-2031): the scalar
 `convert_with_errors<…, true>` on the rest with the room left; 0 on an error
 other than `OUTPUT_BUFFER_TOO_SMALL`, else its `output_count` plus what the
 loop wrote. `(returned, end of stores)`. -/
@@ -764,12 +764,12 @@ def pTail (pos oc cap' hi : Nat) : Nat × Nat :=
   let r := SK (xs.drop pos) cap'
   if r.err ≠ 0 ∧ r.err ≠ 2 then (0, max hi (oc + r.hi)) else (oc + r.outp, max hi (oc + r.hi))
 
-/-- **`convert_utf16_to_utf8_safe`** (src/implementation.cpp:1978-2025), the loop
-with fuel: `read_len = min(len, utf8_len / 3)` (:1991); stop at
-`read_len <= 16` (:1992-1994); back off before a final high surrogate
-(:1995-2001); stop at 0 (:2002-2005); the plain kernel `convert_utf16_to_utf8`
-(`PK`) on `read_len` units (:2006-2007); 0 is a failure (:2008-2011); else
-advance (:2013-2016). `cap'` is `utf8_len` as the loop decrements it. Fuel
+/-- **`convert_utf16_to_utf8_safe`** (src/implementation.cpp:1977-2024), the loop
+with fuel: `read_len = min(len, utf8_len / 3)` (:1990); stop at
+`read_len <= 16` (:1991-1993); back off before a final high surrogate
+(:1994-2000); stop at 0 (:2001-2004); the plain kernel `convert_utf16_to_utf8`
+(`PK`) on `read_len` units (:2005-2006); 0 is a failure (:2007-2010); else
+advance (:2012-2015). `cap'` is `utf8_len` as the loop decrements it. Fuel
 exhaustion returns 0 (the C++ needs at most `len` iterations; the theorem
 holds for every fuel). -/
 def pLoop : Nat → Nat → Nat → Nat → Nat → Nat × Nat
@@ -822,7 +822,7 @@ theorem pLoop_safe (PK : List Nat → Nat × Nat)
     · dsimp only; omega
     · apply ih <;> omega
 
-/-- **`convert_utf16_to_utf8_safe` (src/implementation.cpp:1978-2025) on westmere,
+/-- **`convert_utf16_to_utf8_safe` (src/implementation.cpp:1977-2024) on westmere,
 haswell, arm64, ppc64, lsx and lasx, from the entry point, on every input of
 16-bit units and every `utf8_len`**: with the plain kernel of the model
 (`pk` over a table of `tables_ok`) and the scalar tail `cwe`, every store
@@ -840,7 +840,7 @@ theorem pSafe_generic (N : Nat) (paths : List Iter) (hT : TableOK N paths)
 
 /-! # 7. `convert_latin1_to_utf8_safe` -/
 
-/-- `utf8_length_from_latin1` per byte (include/simdutf/scalar/latin1.h:9-19):
+/-- `utf8_length_from_latin1` per byte (include/simdutf/scalar/latin1.h:11-45):
 1, plus 1 when the top bit is set. -/
 def wl8 (b : Nat) : Nat := if b < 0x80 then 1 else 2
 
@@ -880,7 +880,7 @@ def lkStages (fuel : Nat) : List (Nat × (List Nat → Iter)) → Nat × Nat × 
 
 /-- **`convert_latin1_to_utf8`** of a kernel: its loops, then the scalar
 `latin1_to_utf8::convert` on the rest (include/simdutf/scalar/latin1_to_utf8/latin1_to_utf8.h:11-62,
-one or two bytes per byte, `L` of the rest; e.g. src/westmere/implementation.cpp:360-374),
+one or two bytes per byte, `L` of the rest; e.g. src/westmere/implementation.cpp:445-459),
 or on Ice Lake the two masked calls (src/icelake/icelake_convert_latin1_to_utf8.inl.cpp:85-107),
 which store exactly what they produce. `(returned, end of stores)`. -/
 def lk (fuel : Nat) (stages : List (Nat × (List Nat → Iter))) : Nat × Nat :=
@@ -987,10 +987,10 @@ section
 variable (xs : List Nat) (cap : Nat)
 
 /-- **`scalar::latin1_to_utf8::convert_safe`**
-(include/simdutf/scalar/latin1_to_utf8/latin1_to_utf8.h:71-117) with fuel:
-`(utf8_pos, end of stores)`. The 16-byte block (:79-99) is copied only when
+(include/simdutf/scalar/latin1_to_utf8/latin1_to_utf8.h:117-163) with fuel:
+`(utf8_pos, end of stores)`. The 16-byte block (:125-145) is copied only when
 `utf8_pos + 16 <= utf8_len`; otherwise one byte, or two when
-`utf8_pos + 2 <= utf8_len` (:101-113). -/
+`utf8_pos + 2 <= utf8_len` (:147-159). -/
 def csLoop : Nat → Nat → Nat → Nat → Nat → Nat × Nat
   | 0, _, _, upos, hi => (upos, hi)
   | f + 1, pos, skip, upos, hi =>
@@ -1016,10 +1016,10 @@ theorem csLoop_safe : ∀ f pos skip upos hi, upos ≤ cap → hi ≤ cap →
     repeat' split
     all_goals first | exact ⟨h1, h2⟩ | (apply ih <;> omega)
 
-/-- The safe driver (src/implementation.cpp:2700-2724), with fuel:
-`read_len = min(len, utf8_len >> 1)` (:2706); stop at `read_len <= 16`
-(:2707-2709); the kernel on `read_len` bytes (:2711-2712); advance
-(:2714-2717); then `convert_safe` on the rest with the room left (:2720-2721).
+/-- The safe driver (src/implementation.cpp:2699-2723), with fuel:
+`read_len = min(len, utf8_len >> 1)` (:2705); stop at `read_len <= 16`
+(:2706-2708); the kernel on `read_len` bytes (:2710-2711); advance
+(:2713-2716); then `convert_safe` on the rest with the room left (:2719-2720).
 `(returned, end of stores)`. -/
 def l8Loop (LK : List Nat → Nat × Nat) (fs : Nat) : Nat → Nat → Nat → Nat → Nat → Nat × Nat
   | 0, _, oc, _, hi => (oc, hi)
@@ -1054,7 +1054,7 @@ theorem l8Loop_safe (LK : List Nat → Nat × Nat)
         simp; omega
       apply ih <;> omega
 
-/-- **`convert_latin1_to_utf8_safe` (src/implementation.cpp:2700-2724) on every
+/-- **`convert_latin1_to_utf8_safe` (src/implementation.cpp:2699-2723) on every
 kernel with a path table (westmere, haswell, icelake, arm64, ppc64, lsx,
 lasx), from the entry point, on every input and every `utf8_len`**: with the
 kernel `lk` over its loops (`latin1_tables_ok`) and the scalar
@@ -1073,8 +1073,8 @@ theorem latin1Safe (stages : List (Nat × (List Nat → Iter)))
 The end-to-end theorems quantify over every kernel function whose results
 are results of the models (`BOut`, `CVOut`, any `choose` into a table). These
 hypotheses are not vacuous: the functions below meet them (they are the
-paths the C++ takes on short inputs: the bulk kernel's `size < 64` scalar
-call, `src/generic/utf8_to_utf16/utf8_to_utf16.h:310-313`, is the rewind from
+paths the C++ takes on short inputs: the bulk kernel's `size < 64`
+call, `src/generic/utf8_to_utf16/utf8_to_utf16.h:511-517`, is the rewind from
 0; `convert_valid` on fewer than `64 + margin` bytes is the scalar tail). -/
 
 /-- The bulk kernel when it goes straight to the scalar code (the `tail`

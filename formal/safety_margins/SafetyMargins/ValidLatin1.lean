@@ -97,7 +97,7 @@ theorem LV.no2 {bs : List Nat} (h : LV bs) (i : Nat) (hi : i + 1 < bs.length)
     simp only [isCont, Bool.and_eq_true, decide_eq_true_eq] at hc; omega
 
 /-- The heads `(t, o)` of the loop of `valid_utf8_to_latin1.h`
-(src/generic/utf8_to_latin1/valid_utf8_to_latin1.h:34-51) on bytes `bs`: an
+(src/generic/utf8_to_latin1/valid_utf8_to_latin1.h:37-52) on bytes `bs`: an
 ASCII block, or a block of `convert_1_2_byte_utf8_block_to_latin1`, with no
 test but the loop test (`hlen`). -/
 inductive VReach (bs : List Nat) : Nat → Nat → Prop
@@ -174,8 +174,8 @@ theorem valid_latin1_store {bs : List Nat} (hv : LV bs) {t o : Nat} (h : VReach 
   simp at this; omega
 
 /-- **`convert_ascii_tail`**
-(src/generic/utf8_to_latin1/utf8_to_latin1.h:146-180, called at
-src/generic/utf8_to_latin1/valid_utf8_to_latin1.h:52-55): after `a` ASCII
+(src/generic/utf8_to_latin1/utf8_to_latin1.h:142-173, called at
+src/generic/utf8_to_latin1/valid_utf8_to_latin1.h:53-59): after `a` ASCII
 bytes the cursor is still inside `L`, and the last, backward, store of 64
 bytes starts inside the buffer and ends at `L`. -/
 theorem valid_latin1_ascii_tail {bs : List Nat} (hv : LV bs) {t o a : Nat} (h : VReach bs t o)

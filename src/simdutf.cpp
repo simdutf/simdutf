@@ -14,6 +14,7 @@ SIMDUTF_DISABLE_UNUSED_WARNING
 #include "tables/utf8_to_latin1_tables.h"
 #include "tables/utf16_to_utf8_tables.h"
 #include "tables/utf32_to_utf16_tables.h"
+#include "tables/utf32_to_utf8_tables.h"
 // End of tables.
 
 // Implementations: they need to be setup before including
@@ -119,6 +120,14 @@ SIMDUTF_POP_DISABLE_WARNINGS
 #if SIMDUTF_FEATURE_UTF32 && SIMDUTF_FEATURE_LATIN1
   #include "simdutf/scalar/utf32_to_latin1/valid_utf32_to_latin1.h"
 #endif // SIMDUTF_FEATURE_UTF32 && SIMDUTF_FEATURE_LATIN1
+
+#if SIMDUTF_FEATURE_UTF16 && (SIMDUTF_FEATURE_UTF8 || SIMDUTF_FEATURE_LATIN1)
+  #include "utf16_short_conversions.h"
+#endif // SIMDUTF_FEATURE_UTF16 && (SIMDUTF_FEATURE_UTF8 ||
+       // SIMDUTF_FEATURE_LATIN1)
+#if SIMDUTF_FEATURE_DETECT_ENCODING
+  #include "detect_utf16_utf32.h"
+#endif // SIMDUTF_FEATURE_DETECT_ENCODING
 
 #include "implementation.cpp"
 

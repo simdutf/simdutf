@@ -72,12 +72,24 @@ theorem fwd_eq_cap (cap N r : Nat) (hc : cap < N) (hr : N ≤ r) : fwd cap r = c
 
 /-! ## UTF-32 → UTF-8 -/
 
-/-- src/arm64/arm_convert_utf32_to_utf8.cpp:11 (plain) and :260
+/-- src/arm64/arm_convert_utf32_to_utf8.cpp:121 (plain) and :339
 (`_with_errors`), `while (end - buf > std::ptrdiff_t(16 + safety_margin))`, margin 3:
-`vld1q_u32(buf)` and `vld1q_u32(buf + 4)` (:12-13, :261-262); scalar fallback
-`forward = 15` (:208-213, :462-467). -/
+`vld1q_u32(buf)` and `vld1q_u32(buf + 4)` (:122-123, :340-341).
+Blocks with a code point above U+FFFF have their own loop (:69):
+`arm64_utf32to8_any`. -/
 def arm64_utf32to8 : LoopLoads :=
-  { B := 16, m := 3, strict := true, loads := [(0, 4), (4, 4)], scalarCap := some 15 }
+  { B := 16, m := 3, strict := true, loads := [(0, 4), (4, 4)] }
+
+/-- src/arm64/arm_convert_utf32_to_utf8.cpp:69, `end - buf >= 16 + 12`, both
+functions: two loads (:71-72). -/
+def arm64_utf32to8_any : LoopLoads :=
+  { B := 16, m := 12, strict := false, loads := [(0, 4), (4, 4)] }
+
+/-- src/arm64/arm_convert_utf32_to_utf8.cpp:40, ASCII, `end - buf > 16 + 3`: four
+loads (:42-45). -/
+def arm64_utf32to8_ascii : LoopLoads :=
+  { B := 16, m := 3, strict := true,
+    loads := [(0, 4), (4, 4), (8, 4), (12, 4)] }
 
 /-- src/lsx/lsx_convert_utf32_to_utf8.cpp:14 (plain) and :241
 (`_with_errors`), `end - buf > 16 + safety_margin`, margin 3:
@@ -94,19 +106,21 @@ The scalar alignment prologue (:7, :299) tests `buf < end` per unit. -/
 def lasx_utf32to8 : LoopLoads :=
   { B := 16, m := 11, strict := true, loads := [(0, 8), (8, 8)], scalarCap := some 15 }
 
-/-- src/westmere/sse_convert_utf32_to_utf8.cpp:345, `_with_errors`,
+/-- src/westmere/sse_convert_utf32_to_utf8.cpp:440, `_with_errors`,
 `end - buf >= 16 + safety_margin`, margin 4: `_mm_loadu_si128(buf)` and
-`(__m128i *)buf + 1` (:347-348); scalar fallback `forward = 15` (:550-555). -/
+`(__m128i *)buf + 1` (:442-443). -/
 def westmere_utf32to8_err : LoopLoads :=
-  { B := 16, m := 4, strict := false, loads := [(0, 4), (4, 4)], scalarCap := some 15 }
+  { B := 16, m := 4, strict := false, loads := [(0, 4), (4, 4)] }
 
-/-- src/westmere/sse_convert_utf32_to_utf8.cpp:20, plain function (margin 12,
+/-- src/westmere/sse_convert_utf32_to_utf8.cpp:146, plain function (margin 12,
 not lowered; listed as the companion of the `_with_errors` loop):
-`(__m128i *)buf + 0, 1` (:26-28) and, when the first 8 are ASCII,
-`+ 2, 3` (:59-60); scalar fallback `forward = 15` (:282-287). -/
+`(__m128i *)buf + 0, 1` (:152-154) and, when the first 8 are ASCII,
+`+ 2, 3` (:185-186). The ASCII blocks have the same loop test and loads
+(:45, :47-50), and so do the ones with a code point above U+FFFF, 8 at a time
+(:74, :76-77, :91). -/
 def westmere_utf32to8 : LoopLoads :=
   { B := 16, m := 12, strict := false,
-    loads := [(0, 4), (4, 4), (8, 4), (12, 4)], scalarCap := some 15 }
+    loads := [(0, 4), (4, 4), (8, 4), (12, 4)] }
 
 /-! ## UTF-32 → UTF-16 -/
 
@@ -122,12 +136,16 @@ scalar fallback `forward = 7` (:169-174). -/
 def westmere_utf32to16_err : LoopLoads :=
   { B := 8, m := 0, strict := false, loads := [(0, 4), (4, 4)], scalarCap := some 7 }
 
-/-- src/haswell/avx2_convert_utf32_to_utf16.cpp:14 (plain) and :93
-(`_with_errors`), both templated on endianness, `end - buf >= 8`:
-`_mm256_loadu_si256(buf)` (:15, :94); scalar fallback `forward = 7`
-(:35-40, :118-123). -/
+/-- src/haswell/avx2_convert_utf32_to_utf16.cpp:78, `end - buf >= 16`:
+`_mm256_loadu_si256` at `buf` and `buf + 8` (:79-80). The blocks with pairs
+load the same (:125-126), with 4 more units left (:102). -/
 def haswell_utf32to16 : LoopLoads :=
-  { B := 8, m := 0, strict := false, loads := [(0, 8)], scalarCap := some 7 }
+  { B := 16, m := 0, strict := false, loads := [(0, 8), (8, 8)] }
+
+/-- src/haswell/avx2_convert_utf32_to_utf16.cpp:139, `end - buf >= 8`:
+`_mm256_loadu_si256(buf)` (:140). -/
+def haswell_utf32to16_tail : LoopLoads :=
+  { B := 8, m := 0, strict := false, loads := [(0, 8)] }
 
 /-! ## Latin-1 → UTF-8 -/
 
@@ -158,18 +176,18 @@ def icelake_latin1to8 : LoopLoads :=
 
 /-- Every loop above. -/
 def allLoops : List LoopLoads :=
-  [arm64_utf32to8, lsx_utf32to8, lasx_utf32to8, westmere_utf32to8_err,
+  [arm64_utf32to8, arm64_utf32to8_any, arm64_utf32to8_ascii, lsx_utf32to8, lasx_utf32to8, westmere_utf32to8_err,
    westmere_utf32to8, westmere_utf32to16, westmere_utf32to16_err,
-   haswell_utf32to16, haswell_latin1to8, lasx_latin1to8, arm64_latin1to8,
+   haswell_utf32to16, haswell_utf32to16_tail, haswell_latin1to8, lasx_latin1to8, arm64_latin1to8,
    icelake_latin1to8]
 
 /-! ## The numbers: guaranteed units and furthest load -/
 
 theorem table :
     allLoops.map (fun l => (l.guaranteed, l.reach)) =
-      [(20, 8), (20, 8), (28, 16), (20, 8),
+      [(20, 8), (28, 8), (20, 16), (20, 8), (28, 16), (20, 8),
        (28, 16), (20, 16), (8, 8),
-       (8, 8), (24, 16), (24, 16), (16, 16),
+       (16, 16), (8, 8), (24, 16), (24, 16), (16, 16),
        (96, 64)] := by decide
 
 /-- Every load of every loop ends within the `B` units the iteration
@@ -196,10 +214,18 @@ theorem scalar_ok (cap N : Nat) (hc : cap < N) :
 
 theorem arm64_utf32to8_tied :
     Arch.Arm64.utf32to8.all (Iter.ok (need 16 3 true)) = true ∧
-    (∀ n, need 16 3 true ≤ n → ∀ p ∈ arm64_utf32to8.loads, p.1 + p.2 ≤ n) ∧
-    (∀ r k, need 16 3 true ≤ r → k < fwd 15 r → k < r) :=
-  ⟨Arch.Arm64.ok_utf32to8, fits_spec _ _ (by decide),
-   scalar_ok 15 _ (by decide)⟩
+    (∀ n, need 16 3 true ≤ n → ∀ p ∈ arm64_utf32to8.loads, p.1 + p.2 ≤ n) :=
+  ⟨Arch.Arm64.ok_utf32to8, fits_spec _ _ (by decide)⟩
+
+theorem arm64_utf32to8_any_tied :
+    Arch.Arm64.utf32to8_any.all (Iter.ok (need 16 12 false)) = true ∧
+    (∀ n, need 16 12 false ≤ n → ∀ p ∈ arm64_utf32to8_any.loads, p.1 + p.2 ≤ n) :=
+  ⟨Arch.Arm64.cur_utf32to8_any, fits_spec _ _ (by decide)⟩
+
+theorem arm64_utf32to8_ascii_tied :
+    Arch.Arm64.utf32to8_ascii.all (Iter.ok (need 16 3 true)) = true ∧
+    (∀ n, need 16 3 true ≤ n → ∀ p ∈ arm64_utf32to8_ascii.loads, p.1 + p.2 ≤ n) :=
+  ⟨Arch.Arm64.cur_utf32to8_ascii, fits_spec _ _ (by decide)⟩
 
 theorem lsx_utf32to8_tied :
     Kernels.utf32to8_lsx.all (Iter.ok (need 16 3 true)) = true ∧
@@ -217,31 +243,14 @@ theorem lasx_utf32to8_tied :
 
 theorem westmere_utf32to8_err_tied :
     Arch.Westmere.utf32to8_err.all (Iter.ok (need 16 4 false)) = true ∧
-    (∀ n, need 16 4 false ≤ n → ∀ p ∈ westmere_utf32to8_err.loads, p.1 + p.2 ≤ n) ∧
-    (∀ r k, need 16 4 false ≤ r → k < fwd 15 r → k < r) :=
-  ⟨Arch.Westmere.ok_utf32to8_err, fits_spec _ _ (by decide),
-   scalar_ok 15 _ (by decide)⟩
+    (∀ n, need 16 4 false ≤ n → ∀ p ∈ westmere_utf32to8_err.loads, p.1 + p.2 ≤ n) :=
+  ⟨Arch.Westmere.ok_utf32to8_err, fits_spec _ _ (by decide)⟩
 
 theorem westmere_utf32to8_tied :
     Arch.Westmere.utf32to8.all (Iter.ok (need 16 12 false)) = true ∧
-    (∀ n, need 16 12 false ≤ n → ∀ p ∈ westmere_utf32to8.loads, p.1 + p.2 ≤ n) ∧
-    (∀ r k, need 16 12 false ≤ r → k < fwd 15 r → k < r) :=
-  ⟨Arch.Westmere.cur_utf32to8, fits_spec _ _ (by decide),
-   scalar_ok 15 _ (by decide)⟩
-
-/-- The westmere plain loop can move its cursor forward by 8 inside an
-iteration, when the first 8 units are ASCII and the next 8 are not
-(`buf += 8`, src/westmere/sse_convert_utf32_to_utf8.cpp:79; `in = thirdin`,
-:86); the paths that follow, and the scalar fallback (:282-288), then run
-from the shifted cursor, with `r - 8` units left. Its reads still stay
-below the `r` units the loop test guarantees: at most offset 23 of the
-iteration. -/
-theorem westmere_utf32to8_shifted :
-    ∀ r k, need 16 12 false ≤ r → k < fwd 15 (r - 8) → 8 + k < r ∧ 8 + k ≤ 23 := by
-  intro r k hr hk
-  simp only [need, strictBump] at hr
-  unfold fwd at hk
-  split at hk <;> omega
+    Arch.Westmere.utf32to8_any.all (Iter.ok (need 16 12 false)) = true ∧
+    (∀ n, need 16 12 false ≤ n → ∀ p ∈ westmere_utf32to8.loads, p.1 + p.2 ≤ n) :=
+  ⟨Arch.Westmere.cur_utf32to8, Arch.Westmere.cur_utf32to8_any, fits_spec _ _ (by decide)⟩
 
 theorem westmere_utf32to16_tied :
     Arch.Westmere.utf32to16.all (Iter.ok (need 16 4 false)) = true ∧
@@ -256,11 +265,15 @@ theorem westmere_utf32to16_err_tied :
    scalar_ok 7 _ (by decide)⟩
 
 theorem haswell_utf32to16_tied :
-    Arch.Haswell.utf32to16.all (Iter.ok (need 8 0 false)) = true ∧
-    (∀ n, need 8 0 false ≤ n → ∀ p ∈ haswell_utf32to16.loads, p.1 + p.2 ≤ n) ∧
-    (∀ r k, need 8 0 false ≤ r → k < fwd 7 r → k < r) :=
-  ⟨Arch.Haswell.ok_utf32to16, fits_spec _ _ (by decide),
-   scalar_ok 7 _ (by decide)⟩
+    Arch.Haswell.utf32to16_bmp.all (Iter.ok (need 16 0 false)) = true ∧
+    Arch.Haswell.utf32to16.all (Iter.ok (need 16 4 false)) = true ∧
+    (∀ n, need 16 0 false ≤ n → ∀ p ∈ haswell_utf32to16.loads, p.1 + p.2 ≤ n) :=
+  ⟨Arch.Haswell.ok_utf32to16_bmp, Arch.Haswell.ok_utf32to16, fits_spec _ _ (by decide)⟩
+
+theorem haswell_utf32to16_tail_tied :
+    Arch.Haswell.utf32to16_tail.all (Iter.ok (need 8 4 false)) = true ∧
+    (∀ n, need 8 4 false ≤ n → ∀ p ∈ haswell_utf32to16_tail.loads, p.1 + p.2 ≤ n) :=
+  ⟨Arch.Haswell.ok_utf32to16_tail, fits_spec _ _ (by decide)⟩
 
 theorem haswell_latin1to8_tied :
     Arch.Haswell.latin1to8.all (Iter.ok (need 16 8 false)) = true ∧
@@ -304,7 +317,7 @@ theorem lower_fits :
 /-- Margin-0 loops: the widest load ends at `B`, so `B - 1` guaranteed
 units would not suffice. -/
 theorem zero_margin_tight :
-    haswell_utf32to16.fits (8 - 1) = false ∧
+    haswell_utf32to16.fits (16 - 1) = false ∧
     westmere_utf32to16_err.fits (8 - 1) = false ∧
     arm64_latin1to8.fits (16 - 1) = false := by decide
 

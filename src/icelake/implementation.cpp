@@ -37,6 +37,9 @@ using namespace simd;
   #include "icelake/icelake_from_utf8.inl.cpp"
 #endif // SIMDUTF_FEATURE_UTF8 && SIMDUTF_FEATURE_UTF32
 
+#if SIMDUTF_FEATURE_UTF16 || SIMDUTF_FEATURE_DETECT_ENCODING
+  #include "icelake/icelake_utf16_validation.inl.cpp"
+#endif // SIMDUTF_FEATURE_UTF16 || SIMDUTF_FEATURE_DETECT_ENCODING
 #if SIMDUTF_FEATURE_UTF16
   #include "icelake/icelake_utf16fix.cpp"
 #endif // SIMDUTF_FEATURE_UTF16
@@ -96,6 +99,11 @@ using namespace simd;
 } // namespace
 } // namespace SIMDUTF_IMPLEMENTATION
 } // namespace simdutf
+
+#if SIMDUTF_FEATURE_UTF8 || SIMDUTF_FEATURE_DETECT_ENCODING
+  #include "icelake/icelake_utf8_vector_ops.h"
+  #include "generic/utf8_validation/utf8_run_validator.h"
+#endif // SIMDUTF_FEATURE_UTF8 || SIMDUTF_FEATURE_DETECT_ENCODING
 
 #if SIMDUTF_FEATURE_UTF8 && SIMDUTF_FEATURE_UTF32
   #include "generic/utf32.h"
@@ -326,6 +334,9 @@ implementation::detect_encodings(const char *input,
 #if SIMDUTF_FEATURE_UTF8 || SIMDUTF_FEATURE_DETECT_ENCODING
 simdutf_warn_unused bool
 implementation::validate_utf8(const char *buf, size_t len) const noexcept {
+  if (len >= utf8_validation::run_validator::min_length) {
+    return utf8_validation::run_validator::validate(buf, len);
+  }
   return utf8_fast_validation::find_error_block(
              reinterpret_cast<const uint8_t *>(buf), len) == nullptr;
 }
@@ -334,6 +345,9 @@ implementation::validate_utf8(const char *buf, size_t len) const noexcept {
 #if SIMDUTF_FEATURE_UTF8
 simdutf_warn_unused result implementation::validate_utf8_with_errors(
     const char *buf, size_t len) const noexcept {
+  if (len >= utf8_validation::run_validator::min_length) {
+    return utf8_validation::run_validator::validate_with_errors(buf, len);
+  }
   const uint8_t *error_block = utf8_fast_validation::find_error_block(
       reinterpret_cast<const uint8_t *>(buf), len);
   if (error_block == nullptr) {
@@ -611,7 +625,6 @@ implementation::validate_utf16le(const char16_t *buf,
                                  size_t len) const noexcept {
   const char16_t *end = buf + len;
 
-  // Optimized: Process 64 code units (2x 512-bit) per iteration
   const __m512i surr_base = _mm512_set1_epi16(uint16_t(0xD800));
   const __m512i surr_range = _mm512_set1_epi16(uint16_t(0x0800));
   const __m512i high_range = _mm512_set1_epi16(uint16_t(0x0400));
@@ -636,54 +649,7 @@ implementation::validate_utf16le(const char16_t *buf,
       }
     }
   }
-  for (; end - buf >= 64;) {
-    __m512i in_1 = _mm512_loadu_si512((__m512i *)buf);
-    __m512i in_2 = _mm512_loadu_si512((__m512i *)(buf + 32));
-
-    __m512i diff_1 = _mm512_sub_epi16(in_1, surr_base);
-    __m512i diff_2 = _mm512_sub_epi16(in_2, surr_base);
-
-    __mmask32 surrogates_1 = _mm512_cmplt_epu16_mask(diff_1, surr_range);
-    __mmask32 surrogates_2 = _mm512_cmplt_epu16_mask(diff_2, surr_range);
-
-    if (surrogates_1 | surrogates_2) {
-      __mmask32 highsurrogates_1 = _mm512_cmplt_epu16_mask(diff_1, high_range);
-      __mmask32 lowsurrogates_1 = surrogates_1 ^ highsurrogates_1;
-
-      __mmask32 highsurrogates_2 = _mm512_cmplt_epu16_mask(diff_2, high_range);
-      __mmask32 lowsurrogates_2 = surrogates_2 ^ highsurrogates_2;
-
-      // Validate first block: high must be followed by low
-      if ((highsurrogates_1 << 1) != lowsurrogates_1) {
-        return false;
-      }
-
-      // Check boundary between blocks: if first block ends with high, second
-      // must start with low
-      bool ends_with_high_1 = ((highsurrogates_1 & 0x80000000) != 0);
-      bool starts_with_low_2 = ((lowsurrogates_2 & 0x1) != 0);
-      if (ends_with_high_1 && !starts_with_low_2) {
-        return false;
-      }
-
-      // Validate second block (shift by 1 if first ended with high)
-      __mmask32 expected_low_2 = ends_with_high_1
-                                     ? (highsurrogates_2 << 1) | 0x1
-                                     : (highsurrogates_2 << 1);
-      if (expected_low_2 != lowsurrogates_2) {
-        return false;
-      }
-
-      bool ends_with_high_2 = ((highsurrogates_2 & 0x80000000) != 0);
-      if (ends_with_high_2) {
-        buf += 63; // advance by 63 to start with high surrogate next round
-      } else {
-        buf += 64;
-      }
-    } else {
-      buf += 64;
-    }
-  }
+  buf = skip_valid_utf16_blocks<endianness::LITTLE>(buf, end);
 
   // Handle remaining 32-63 code units
   for (; end - buf >= 32;) {
@@ -756,6 +722,7 @@ implementation::validate_utf16be(const char16_t *buf,
       }
     }
   }
+  buf = skip_valid_utf16_blocks<endianness::BIG>(buf, end);
   for (; end - buf >= 32;) {
     __m512i in = _mm512_slli_epi32(_mm512_loadu_si512((__m512i *)buf), 8);
     __m512i diff = _mm512_sub_epi16(in, _mm512_set1_epi16(uint16_t(0xD800)));
@@ -823,6 +790,7 @@ simdutf_warn_unused result implementation::validate_utf16le_with_errors(
       }
     }
   }
+  buf = skip_valid_utf16_blocks<endianness::LITTLE>(buf, end);
   for (; end - buf >= 32;) {
     __m512i in = _mm512_loadu_si512((__m512i *)buf);
     __m512i diff = _mm512_sub_epi16(in, _mm512_set1_epi16(uint16_t(0xD800)));
@@ -903,6 +871,7 @@ simdutf_warn_unused result implementation::validate_utf16be_with_errors(
       }
     }
   }
+  buf = skip_valid_utf16_blocks<endianness::BIG>(buf, end);
   for (; end - buf >= 32;) {
     __m512i in = _mm512_slli_epi16(_mm512_loadu_si512((__m512i *)buf), 8);
     __m512i diff = _mm512_sub_epi16(in, _mm512_set1_epi16(uint16_t(0xD800)));
@@ -1470,44 +1439,13 @@ simdutf_warn_unused size_t implementation::convert_valid_utf32_to_latin1(
 #if SIMDUTF_FEATURE_UTF8 && SIMDUTF_FEATURE_UTF32
 simdutf_warn_unused size_t implementation::convert_utf32_to_utf8(
     const char32_t *buf, size_t len, char *utf8_output) const noexcept {
-  std::pair<const char32_t *, char *> ret =
-      avx512_convert_utf32_to_utf8(buf, len, utf8_output);
-  if (ret.first == nullptr) {
-    return 0;
-  }
-  size_t saved_bytes = ret.second - utf8_output;
-  if (ret.first != buf + len) {
-    SIMDUTF_VZEROUPPER();
-    const size_t scalar_saved_bytes = scalar::utf32_to_utf8::convert(
-        ret.first, len - (ret.first - buf), ret.second);
-    if (scalar_saved_bytes == 0) {
-      return 0;
-    }
-    saved_bytes += scalar_saved_bytes;
-  }
-  return saved_bytes;
+  const result r = icelake::avx512_convert_utf32_to_utf8(buf, len, utf8_output);
+  return r.error == error_code::SUCCESS ? r.count : 0;
 }
 
 simdutf_warn_unused result implementation::convert_utf32_to_utf8_with_errors(
     const char32_t *buf, size_t len, char *utf8_output) const noexcept {
-  // ret.first.count is always the position in the buffer, not the number of
-  // code units written even if finished
-  std::pair<result, char *> ret =
-      icelake::avx512_convert_utf32_to_utf8_with_errors(buf, len, utf8_output);
-  if (ret.first.count != len) {
-    result scalar_res = scalar::utf32_to_utf8::convert_with_errors(
-        buf + ret.first.count, len - ret.first.count, ret.second);
-    if (scalar_res.error) {
-      scalar_res.count += ret.first.count;
-      return scalar_res;
-    } else {
-      ret.second += scalar_res.count;
-    }
-  }
-  ret.first.count =
-      ret.second -
-      utf8_output; // Set count to the number of 8-bit code units written
-  return ret.first;
+  return icelake::avx512_convert_utf32_to_utf8(buf, len, utf8_output);
 }
 
 simdutf_warn_unused size_t implementation::convert_valid_utf32_to_utf8(

@@ -61,7 +61,7 @@ only the first 8 are ASCII, an 8-byte store and `in = nextin` fall-through
 into the 1/2-byte path (one 16-byte store), the 1/2/3-byte path (16-byte
 stores at `L` of 0 and 4 units), or the scalar fallback (at most 16 units).
 Same as `Kernels.utf16to8_arm64`. Also used, unchanged, by
-`convert_utf16*_to_utf8_with_replacement` (src/arm64/implementation.cpp:1316). -/
+`convert_utf16*_to_utf8_with_replacement` (src/arm64/implementation.cpp:1322). -/
 def utf16to8 : List Iter := utf16to8_arm64
 
 theorem m_utf16to8 : optimalMargin 16 false utf16to8 = 12 := by decide
@@ -77,12 +77,36 @@ theorem wit_utf16to8 :
 
 /-! ## UTF-32 to UTF-8 -/
 
-/-- src/arm64/arm_convert_utf32_to_utf8.cpp:11 (plain) and :260
+/-- src/arm64/arm_convert_utf32_to_utf8.cpp:121 (plain) and :339
 (`_with_errors`), `while (end - buf > std::ptrdiff_t(16 + 3))` (strict): 8 units per
 iteration, ASCII 8-byte store, 1/2-byte path (one 16-byte store), 1/2/3-byte
-path (16-byte stores at 0 and `L(4 units)`), scalar fallback (at most 15
-units). Same as `Kernels.utf32to8_arm64`. -/
+path (16-byte stores at 0 and `L(4 units)`). Same as `Kernels.utf32to8_arm64`,
+which also allows a scalar fallback. -/
 def utf32to8 : List Iter := utf32to8_arm64
+
+/-- src/arm64/arm_convert_utf32_to_utf8.cpp:69, blocks with a code point above
+U+FFFF, `end - buf >= 16 + 12`: 8 units at a time, 16-byte stores (:30) at L of 0
+and 4 units, or 8 bytes for ASCII (:75). ASCII blocks of 16 have
+their own loop here and in the loops above, `utf32to8_ascii`. -/
+def utf32to8_any : List Iter :=
+  [{ consumed := 8, stores := [.rel 0 16, .rel 4 16] },
+   { consumed := 8, stores := [.rel 0 8] }, { consumed := 16, stores := [.rel 0 16] }]
+theorem m_utf32to8_any : optimalMargin 16 false utf32to8_any = 4 := by decide
+theorem cur_utf32to8_any : utf32to8_any.all (Iter.ok (need 16 12 false)) = true := by decide
+
+/-- U+10000, 3 x U+0800, 4 ASCII, 11 ASCII: 19 units, `L = 28`; the second store
+ends at 29. -/
+theorem wit_utf32to8_any :
+    let it : Iter := { consumed := 8, stores := [.rel 0 16, .rel 4 16] }
+    let xs := [4, 3, 3, 3] ++ ascii 4 ++ ascii 11
+    it ∈ utf32to8_any ∧ xs.length = need 16 3 false ∧
+      written (need 16 3 false) (fun _ => it) 1 xs = L xs + 1 := by decide
+
+/-- src/arm64/arm_convert_utf32_to_utf8.cpp:40, ASCII, `end - buf > 16 + 3`: 16
+units at a time, one store of exactly 16 bytes (:52). -/
+def utf32to8_ascii : List Iter := [{ consumed := 16, stores := [.rel 0 16] }]
+theorem m_utf32to8_ascii : optimalMargin 16 true utf32to8_ascii = 0 := by decide
+theorem cur_utf32to8_ascii : utf32to8_ascii.all (Iter.ok (need 16 3 true)) = true := by decide
 
 theorem m_utf32to8 : optimalMargin 16 true utf32to8 = 3 := by decide
 theorem ok_utf32to8 : utf32to8.all (Iter.ok (need 16 3 true)) = true := by decide
@@ -121,7 +145,7 @@ theorem wit_utf32to16 :
 
 /-! ## UTF-16 utilities that write as many units as they read -/
 
-/-- src/generic/utf16/change_endianness.h:10, `while (pos < size / 32 * 32)`,
+/-- src/generic/utf16/change_endianness.h:66, `while (pos < size / 32 * 32)`,
 i.e. at least 32 units remain: one 32-unit store. -/
 def changeEndianness : List Iter := [{ consumed := 32, stores := [.rel 0 32] }]
 
@@ -129,14 +153,14 @@ theorem m_changeEndianness : optimalMargin 32 false changeEndianness = 0 := by d
 theorem cur_changeEndianness :
     changeEndianness.all (Iter.ok (need 32 0 false)) = true := by decide
 
-/-- src/arm64/arm_utf16fix.cpp:227/245, `for (; i + 64 <= n; i += 64)` from
+/-- src/arm64/arm_utf16fix.cpp:354, `while (i + 64 <= n)` from
 `i = 0`: 64 units stored at `out + i`. A replacement may also be written at
-`out[i - 1]` when `i > 0` (`Utf16Fix.block64Acc`). -/
+`out[i - 1]` when `i > 0` (`Utf16Fix.block64Acc`, `Utf16Fix.repairAcc`). -/
 def utf16fix64 : List Iter := [{ consumed := 64, stores := [.rel 0 64] }]
-/-- src/arm64/arm_utf16fix.cpp:236/254, `for (; i + 16 < n; i += 16)`
+/-- src/arm64/arm_utf16fix.cpp:371, `for (; i + 16 < n; i += 16)`
 (strict): 16 units at `out + i` (and possibly `out[i - 1]`). The final call
-at `n - 16` (:242/:259) ends exactly at `n` and needs `n ≥ 17`, which is the
-guard at :218. -/
+at `n - 16` (:375) ends exactly at `n` and needs `n ≥ 17`, which is the
+guard at :492. -/
 def utf16fix16 : List Iter := [{ consumed := 16, stores := [.rel 0 16] }]
 
 theorem m_utf16fix64 : optimalMargin 64 false utf16fix64 = 0 := by decide
@@ -193,19 +217,19 @@ theorem utf16to32_safe (choose : List Nat → Iter)
 
 /-! ## UTF-8 sources: dynamic margin `K`
 
-src/generic/utf8_to_utf16/utf8_to_utf16.h:203/:308,
-src/generic/utf8_to_utf32/utf8_to_utf32.h:172/:270,
-src/generic/utf8_to_latin1/utf8_to_latin1.h:175 and :252,
+src/generic/utf8_to_utf16/utf8_to_utf16.h:393/:509,
+src/generic/utf8_to_utf32/utf8_to_utf32.h:197/:298,
+src/generic/utf8_to_latin1/utf8_to_latin1.h:378 and :465,
 src/generic/utf8_to_latin1/valid_utf8_to_latin1.h:13 (the header constants: 4 for UTF-16, 3 for UTF-32, 8 or 4 for Latin-1).
 1-byte/2-byte blocks go to the block kernel (`Block12`), which is all the
 Latin-1 decoder has and which sets the UTF-16 constant; the other blocks call the
 arm64 `convert_masked_utf8_to_*`, which the pairs below describe. Pairs are `(stored, produced + 1)`, see
 `Utf8.MPath`; exact paths are omitted. -/
 
-/-- src/arm64/arm_convert_utf8_to_utf16.cpp: `0xaaa` (:81, 8 stored, 6
-produced), `idx < 64` (:104, 8, 6), `0x888` (:165, 6 stored, then 6 or 0
-produced: 3 leading bytes consumed + the next). ASCII (:56, 16/16), `0x924`
-(:67, 4/4), `idx < 145` (:117, 4/4) and the 3-code-point scalar path (:326,
+/-- src/arm64/arm_convert_utf8_to_utf16.cpp: `0xaaa` (:92, 8 stored, 6
+produced), `idx < 64` (:115, 8, 6), `0x888` (:176, 6 stored, then 6 or 0
+produced: 3 leading bytes consumed + the next). ASCII (:67, 16/16), `0x924`
+(:78, 4/4), `idx < 145` (:128, 4/4) and the 3-code-point scalar path (:337,
 writes 2 units only for a 0xF0..0xF7 lead, which also weighs 2) are exact.
 These pairs are `Utf8.arm_utf16`. -/
 example : Utf8.arm_utf16 = [⟨8, 7⟩, ⟨8, 7⟩, ⟨6, 4⟩] := rfl
@@ -241,8 +265,8 @@ theorem arm_fff_tight :
 
 /-! ## `convert_valid` (valid input only)
 
-src/generic/utf8_to_utf16/valid_utf8_to_utf16.h:20 and
-src/generic/utf8_to_utf32/valid_utf8_to_utf32.h:15-19 use a fixed margin of 12. On valid
+src/generic/utf8_to_utf16/valid_utf8_to_utf16.h:28 and
+src/generic/utf8_to_utf32/valid_utf8_to_utf32.h:22-26 use a fixed margin of 12. On valid
 input the arm64 UTF-16 paths overshoot their output by at most 2 (`0xaaa`,
 `idx < 64`; `0x888` is exact on valid input) and the UTF-32 paths by at most
 4 (`0xfff`); the 1-byte/2-byte block sets the UTF-16 margin. `ValidMargin`

@@ -125,7 +125,7 @@ theorem cur_utf32to16 : utf32to16.all (Iter.ok (need 16 0 false)) = true := by d
 
 /-! ## UTF-16 to UTF-16 utilities -/
 
-/-- src/generic/utf16/change_endianness.h:10, `pos < size / 32 * 32`, i.e.
+/-- src/generic/utf16/change_endianness.h:66, `pos < size / 32 * 32`, i.e.
 32 units remain: `simd16x32::store`, two `xvst` of 16 units. -/
 def changeEndianness : List Iter := [{ consumed := 32, stores := [.rel 0 16, .rel 16 16] }]
 theorem m_changeEndianness : optimalMargin 32 false changeEndianness = 0 := by decide
@@ -179,12 +179,12 @@ paths including the exact ones. `available` is the number of leading bytes in
 the consumed bytes plus the next one (`e + 1` for a call that produced `e`
 units from an aligned start). -/
 
-/-- src/lasx/lasx_convert_utf8_to_utf16.cpp: ASCII :58 (16, 16 + 1), `0x924`
-:77 (8, 4 + 1), `0xAAAA` :92 (8, 8 + 1: 8 two-byte characters), `idx < 64` :114 (8, 6 + 1), `idx < 145` :126
-(8, 4 + 1), `0x888` :174 (8, 7): the three lead bytes are checked to be
+/-- src/lasx/lasx_convert_utf8_to_utf16.cpp: ASCII :70 (16, 16 + 1), `0x924`
+:89 (8, 4 + 1), `0xAAAA` :104 (8, 8 + 1: 8 two-byte characters), `idx < 64` :126 (8, 6 + 1), `idx < 145` :138
+(8, 4 + 1), `0x888` :186 (8, 7): the three lead bytes are checked to be
 F0..F7, which the length function counts 2 each, so the 6 units produced equal
 L of the 12 consumed bytes and the byte at 12 is leading (6 + 1). The generic
-3-code-point path :235-325 stores to a stack buffer and writes the output one
+3-code-point path :247-337 stores to a stack buffer and writes the output one
 unit at a time (exact). -/
 def lasx_utf16 : List MPath := [⟨16, 17⟩, ⟨8, 5⟩, ⟨8, 9⟩, ⟨8, 7⟩, ⟨8, 5⟩, ⟨8, 7⟩]
 /-- src/lasx/lasx_convert_utf8_to_utf32.cpp: ASCII :23 (16, 17), `0x924` :44
@@ -200,10 +200,10 @@ theorem curK : okK 3 lasx_utf32 = true := by decide
 
 /-! ## `convert_valid` on valid input
 
-UTF-16 (src/generic/utf8_to_utf16/valid_utf8_to_utf16.h:20, fixed margin
+UTF-16 (src/generic/utf8_to_utf16/valid_utf8_to_utf16.h:28, fixed margin
 12): the worst lasx deficit is 8 - 4 = 4
 (`0x924`, `idx < 145`).
-UTF-32 (src/generic/utf8_to_utf32/valid_utf8_to_utf32.h:15-19, fixed margin
+UTF-32 (src/generic/utf8_to_utf32/valid_utf8_to_utf32.h:22-26, fixed margin
 4): `0xaaa` and `idx < 64` store 8 units and produce 6,
 deficit 2, so the stores need margin 4. See `ValidMargin`. -/
 

@@ -80,6 +80,30 @@ simdutf_really_inline size_t utf8_length_from_utf16_bytemask(const char16_t *in,
     count += v_count.sum();
   }
 
+  if (pos != size && size >= N) {
+    static_assert(N <= 32, "the table holds two 32-element halves");
+    static const uint16_t keep[64] = {
+        0,      0,      0,      0,      0,      0,      0,      0,
+        0,      0,      0,      0,      0,      0,      0,      0,
+        0,      0,      0,      0,      0,      0,      0,      0,
+        0,      0,      0,      0,      0,      0,      0,      0,
+        0xffff, 0xffff, 0xffff, 0xffff, 0xffff, 0xffff, 0xffff, 0xffff,
+        0xffff, 0xffff, 0xffff, 0xffff, 0xffff, 0xffff, 0xffff, 0xffff,
+        0xffff, 0xffff, 0xffff, 0xffff, 0xffff, 0xffff, 0xffff, 0xffff,
+        0xffff, 0xffff, 0xffff, 0xffff, 0xffff, 0xffff, 0xffff, 0xffff};
+    auto input =
+        vector_u16::load(reinterpret_cast<const uint16_t *>(in + size - N));
+    if constexpr (!match_system(big_endian)) {
+      input = input.swap_bytes();
+    }
+    input = input & vector_u16::load(keep + 32 - N + (size - pos));
+    const auto is_surrogate = ((input & uint16_t(0xf800)) == uint16_t(0xd800));
+    auto tail = min(input & uint16_t(0xff80), one);
+    tail += min(input & uint16_t(0xf800), one);
+    tail += vector_u16(is_surrogate);
+    return count + (size - pos) + tail.sum();
+  }
+
   return count + scalar::utf16::utf8_length_from_utf16<big_endian>(in + pos,
                                                                    size - pos);
 }

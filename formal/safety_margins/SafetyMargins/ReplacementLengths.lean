@@ -10,7 +10,7 @@ the input has `16 k ≥ 32` units and ends with a high surrogate
 (`LengthsArch.arm8of16_eq`), icelake returns the count with replacement below
 33 units (`LengthsIcelake.ice8of16_eq`). The drivers only apply it to the
 units before a `SURROGATE` the kernel reported
-(src/implementation.cpp:2068-2074), and those contain no unpaired surrogate:
+(src/implementation.cpp:2067-2073), and those contain no unpaired surrogate:
 
 * **`SLSpec'`**: the length is the per-unit sum on inputs with no unpaired
   surrogate (`Replacement.unp ys = 0`). Such an input does not end with a
@@ -127,8 +127,8 @@ theorem SLSpec'_icelake : SLSpec' LengthsIcelake.ice8of16 := by
   · rw [countRepl_eq, std_eq_repl _ h0]
   · rfl
 
-theorem SLSpec'_bytemask (N : Nat) : SLSpec' (LengthsGeneric.bmU8of16 N) :=
-  SLSpec'_of _ (LengthsSpec.SLSpec_bytemask N)
+theorem SLSpec'_bytemask (N : Nat) (h0 : 0 < N) (hN : N ≤ 32) : SLSpec' (LengthsGeneric.bmU8of16 N) :=
+  SLSpec'_of _ (LengthsSpec.SLSpec_bytemask N h0 hN)
 theorem SLSpec'_ppc64 : SLSpec' LengthsGeneric.genU8of16 := SLSpec'_of _ LengthsSpec.SLSpec_ppc64
 theorem SLSpec'_scalar : SLSpec' (Lengths.scal Lengths.sc8of16) := SLSpec'_of _ LengthsSpec.SLSpec_scalar
 
@@ -289,7 +289,7 @@ theorem vkspec'_of_model (N : Nat) (paths : List Iter) (hT : TableOK N paths)
 
 /-- `ReplacementRest.dLoop_safe`, with `SLSpec'` and `VKSpec'`: `SL` is only
 applied to the units before a reported `SURROGATE`
-(src/implementation.cpp:2068-2074). -/
+(src/implementation.cpp:2067-2073). -/
 theorem dLoop_safe' (VK : List Nat → ReplacementRest.KR) (SL : List Nat → Nat)
     (SK : List Nat → Nat → ReplacementRest.FR)
     (hVK : VKSpec' VK) (hSL : SLSpec' SL) (hSK : ReplacementRest.FSpec SK) (xs : List Nat)
@@ -384,15 +384,15 @@ theorem kernels16_ok : ∀ k ∈ kernels16, TableOK (need 16 12 false) k.1 ∧ S
   obtain ⟨t1, t2, t3, t4, t5, t6⟩ := tables_ok
   simp only [kernels16, List.mem_cons, List.mem_nil_iff, or_false] at hk
   rcases hk with rfl | rfl | rfl | rfl | rfl | rfl
-  · exact ⟨t1, SLSpec'_bytemask 8⟩
-  · exact ⟨t2, SLSpec'_bytemask 16⟩
+  · exact ⟨t1, SLSpec'_bytemask 8 (by decide) (by decide)⟩
+  · exact ⟨t2, SLSpec'_bytemask 16 (by decide) (by decide)⟩
   · exact ⟨t3, SLSpec'_arm64⟩
   · exact ⟨t4, SLSpec'_ppc64⟩
-  · exact ⟨t5, SLSpec'_bytemask 8⟩
-  · exact ⟨t6, SLSpec'_bytemask 16⟩
+  · exact ⟨t5, SLSpec'_bytemask 8 (by decide) (by decide)⟩
+  · exact ⟨t6, SLSpec'_bytemask 16 (by decide) (by decide)⟩
 
 /-- **`convert_utf16_to_utf8_with_replacement_safe`
-(src/implementation.cpp:2501-2546) on westmere, haswell, arm64, ppc64, lsx and
+(src/implementation.cpp:2500-2545) on westmere, haswell, arm64, ppc64, lsx and
 lasx, with each kernel's own `utf8_length_from_utf16`, from the entry point,
 on every input of 16-bit units and every `utf8_len`**: every store ends inside
 `utf8_len` and so does `output_count`. No length hypothesis; the model
@@ -416,7 +416,7 @@ theorem replSafe_kernels (k : List Iter × (List Nat → Nat)) (hk : k ∈ kerne
     (by omega) (by omega) (by omega)
   exact ⟨h.1, h.2.1⟩
 
-/-- **`convert_utf16_to_utf8_safe_with_details`** (src/implementation.cpp:2035-2098),
+/-- **`convert_utf16_to_utf8_safe_with_details`** (src/implementation.cpp:2034-2097),
 same kernels and length functions: stores and `output_count` within
 `utf8_len`. No length hypothesis. -/
 theorem dSafe_kernels (k : List Iter × (List Nat → Nat)) (hk : k ∈ kernels16)

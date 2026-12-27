@@ -6,11 +6,11 @@ import SafetyMargins.Scalar
 input their contract allows (valid UTF-8, `ValidExact.Valid8`): a loop on a
 fixed margin, then the ASCII tail and the scalar tail.
 
-The loop (src/generic/utf8_to_utf16/valid_utf8_to_utf16.h:21-75,
-src/generic/utf8_to_utf32/valid_utf8_to_utf32.h:20-40) runs a block while
+The loop (src/generic/utf8_to_utf16/valid_utf8_to_utf16.h:29-83,
+src/generic/utf8_to_utf32/valid_utf8_to_utf32.h:27-47) runs a block while
 `pos + 64 + safety_margin <= size`, with `safety_margin` 12 for UTF-16
-(src/generic/utf8_to_utf16/valid_utf8_to_utf16.h:20) and 12 for UTF-32 (4 on lsx and lasx,
-src/generic/utf8_to_utf32/valid_utf8_to_utf32.h:15-19).
+(src/generic/utf8_to_utf16/valid_utf8_to_utf16.h:28) and 12 for UTF-32 (4 on lsx and lasx,
+src/generic/utf8_to_utf32/valid_utf8_to_utf32.h:22-26).
 
 * **The loop (`HX`).** `ValidExact.VX` with that test at every block head.
   `hx_vx`: every state of `HX` is a state of `VX`, and a block it runs passed
@@ -43,12 +43,12 @@ open SafetyMargins SafetyMargins.Utf8 SafetyMargins.Validator SafetyMargins.Exac
 
 /-! ## The loop -/
 
-/-- `safety_margin` (src/generic/utf8_to_utf16/valid_utf8_to_utf16.h:20): 12
+/-- `safety_margin` (src/generic/utf8_to_utf16/valid_utf8_to_utf16.h:28): 12
 on every target, set by the 1-byte/2-byte blocks (`fixed_block16`,
 `fix16_block`); the 12-byte loop needs `3 d - 3`: 9, or 3 on arm64. -/
 def f16 : Nat := 12
 
-/-- `safety_margin` (src/generic/utf8_to_utf32/valid_utf8_to_utf32.h:15-19):
+/-- `safety_margin` (src/generic/utf8_to_utf32/valid_utf8_to_utf32.h:22-26):
 4 on lsx and lasx, 12 elsewhere. -/
 def f32 (la : Bool) : Nat := if la then 4 else 12
 
@@ -65,20 +65,20 @@ def d32 (la : Bool) : Nat := if la then 2 else 4
 for the margin `fm`. -/
 inductive HX (w : Nat → Nat) (fm : Nat) (bs : List Nat) : Bool → Nat → Nat → Nat → Prop
   | start : HX w fm bs false 0 0 0
-  /-- `in.is_ascii()` (src/generic/utf8_to_utf16/valid_utf8_to_utf16.h:25-28). -/
+  /-- `in.is_ascii()` (src/generic/utf8_to_utf16/valid_utf8_to_utf16.h:33-36). -/
   | ascii (t o : Nat) (h : HX w fm bs false t t o) (hh : t + 64 + fm ≤ bs.length)
       (hascii : ∀ i, i < 64 → bs.getD (t + i) 0 < 0x80) :
       HX w fm bs false (t + 64) (t + 64) (o + 64)
-  /-- The slow path (:29-74). -/
+  /-- The slow path (:37-82). -/
   | enter (t o : Nat) (h : HX w fm bs false t t o) (hh : t + 64 + fm ≤ bs.length) :
       HX w fm bs true t t o
-  /-- `while (pos < max_starting_point)` (:51-69), one call. -/
+  /-- `while (pos < max_starting_point)` (:59-77), one call. -/
   | call (pos t o c p : Nat) (h : HX w fm bs true pos t o)
       (ht : t < pos + 52) (hs : XStep (bs.map w) t c p) : HX w fm bs true pos (t + c) (o + p)
   | leave (pos t o : Nat) (h : HX w fm bs true pos t o) (ht : pos + 52 ≤ t) :
       HX w fm bs false t t o
   /-- A block with only 1-byte and 2-byte characters
-  (src/generic/utf8_to_utf16/valid_utf8_to_utf16.h:37-41): UTF-16 only. -/
+  (src/generic/utf8_to_utf16/valid_utf8_to_utf16.h:45-49): UTF-16 only. -/
   | block (t o c : Nat) (hw : w = w16) (h : HX w fm bs false t t o)
       (hh : t + 64 + fm ≤ bs.length) (h12 : Block12.Is12 bs t) (hc : Block12.Cons bs t c) :
       HX w fm bs false (t + c) (t + c) (o + L (((bs.map w).drop t).take c))
@@ -199,13 +199,13 @@ theorem fixed32_tight :
 
 /-! ## The headers' loop, end to end -/
 
-/-- The stores of the headers' loop: a call (src/generic/utf8_to_utf16/valid_utf8_to_utf16.h:65;
-src/generic/utf8_to_utf32/valid_utf8_to_utf32.h:34) storing `s ≤ p + d` units; an
-ASCII block (src/generic/utf8_to_utf16/valid_utf8_to_utf16.h:25-28;
-src/generic/utf8_to_utf32/valid_utf8_to_utf32.h:22-25); a 1-byte/2-byte block; the
+/-- The stores of the headers' loop: a call (src/generic/utf8_to_utf16/valid_utf8_to_utf16.h:73;
+src/generic/utf8_to_utf32/valid_utf8_to_utf32.h:41) storing `s ≤ p + d` units; an
+ASCII block (src/generic/utf8_to_utf16/valid_utf8_to_utf16.h:33-36;
+src/generic/utf8_to_utf32/valid_utf8_to_utf32.h:29-32); a 1-byte/2-byte block; the
 ASCII tail and the scalar tail on the rest
-(src/generic/utf8_to_utf16/valid_utf8_to_utf16.h:76-84,
-src/generic/utf8_to_utf32/valid_utf8_to_utf32.h:41-49). -/
+(src/generic/utf8_to_utf16/valid_utf8_to_utf16.h:84-97,
+src/generic/utf8_to_utf32/valid_utf8_to_utf32.h:48-56). -/
 inductive HStore (w : Nat → Nat) (fm d : Nat) (tail : List Nat → Nat) (bs : List Nat) :
     Nat → Prop
   | call (pos t o c p s : Nat) (h : HX w fm bs true pos t o)
@@ -246,8 +246,8 @@ theorem valid_loads {w : Nat → Nat} {fm : Nat} (hf : 3 ≤ fm) {bs : List Nat}
   | call pos t o h ht => have := (hx_vx _ _ _ _ h).2 rfl; omega
   | _ => omega
 
-/-- `convert_ascii_tail` (src/generic/utf8_to_utf16/valid_utf8_to_utf16.h:76-82,
-src/generic/utf8_to_utf32/valid_utf8_to_utf32.h:41-47): after `a` ASCII bytes
+/-- `convert_ascii_tail` (src/generic/utf8_to_utf16/valid_utf8_to_utf16.h:84-90,
+src/generic/utf8_to_utf32/valid_utf8_to_utf32.h:48-54): after `a` ASCII bytes
 the cursor is `L` of the bytes consumed. -/
 theorem valid_ascii_tail {w : Nat → Nat} (hw : WOK w) {bs : List Nat} (hv : Valid8 bs) {t o a : Nat}
     (h : VX w bs false t t o) (ha : t + a ≤ bs.length)

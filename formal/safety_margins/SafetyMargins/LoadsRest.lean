@@ -49,7 +49,7 @@ is covered here, in `LoadsAll`, or is a scalar loop whose reads are guarded
 as `guarded_read` states); RVV semantics (`vsetvl` returns
 `1 ≤ vl ≤ AVL`; a unit-stride load of `vl` elements touches `vl` elements);
 AVX-512 masked loads suppress faults on masked-off lanes; the vector
-validators return `input_count = length` on success (src/generic/utf8_validation/utf8_validator.h:181).
+validators return `input_count = length` on success (src/generic/utf8_validation/utf8_validator.h:192).
 
 Skipped: the Ice Lake UTF-8 decoders (another file); the Ice Lake
 `validate_utf16be*` loops are listed with their LE twins (same tests, a byte
@@ -196,8 +196,8 @@ theorem walk_errors (byte : Int → Nat) (cont : Nat → Bool) (h0 : cont (byte 
 stepping again only on a continuation byte; the first byte is checked at
 :408-410. Every step reached has `k ≤ c`. The comment at :424-427 says callers
 pass a block boundary at least 64 bytes in; Ice Lake does not
-(src/icelake/implementation.cpp:378 sets `count = 64 - misalignment`, which can be 1, 2
-or 3, and :391-393 rewinds from it), but this theorem, which needs only `1 ≤ c`,
+(src/icelake/implementation.cpp:392 sets `count = 64 - misalignment`, which can be 1, 2
+or 3, and :405-407 rewinds from it), but this theorem, which needs only `1 ≤ c`,
 keeps those reads inside the input. -/
 theorem walk_counts (byte : Int → Nat) (cont : Nat → Bool) (h0 : cont (byte 0) = false)
     (c k : Nat) (hc : 1 ≤ c)
@@ -214,8 +214,8 @@ theorem rewind_validate_range (n c extra : Nat) (hc : c ≤ n) (he : extra ≤ c
     c - extra + ((n - c) + extra) = n := by omega
 
 /-- The callers of the rewinds pass `count < length` on an error
-(src/generic/utf8_validation/utf8_validator.h:103-109: `count` is the index of a full block, minus
-one; :118-124: `count` is the index of the remainder, `< length`, minus one), so
+(src/generic/utf8_validation/utf8_validator.h:107-113: `count` is the index of a full block, minus
+one; :122-128: `count` is the index of the remainder, `< length`, minus one), so
 the first read `byte[count]` of `rewind_and_validate_with_errors` is inside. -/
 theorem rewind_caller (len idx : Nat) (h : idx < len) : idx - 1 < len := by omega
 
@@ -224,7 +224,7 @@ theorem rewind_caller (len idx : Nat) (h : idx < len) : idx - 1 < len := by omeg
 `i ≤ how_far_back = prior_bytes = pos` (:303-306): index `pos - i ≥ 0`; then
 `convert_with_errors(buf - i, len + i)` (:337) reads `[pos - i, pos + len)`.
 The callers pass `pos < size` and `len = size - pos`
-(src/generic/utf8_to_utf16/utf8_to_utf16.h:361-362, :411-412). -/
+(src/generic/utf8_to_utf16/utf8_to_utf16.h:565-566, :614-615). -/
 theorem rewind_convert_in (pos size i : Nat) (hp : pos < size) (hi : i ≤ pos) :
     (pos : Int) - i ≥ 0 ∧ pos - i + ((size - pos) + i) = size := by omega
 
@@ -235,8 +235,8 @@ a guard `pos + w <= len` (`next_pos > len` returns:
 include/simdutf/scalar/utf8.h:51-55, :64-71, :83-93 and the same in `validate_with_errors`
 and `validate_with_counts`; the 16-byte ASCII probe :26-31; the ASCII loop
 `if (++pos == len) return` before `data[pos]` at :44-47;
-include/simdutf/scalar/utf16_to_utf8/utf16_to_utf8.h:116-119 for its 4-unit probe and :178-187 for
-`data[pos + 1]`; include/simdutf/scalar/latin1_to_utf8/latin1_to_utf8.h:79-85, :101). -/
+include/simdutf/scalar/utf16_to_utf8/utf16_to_utf8.h:116-119 for its 4-unit probe and :177-186 for
+`data[pos + 1]`; include/simdutf/scalar/latin1_to_utf8/latin1_to_utf8.h:125-131, :147). -/
 theorem guarded_read (pos w i len : Nat) (h : pos + w ≤ len) (hi : i < w) : pos + i < len := by
   omega
 
@@ -317,13 +317,13 @@ theorem check_remainder_in (len idx W : Nat) (hidx : idx ≤ len) (hrem : len - 
 /-! ### Fixed-test validator loops, as `LoadsAll.Loop` -/
 
 /-- Full blocks of `generic_validate_utf8`, `_with_errors`, `_with_counts` and
-`generic_validate_ascii*` (src/generic/utf8_validation/utf8_validator.h:50-54, :99-100, :147-148;
-src/generic/ascii_validation.h:54-55, :78-79; src/arm64/arm_validate_utf8_with_counts.cpp:59,
+`generic_validate_ascii*` (src/generic/utf8_validation/utf8_validator.h:50-54, :103-104, :158-159;
+src/generic/ascii_validation.h:103-104, :132-133; src/arm64/arm_validate_utf8_with_counts.cpp:59,
 whose remainder is `get_remainder` at :84-85): `has_full_block` is
 `idx < len - 64` (src/generic/buf_block_reader.h:46), at least 65 bytes. -/
 def v_blocks : Loop := { B := 64, m := 0, strict := true, loads := [(0, 64)] }
 
-/-- `validate_utf16_with_errors` (src/generic/validate_utf16.h:69-74, loop
+/-- `validate_utf16_with_errors` (src/generic/validate_utf16.h:196-201, loop
 `input + N <= end`): two registers of `N / 2` units, `N` = 16 (westmere,
 arm64, ppc64, lsx) or 32 (haswell, lasx). -/
 def v_utf16_16 : Loop := { B := 16, m := 0, strict := false, loads := [(0, 8), (8, 8)] }
@@ -334,33 +334,50 @@ def v_utf16_32 : Loop := { B := 32, m := 0, strict := false, loads := [(0, 16), 
 two blocks at once. -/
 def v_pairs : Loop := { B := 128, m := 0, strict := true, loads := [(0, 64), (64, 64)] }
 
-/-- `validate_utf16_as_ascii` (src/generic/validate_utf16.h:140-142):
+/-- `validate_utf16_as_ascii` (src/generic/validate_utf16.h:289-291):
 `pos < size / 32 * 32`, so 32 units remain (`as_ascii_test`); 32 units loaded.
-The tail (:153) is the scalar `validate_as_ascii` on the rest. -/
+The tail (:302) is the scalar `validate_as_ascii` on the rest. -/
 def v_utf16_ascii : Loop := { B := 32, m := 0, strict := false, loads := [(0, 32)] }
 
 theorem as_ascii_test (pos size : Nat) (hm : pos % 32 = 0) (h : pos < size / 32 * 32) :
     pos + 32 ≤ size := by omega
 
-/-- `validate_utf16_blocks`, haswell only (src/haswell/implementation.cpp:259),
-src/generic/utf16/validate_utf16_blocks.h:26-76, with `N = 16` units per
-register: the head block at `input + 1` (:41-43) and the loop
-`i + 64 < size` (:53), whose blocks load at `p + j N` and `p + j N - 1` (:16-17,
-:58) and read `p[64]` (:71). `i ≥ 1` keeps `p - 1` inside. -/
-def v_utf16_blocks : Loop :=
-  { B := 64, m := 0, strict := true,
-    loads := [(0, 16), (16, 16), (32, 16), (48, 16), (15, 16), (31, 16), (47, 16), (64, 1)],
-    back := [(1, 16)], start := 1 }
+/-- `validate_utf16_blocks`, haswell and westmere (src/haswell/implementation.cpp:294,
+src/westmere/implementation.cpp:284), src/generic/utf16/validate_utf16_blocks.h:148-233,
+with blocks of `4 N` units, `N` = 16 or 8 units per register. Screening loads two
+blocks (:213, :218, :191) or one (:224, :185) at the cursor. `utf16_unpaired_in_block`
+loads the same registers as the latter, at `size - B` (:152-156) and at 0 (:163). -/
+def v_utf16_screen2 (N : Nat) : Loop :=
+  { B := 8 * N, m := 0, strict := false, loads := (List.range 8).map fun j => (j * N, N) }
+def v_utf16_screen1 (N : Nat) : Loop :=
+  { B := 4 * N, m := 0, strict := false, loads := (List.range 4).map fun j => (j * N, N) }
 
-/-- The head block reads `input[0 .. 65)`; the caller has `size ≥ 8 N + 1 = 129`
-(src/generic/utf16/validate_utf16_blocks.h:23). The aligned start is at most 32 (:46-49). -/
-theorem utf16_blocks_head (size off : Nat) (h : 129 ≤ size) (_ : off < 64) :
-    1 + 64 ≤ size ∧ 1 + (64 - off) % 64 / 2 < size := by omega
+/-- One block of `utf16_all_paired` (src/generic/utf16/validate_utf16_blocks.h:114-115):
+the registers at `j N` and at `j N - 1`. The cursor is at least 1. -/
+def v_utf16_paired (N : Nat) : Loop :=
+  { B := 4 * N, m := 0, strict := false,
+    loads := (List.range 4).map (fun j => (j * N, N)) ++
+      (List.range 3).map (fun j => ((j + 1) * N - 1, N)),
+    back := [(1, N)], start := 1 }
+
+/-- Cursors of src/generic/utf16/validate_utf16_blocks.h, `B` = 64 or 32 units per block.
+* The first block of pairs is at 0, for `size > B` (:162-163); the next cursor is `B`.
+* The aligned start is in `[1, 2 B]`, for `size >= 8 B` (:212-215).
+* Block `k` of a run of at most `(size - i) / B` blocks fits (:170-174).
+* The last block is at `size - B`, at least 1 (:198-199), as `B <= i < size`.
+* The block of `utf16_unpaired_in_block` is at `size - B`, for `size >= B` (:152-156). -/
+theorem utf16_blocks_cursors (B size off i k : Nat) (hB : B = 64 ∨ B = 32) (ho : off < 64) :
+    (B ≤ size → size ≠ B → 0 + B ≤ size ∧ 1 ≤ B ∧ B ≤ size) ∧
+    (8 * B ≤ size → 1 ≤ 2 * B - off / 2 ∧ 2 * B - off / 2 ≤ size) ∧
+    (i ≤ size → k < (size - i) / B → i + k * B + B ≤ size) ∧
+    (B ≤ i → i < size → 1 ≤ size - B ∧ size - B + B ≤ size) ∧
+    (B ≤ size → size - B + B ≤ size) := by
+  rcases hB with rfl | rfl <;> omega
 
 /-- `utf32::validate` and `validate_with_errors` (src/generic/validate_utf32.h),
 one register of `N` = 4 or 8 units: the loop `end - input >= 256` (:31-32), the
-loop `input + N < end` (:48), the first vector, for `size > N` (:78-80, :95), the
-loop `end - input > 4 N` (:110-114) and the loop `end - input > N` (:129-130). -/
+loop `input + N < end` (:48), the first vector, for `size > N` (:88-90, :105), the
+loop `end - input > 4 N` (:120-124) and the loop `end - input > N` (:139-140). -/
 def v_utf32_4 : Loop := { B := 4, m := 0, strict := true, loads := [(0, 4)] }
 def v_utf32_8 : Loop := { B := 8, m := 0, strict := true, loads := [(0, 8)] }
 def v_utf32_4x4 : Loop :=
@@ -373,20 +390,27 @@ def v_chunk (c W : Nat) : Loop :=
   { B := c, m := 0, strict := false, loads := (List.range (c / W)).map fun i => (i * W, W) }
 
 /-- arm64: src/arm64/arm_validate_utf16.cpp. `arm_validate_utf16_blocks` runs on
-`[input, limit)`, `limit = end` (:128) or `end - 1` (:191): 128 units under
-`limit - input >= 128` (:87, :88, :95: registers of 8 units at 0, 8, ..., 120)
-and 64 under `>= 64` (:108). Then :130 and :162 (`end - input >= 16`) and :193
-(`input + 16 < end`), two registers of 8 units. -/
+`[input, end)`: 128 units under `limit - input >= 128` (:147, :152: registers of 8
+units at 0, 8, ..., 120), then `run` blocks of 64, `run <= left` and
+`left <= (limit - input) / 128 * 2` (:158, :161), one block at a time after a failure
+(:164, which stops inside the run), and 64 under `>= 64` (:176).
+`arm_validate_utf16_last_64` (:124), called with `size >= 64` (:195, :263), loads the last 64
+units, and `input[-1]` only when `end - 64 != start`. Then :203 and :235
+(`end - input >= 16`) and :271 (`end - input > 16`), two registers of 8 units. -/
 def v_arm_utf16 : Loop := { B := 16, m := 0, strict := false, loads := [(0, 8), (8, 8)] }
 def v_arm_utf16_err : Loop := { B := 16, m := 0, strict := true, loads := [(0, 8), (8, 8)] }
 
-/-- `arm_validate_utf16_last_block` (:2-20), called with `size >= 16` (:151,
-:214): two registers at `end - 16`, and `input[-1]` only when
+/-- `arm_validate_utf16_last_block` (:2-20), called with `size >= 16` (:224,
+:292): two registers at `end - 16`, and `input[-1]` only when
 `end - 16 != start`. -/
 theorem arm_last_block (size : Nat) (h : 16 ≤ size) :
     size - 16 + 16 = size ∧ (size - 16 ≠ 0 → size - 16 - 1 < size) := by omega
 
-/-- `arm_validate_utf16_as_ascii` (src/arm64/arm_validate_utf16.cpp:162-164) is
+/-- `arm_validate_utf16_last_64`: 64 units at `end - 64`. -/
+theorem arm_last_64 (size : Nat) (h : 64 ≤ size) :
+    size - 64 + 64 = size ∧ (size - 64 ≠ 0 → size - 64 - 1 < size) := by omega
+
+/-- `arm_validate_utf16_as_ascii` (src/arm64/arm_validate_utf16.cpp:235-237) is
 `v_arm_utf16` too; its tail is the scalar `validate_as_ascii` on the rest. -/
 theorem arm_as_ascii_same : v_arm_utf16.loads = [(0, 8), (8, 8)] := rfl
 
@@ -403,8 +427,8 @@ def v_lasx_utf32 : Loop := { B := 8, m := 0, strict := true, loads := [(0, 8)] }
 def v_lasx_head : Loop := { B := 1, m := 0, strict := false, loads := [(0, 1)] }
 
 /-- Ice Lake, unmasked loads. ASCII: src/icelake/icelake_ascii_validation.inl.cpp:27-35
-(`end - buf >= 256`) and :37-38 (`>= 64`); src/icelake/implementation.cpp:490-494 and
-:501-502 (same tests, `_with_errors`). -/
+(`end - buf >= 256`) and :37-38 (`>= 64`); src/icelake/implementation.cpp:504-508 and
+:515-516 (same tests, `_with_errors`). -/
 def v_ice_256 : Loop :=
   { B := 256, m := 0, strict := false, loads := [(0, 64), (64, 64), (128, 64), (192, 64)] }
 def v_ice_64 : Loop := { B := 64, m := 0, strict := false, loads := [(0, 64)] }
@@ -412,33 +436,47 @@ def v_ice_64 : Loop := { B := 64, m := 0, strict := false, loads := [(0, 64)] }
 /-- UTF-8, `find_error_short` and `find_error_block`
 (src/icelake/icelake_utf8_validation.inl.cpp:205-206 with `i + 64 <= len`, :224-228 with
 `len >= 256`, :288-289 and :296-299 with `end - input >= 64`; the rest is
-`ice_fast`); `validate_utf8_with_counts`, src/icelake/implementation.cpp:381-382
+`ice_fast`); `validate_utf8_with_counts`, src/icelake/implementation.cpp:395-396
 (`end - ptr >= 64`), and its ASCII skip,
-:405-406 (`end - q >= 64`),
-:409-413 (`end - q >= 256`), :421-422 (`end - q >= 64`). These are `v_ice_64`
-and `v_ice_256`. UTF-16 (units): src/icelake/implementation.cpp:639-641 (`end - buf >= 64`,
-loads at 0 and 32), :542-543, :587-588, :689-690, :759-760, :826-827, :906-907
+:419-420 (`end - q >= 64`),
+:423-427 (`end - q >= 256`), :435-436 (`end - q >= 64`). These are `v_ice_64`
+and `v_ice_256`. UTF-16 (units): src/icelake/icelake_utf16_validation.inl.cpp:109, :112, :123,
+:81, :93 (`end - buf >= 64`, loads at 0 and 32, :49-50) and the runs of :62-79, at most
+`(end - buf) / 128` steps (`ice16_run`); src/icelake/implementation.cpp:556-557, :601-602,
+:655-656, :726-727, :794-795, :875-876
 (`end - buf >= 32`). -/
 def v_ice16_64 : Loop := { B := 64, m := 0, strict := false, loads := [(0, 32), (32, 32)] }
 def v_ice16_32 : Loop := { B := 32, m := 0, strict := false, loads := [(0, 32)] }
 
+/-- Runs of steps of 128 units (src/icelake/icelake_utf16_validation.inl.cpp:63-79), with
+`rem` units left at `buf` and `left` steps to do. The first `left` fits (:63-64). In a run
+of `steps ≤ left` steps (:66), the two blocks of step `k` fit (:69-72), and what is left
+to do still fits after the run (:77-78). -/
+theorem ice16_run (rem left patience steps k : Nat) :
+    min (rem / 128) patience * 128 ≤ rem ∧
+    (left * 128 ≤ rem → steps ≤ left →
+      (k < steps → k * 128 + 64 ≤ rem ∧ k * 128 + 64 + 64 ≤ rem) ∧
+      (left - steps) * 128 ≤ rem - steps * 128) := by omega
+
 /-- UTF-32 (units): src/icelake/icelake_utf32_validation.inl.cpp:39-43 (`end - buf >= 64`,
-four registers of 16) and :62-63 (`>= 16`); src/icelake/implementation.cpp:1027-1031
-(`buf + 48 <= end` with `end = buf + len - 16`, :998, so 64 units remain) and
-:1045-1046 (`buf <= end`, 16 units), with the first full block :997-1004
+four registers of 16) and :62-63 (`>= 16`); src/icelake/implementation.cpp:996-1000
+(`buf + 48 <= end` with `end = buf + len - 16`, :967, so 64 units remain) and
+:1014-1015 (`buf <= end`, 16 units), with the first full block :966-973
 (`len >= 16`). -/
 def v_ice32_64 : Loop :=
   { B := 64, m := 0, strict := false, loads := [(0, 16), (16, 16), (32, 16), (48, 16)] }
 def v_ice32_16 : Loop := { B := 16, m := 0, strict := false, loads := [(0, 16)] }
 
-/-- The shifted `end` of src/icelake/implementation.cpp:998: `buf + 48 <= buf0 + len - 16`
+/-- The shifted `end` of src/icelake/implementation.cpp:967: `buf + 48 <= buf0 + len - 16`
 is 64 units remaining, `buf <= buf0 + len - 16` is 16. -/
 theorem ice32_end (b0 len b : Nat) (h16 : 16 ≤ len) :
     (b + 48 ≤ b0 + len - 16 → b + 64 ≤ b0 + len) ∧ (b ≤ b0 + len - 16 → b + 16 ≤ b0 + len) := by
   omega
 
 def validatorLoops : List Loop :=
-  [v_blocks, v_pairs, v_utf16_16, v_utf16_32, v_utf16_ascii, v_utf16_blocks, v_utf32_4,
+  [v_blocks, v_pairs, v_utf16_16, v_utf16_32, v_utf16_ascii, v_utf16_screen2 8,
+    v_utf16_screen2 16, v_utf16_screen1 8, v_utf16_screen1 16, v_utf16_paired 8,
+    v_utf16_paired 16, v_utf32_4,
     v_utf32_8, v_utf32_4x4, v_utf32_4x8, v_chunk 256 4, v_chunk 256 8, v_chunk 128 8,
     v_chunk 64 8, v_chunk 32 4, v_chunk 16 4, v_arm_utf16,
     v_arm_utf16_err, v_arm_utf32, v_lsx_utf32, v_lasx_utf32, v_lasx_head, v_ice_256, v_ice_64,
@@ -459,8 +497,8 @@ theorem masked_in (c lo hi n i : Nat) (h : c + hi ≤ n) (hi' : lo ≤ i ∧ i <
 
 /-- The alignment heads load lanes `0 .. adjustment - 1`:
 `64 - misalignment` bytes with `len ≥ 64` (src/icelake/icelake_ascii_validation.inl.cpp:17-22),
-`(64 - misalignment) / 2` units with `len ≥ 32` (src/icelake/implementation.cpp:530-534,
-:573-578, :625-629, :743-748, :812-816, :890-895), `(64 - misalignment) / 4`
+`(64 - misalignment) / 2` units with `len ≥ 32` (src/icelake/implementation.cpp:544-548,
+:587-592, :638-642, :709-714, :779-783, :858-863), `(64 - misalignment) / 4`
 units with `len ≥ 16` (src/icelake/icelake_utf32_validation.inl.cpp:26-31), with
 `0 < misalignment < 64`. -/
 theorem ice_heads (misal len : Nat) (h1 : 0 < misal) (h2 : misal < 64) :
@@ -492,7 +530,7 @@ theorem ice_fast_back (pos align : Nat) (h : align < 64) :
     3 ≤ pos + step ∧ step ≤ 64 := by
   simp only; split <;> omega
 
-/-- `validate_utf8_with_counts` head (src/icelake/implementation.cpp:362-367): lanes
+/-- `validate_utf8_with_counts` head (src/icelake/implementation.cpp:376-381): lanes
 `misalignment .. 63` of `aligned = ptr - misalignment`, i.e. bytes
 `0 .. 63 - misalignment` of the input (`len ≥ 1024`). -/
 theorem ice_counts_head (misal len : Nat) (h2 : misal < 64) (hl : 1024 ≤ len) (i : Nat)
@@ -500,8 +538,8 @@ theorem ice_counts_head (misal len : Nat) (h2 : misal < 64) (hl : 1024 ≤ len) 
 
 /-- The masked tails load lanes `0 .. end - ptr - 1` with `end - ptr` below the
 block (src/icelake/icelake_utf8_validation.inl.cpp:208-210, :237-239, :268-270, :336-338;
-src/icelake/implementation.cpp:435-436, :509-511, :550-552,
-:596-598, :711-713, :783-785, :855-857, :935-937, :1069-1071;
+src/icelake/implementation.cpp:449-450, :523-525, :564-566,
+:610-612, :677-679, :750-752, :823-825, :904-906, :1038-1040;
 src/icelake/icelake_ascii_validation.inl.cpp:42-44;
 src/icelake/icelake_utf32_validation.inl.cpp:71-73). -/
 theorem ice_tail (p e i : Nat) (hp : p ≤ e) (hi : i < e - p) : p + i < e := by omega
@@ -669,7 +707,7 @@ success (:185-187); `maximal_subpart(input + pos + ic, rem - ic)` (:194-196).
 Each next `pos` is at most `length` (`skip ≤` its range, `msubC_spec`), and
 `finish_with_scalar` reads `(pos, length - pos)` (:89-108). That the validators
 return the length on success is read from them
-(src/generic/utf8_validation/utf8_validator.h:181). -/
+(src/generic/utf8_validation/utf8_validator.h:192). -/
 theorem tr_calls_in (len pos window vb ic sk : Nat) (hp : pos < len)
     (hw : window ≤ len - pos - 32) (hvb : vb < window) (hic : ic ≤ len - pos)
     (hsk1 : sk ≤ len - pos - vb) :
@@ -678,27 +716,27 @@ theorem tr_calls_in (len pos window vb ic sk : Nat) (hp : pos < len)
 
 /-! ### UTF-16 → UTF-8 and Latin-1 → UTF-8 `_safe` drivers -/
 
-/-- One iteration of `convert_utf16_to_utf8_safe` (src/implementation.cpp:1986-2015),
-`convert_utf16_to_utf8_safe_with_details` (:2048-2083) and
-`convert_latin1_to_utf8_safe` (:2704-2718), on `len` units left:
+/-- One iteration of `convert_utf16_to_utf8_safe` (src/implementation.cpp:1985-2014),
+`convert_utf16_to_utf8_safe_with_details` (:2047-2082) and
+`convert_latin1_to_utf8_safe` (:2703-2717), on `len` units left:
 `read_len = min(len, utf8_len / 3)` (or `/ 2`); continue only when
 `read_len > 16`; `buf[read_len - 1]` is read when `read_len < len`
-(:1995-1998, :2055-2060); the kernel gets `(buf, rl)` with `rl ≤ read_len`;
+(:1994-1997, :2054-2059); the kernel gets `(buf, rl)` with `rl ≤ read_len`;
 then `buf += rl, len -= rl`. On error the details variant reads
-`utf8_length_from_utf16(buf, count)` with `count < rl` (:2068-2070). -/
+`utf8_length_from_utf16(buf, count)` with `count < rl` (:2067-2069). -/
 theorem chunk_in (len cap rl cnt : Nat) (h16 : 16 < min len (cap / 3))
     (hrl : rl ≤ min len (cap / 3)) (hcnt : cnt ≤ rl) :
     min len (cap / 3) - 1 < len ∧ rl ≤ len ∧ cnt ≤ len ∧ rl + (len - rl) = len := by
   have := Nat.min_le_left len (cap / 3)
   omega
 
-/-- The same for Latin-1 (`utf8_len >> 1`, src/implementation.cpp:2706). -/
+/-- The same for Latin-1 (`utf8_len >> 1`, src/implementation.cpp:2705). -/
 theorem chunk_latin1_in (len cap : Nat) : min len (cap / 2) ≤ len := Nat.min_le_left _ _
 
 /-- **`convert_with_replacement_safe`**
-(include/simdutf/scalar/utf16_to_utf8/utf16_to_utf8.h:311-356) reads
-`data[input_count]` on `OUTPUT_BUFFER_TOO_SMALL` (:327-329) and
-`data[input_count + 1]` only when `input_count + 1 != len` (:332-337). The
+(include/simdutf/scalar/utf16_to_utf8/utf16_to_utf8.h:314-359) reads
+`data[input_count]` on `OUTPUT_BUFFER_TOO_SMALL` (:330-332) and
+`data[input_count + 1]` only when `input_count + 1 != len` (:335-340). The
 kernel `convert_with_errors<…, true>` reports that error at a unit of its
 input (`ReplacementRest.FSpec`, met by `cwe_spec`), so both reads are inside. -/
 theorem crs_read_in (SK : List Nat → Nat → ReplacementRest.FR) (hSK : ReplacementRest.FSpec SK)
@@ -712,7 +750,7 @@ theorem crs_read_in (SK : List Nat → Nat → ReplacementRest.FR) (hSK : Replac
   simp only [List.length_drop] at this
   omega
 
-/-- The `_with_replacement_safe` driver (src/implementation.cpp:2506-2543) and the
+/-- The `_with_replacement_safe` driver (src/implementation.cpp:2505-2542) and the
 scalar one advance `input_count` by `r.input_count ≤` the length handed in
 (`FSpec`), then by one past a `SURROGATE` reported at a unit `< len`; each call
 gets `(input + input_count, length - input_count)` with
@@ -721,8 +759,8 @@ theorem repl_safe_step (len ic r : Nat) (hr : r ≤ len - ic) (hic : ic ≤ len)
     ic + r ≤ len ∧ (ic + r < len → ic + r + 1 ≤ len) := by omega
 
 /-- `scalar::latin1_to_utf8::convert_safe`
-(include/simdutf/scalar/latin1_to_utf8/latin1_to_utf8.h:71-117): the 16-byte probe
-when `pos + 16 <= len` (:79-85), `data[pos]` under `pos < len` (:77, :101). -/
+(include/simdutf/scalar/latin1_to_utf8/latin1_to_utf8.h:117-163): the 16-byte probe
+when `pos + 16 <= len` (:125-131), `data[pos]` under `pos < len` (:123, :147). -/
 theorem latin1_safe_in (pos len : Nat) (h : pos + 16 ≤ len) : ∀ i, i < 16 → pos + i < len := by
   intro i hi; omega
 

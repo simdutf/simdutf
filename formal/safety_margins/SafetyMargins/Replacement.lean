@@ -206,7 +206,7 @@ theorem wR_append (a b : List Nat) (h : ¬ (endsHigh a = true ∧ startsLow b = 
 `r` is an unpaired surrogate, a low one not preceded by a high one, or a high
 one not followed by a low one. From src/westmere/sse_convert_utf16_to_utf8.cpp
 :476-487 (`buf - start + k - 1`, the index of the first unit of the failed
-pair) and include/simdutf/scalar/utf16_to_utf8/utf16_to_utf8.h:178-190
+pair) and include/simdutf/scalar/utf16_to_utf8/utf16_to_utf8.h:177-189
 (`SURROGATE, pos`). -/
 def UnpairedAt (r : List Nat) (ic : Nat) : Prop :=
   ∃ u rest, r.drop ic = u :: rest ∧
@@ -242,7 +242,7 @@ theorem wR_unpaired (r : List Nat) (ic : Nat) (h : UnpairedAt r ic) :
 (src/generic/utf16_to_utf8/utf16_to_utf8_with_replacement.h:13-31) on input
 `xs`: `pos` units consumed, `out` bytes committed. A kernel call
 (`convert_utf16_to_utf8_with_details`, e.g.
-src/westmere/implementation.cpp:669-687) on `r = xs.drop pos` either succeeds
+src/westmere/implementation.cpp:754-772) on `r = xs.drop pos` either succeeds
 (the loop `break`s) or reports `SURROGATE` at `ic` having written
 `oc = utf8_length_from_utf16` of the units before it (`output_count`); the
 driver adds `oc`, writes the 3 bytes of U+FFFD and resumes at `ic + 1`. -/

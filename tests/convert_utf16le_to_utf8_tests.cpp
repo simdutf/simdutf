@@ -1,5 +1,6 @@
 #include "simdutf.h"
 
+#include <cstring>
 #include <array>
 #include <vector>
 
@@ -8,6 +9,7 @@
 #include <tests/helpers/random_int.h>
 #include <tests/helpers/test.h>
 #include <tests/helpers/transcode_test_base.h>
+#include <tests/helpers/utf16.h>
 #include <tests/reference/validate_utf16.h>
 
 namespace {
@@ -339,5 +341,21 @@ TEST(compile_time_convert_utf16le_to_utf8) {
 }
 
 #endif
+
+TEST(ascii_in_place) {
+  for (size_t size = 1; size <= 300; size++) {
+    std::vector<char16_t> buffer(size);
+    std::vector<char> expected(size);
+    for (size_t i = 0; i < size; i++) {
+      buffer[i] = to_utf16le(char16_t('a' + i % 26));
+      expected[i] = char('a' + i % 26);
+    }
+    char *output = reinterpret_cast<char *>(buffer.data());
+    ASSERT_EQUAL(
+        implementation.convert_utf16le_to_utf8(buffer.data(), size, output),
+        size);
+    ASSERT_TRUE(std::memcmp(output, expected.data(), size * sizeof(char)) == 0);
+  }
+}
 
 TEST_MAIN

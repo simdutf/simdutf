@@ -230,10 +230,10 @@ theorem westmere_utf32tolatin1_err_tied :
     westmere_utf32tolatin1_err.N = need 16 0 false ∧ westmere_utf32tolatin1_err.Reads (need 16 0 false) :=
   ⟨Arch.Westmere.cur_utf32tolatin1_err, rfl, reads_of_fits _ _ (by decide)⟩
 
-/-- src/generic/utf16/change_endianness.h:10, `pos < size / 32 * 32`:
-`simd16x32` at `in + pos` (:11), four 16-byte loads, 32 units
+/-- src/generic/utf16/change_endianness.h:66, `pos < size / 32 * 32`:
+`simd16x32` at `in + pos` (:67), four 16-byte loads, 32 units
 (src/simdutf/westmere/simd16-inl.h:163-167). Called by the westmere
-`change_endianness_utf16`, src/westmere/implementation.cpp:1022. -/
+`change_endianness_utf16`, src/westmere/implementation.cpp:1089. -/
 def westmere_changeEndianness : Loop :=
   { B := 32,
     m := 0,
@@ -245,7 +245,7 @@ theorem westmere_changeEndianness_tied :
     westmere_changeEndianness.N = need 32 0 false ∧ westmere_changeEndianness.Reads (need 32 0 false) :=
   ⟨Arch.Westmere.cur_changeEndianness, rfl, reads_of_fits _ _ (by decide)⟩
 
-/-- src/westmere/sse_utf16fix.cpp:66 and :72, `for (i = 1; i + 8 < n; i += 8)`:
+/-- src/westmere/sse_utf16fix.cpp:62 and :68, `for (i = start; i + 8 < n; i += 8)`:
 the block loads 8 units at `in` and, behind the cursor, 8 units at `in - 1`
 (`Utf16Fix.westmereAcc`). The cursor is at least 1. -/
 def westmere_utf16fix : Loop :=
@@ -321,9 +321,22 @@ theorem haswell_utf16to1_tied :
     haswell_utf16to1.N = need 32 0 false ∧ haswell_utf16to1.Reads (need 32 0 false) :=
   ⟨Arch.Haswell.cur_utf16to1, rfl, reads_of_fits _ _ (by decide)⟩
 
-/-- src/haswell/avx2_convert_utf16_to_latin1.cpp:44, `_with_errors`,
-`end - buf >= 16`: `_mm256_loadu_si256(buf)` (:45); error path `buf[k]`,
-`k < 16` (:68-69). -/
+/-- src/haswell/avx2_convert_utf16_to_latin1.cpp:33, the block after the loop,
+`end - buf >= 16`: `_mm_loadu_si128(buf)` and `(buf + 8)` (:34-35). -/
+def haswell_utf16to1_last : Loop :=
+  { B := 16,
+    m := 0,
+    strict := false,
+    loads := [(0, 8), (8, 8)] }
+
+theorem haswell_utf16to1_last_tied :
+    Arch.Haswell.utf16to1_last.all (Iter.ok (need 16 0 false)) = true ∧
+    haswell_utf16to1_last.N = need 16 0 false ∧ haswell_utf16to1_last.Reads (need 16 0 false) :=
+  ⟨Arch.Haswell.cur_utf16to1_last, rfl, reads_of_fits _ _ (by decide)⟩
+
+/-- src/haswell/avx2_convert_utf16_to_latin1.cpp:62, `_with_errors`,
+`end - buf >= 16`: `_mm256_loadu_si256(buf)` (:63); error path `buf[k]`,
+`k < 16` (:86-87). -/
 def haswell_utf16to1_err : Loop :=
   { B := 16,
     m := 0,
@@ -366,24 +379,23 @@ theorem haswell_utf16to8_tied :
     haswell_utf16to8.N = need 16 12 false ∧ haswell_utf16to8.Reads (need 16 12 false) :=
   ⟨Arch.Haswell.cur_utf16to8, rfl, reads_of_fits _ _ (by decide)⟩
 
-/-- src/haswell/avx2_convert_utf32_to_utf8.cpp:15 (plain) and :297
+/-- src/haswell/avx2_convert_utf32_to_utf8.cpp:120 (plain) and :371
 (`_with_errors`), `end - buf >= 16 + 12`: `_mm256_loadu_si256(buf)` and
-`(__m256i *)buf + 1` (:16-17, :298-299); scalar fallback `forward = 15`,
-`buf[k]` (:234-240, :529-535). -/
+`(__m256i *)buf + 1` (:121-122, :372-373). The blocks with a code point above
+U+FFFF have the same loop test and loads (:51-53). -/
 def haswell_utf32to8 : Loop :=
   { B := 16,
     m := 12,
     strict := false,
-    loads := [(0, 8), (8, 8)],
-    clamped := [(0, 15)] }
+    loads := [(0, 8), (8, 8)] }
 
 theorem haswell_utf32to8_tied :
     Arch.Haswell.utf32to8.all (Iter.ok (need 16 12 false)) = true ∧
     haswell_utf32to8.N = need 16 12 false ∧ haswell_utf32to8.Reads (need 16 12 false) :=
   ⟨Arch.Haswell.cur_utf32to8, rfl, reads_of_fits _ _ (by decide)⟩
 
-/-- src/generic/utf16/change_endianness.h:10, `pos < size / 32 * 32`:
-`simd16x32` at `in + pos` (:11), two 32-byte loads, 32 units
+/-- src/generic/utf16/change_endianness.h:66, `pos < size / 32 * 32`:
+`simd16x32` at `in + pos` (:67), two 32-byte loads, 32 units
 (src/simdutf/haswell/simd16-inl.h:201-203). -/
 def haswell_swap16 : Loop :=
   { B := 32,
@@ -396,9 +408,9 @@ theorem haswell_swap16_tied :
     haswell_swap16.N = need 32 0 false ∧ haswell_swap16.Reads (need 32 0 false) :=
   ⟨Arch.Haswell.cur_swap16, rfl, reads_of_fits _ _ (by decide)⟩
 
-/-- src/haswell/avx2_utf16fix.cpp:157 and :163, `for (i = 1; i + 16 < n; i += 16)`:
+/-- src/haswell/avx2_utf16fix.cpp:152 and :158, `for (i = start; i + 16 < n; i += 16)`:
 16 units at `in` and, behind the cursor, at `in - 1`
-(`Utf16Fix.haswellAcc`). -/
+(`Utf16Fix.haswellAcc`). The cursor is at least 1. -/
 def haswell_utf16fix : Loop :=
   { B := 16,
     m := 0,
@@ -474,9 +486,9 @@ theorem icelake_latin1to32_tied :
     icelake_latin1to32.N = need 16 0 false ∧ icelake_latin1to32.Reads (need 16 0 false) :=
   ⟨Arch.Icelake.cur_latin1to32, rfl, reads_of_fits _ _ (by decide)⟩
 
-/-- src/icelake/implementation.cpp:1667, `pos + 32 <= length`:
-`_mm512_loadu_si512(input + pos)` (:1668). Masked tail `length - pos < 32`
-lanes (:1673-1675). -/
+/-- src/icelake/implementation.cpp:1605, `pos + 32 <= length`:
+`_mm512_loadu_si512(input + pos)` (:1606). Masked tail `length - pos < 32`
+lanes (:1611-1613). -/
 def icelake_swap16 : Loop :=
   { B := 32,
     m := 0,
@@ -488,7 +500,7 @@ theorem icelake_swap16_tied :
     icelake_swap16.N = need 32 0 false ∧ icelake_swap16.Reads (need 32 0 false) :=
   ⟨Arch.Icelake.cur_swap16, rfl, reads_of_fits _ _ (by decide)⟩
 
-/-- src/icelake/icelake_utf16fix.cpp:122 and :128, `for (i = 1; i + 32 < n; i += 32)`:
+/-- src/icelake/icelake_utf16fix.cpp:229 and :235, `for (i = 1; i + 32 < n; i += 32)`:
 64 bytes at `in` and at `in - 1` (`Utf16Fix.icelakeAcc`; the short kernel
 for `n < 33` is masked there). -/
 def icelake_utf16fix : Loop :=
@@ -536,21 +548,20 @@ theorem icelake_utf32to1_tied :
     icelake_utf32to1.N = need 16 0 false ∧ icelake_utf32to1.Reads (need 16 0 false) :=
   ⟨Arch.Icelake.cur_utf32to1, rfl, reads_of_fits _ _ (by decide)⟩
 
-/-- src/icelake/icelake_convert_utf32_to_utf8.inl.cpp:19 (plain) and :302
-(`_with_errors`), `end - buf >= 16 + 12`: `_mm256_loadu_si256(buf)` and
-`(__m256i *)buf + 1` (:20-21, :303-304); scalar fallback `forward = 15`
-(:238-244, :534-540). -/
+/-- src/icelake/icelake_convert_utf32_to_utf8.inl.cpp:50, `len - i >= 32`:
+`_mm512_loadu_si512` at `buf + i` and `buf + i + 16` (:51-52). The non-ASCII
+path has the test `len - i >= 80` too (:64). Then masked loads of
+`min(left, 16)` lanes (:85-87). -/
 def icelake_utf32to8 : Loop :=
-  { B := 16,
-    m := 12,
+  { B := 32,
+    m := 0,
     strict := false,
-    loads := [(0, 8), (8, 8)],
-    clamped := [(0, 15)] }
+    loads := [(0, 16), (16, 16)] }
 
 theorem icelake_utf32to8_tied :
-    Arch.Icelake.utf32to8.all (Iter.ok (need 16 12 false)) = true ∧
-    icelake_utf32to8.N = need 16 12 false ∧ icelake_utf32to8.Reads (need 16 12 false) :=
-  ⟨Arch.Icelake.cur_utf32to8, rfl, reads_of_fits _ _ (by decide)⟩
+    Arch.Icelake.utf32to8_ascii.all (Iter.ok (need 32 0 false)) = true ∧
+    icelake_utf32to8.N = need 32 0 false ∧ icelake_utf32to8.Reads (need 32 0 false) :=
+  ⟨Arch.Icelake.cur_utf32to8_ascii, rfl, reads_of_fits _ _ (by decide)⟩
 
 /-- src/icelake/icelake_convert_utf32_to_utf16.inl.cpp:19 (plain) and :174
 (`_with_errors`), `end - buf >= 16`: `_mm512_loadu_si512(buf)` (:20, :175).
@@ -728,8 +739,8 @@ theorem arm64_utf32to16_tied :
     arm64_utf32to16.N = need 8 4 false ∧ arm64_utf32to16.Reads (need 8 4 false) :=
   ⟨Arch.Arm64.cur_utf32to16, rfl, reads_of_fits _ _ (by decide)⟩
 
-/-- src/generic/utf16/change_endianness.h:10, `pos < size / 32 * 32`:
-`simd16x32` at `in + pos` (:11), four 16-byte loads
+/-- src/generic/utf16/change_endianness.h:66, `pos < size / 32 * 32`:
+`simd16x32` at `in + pos` (:67), four 16-byte loads
 (src/simdutf/arm64/simd16-inl.h:299-303). -/
 def arm64_changeEndianness : Loop :=
   { B := 32,
@@ -742,9 +753,10 @@ theorem arm64_changeEndianness_tied :
     arm64_changeEndianness.N = need 32 0 false ∧ arm64_changeEndianness.Reads (need 32 0 false) :=
   ⟨Arch.Arm64.cur_changeEndianness, rfl, reads_of_fits _ _ (by decide)⟩
 
-/-- src/arm64/arm_utf16fix.cpp:227 and :245, `for (; i + 64 <= n; i += 64)`:
+/-- src/arm64/arm_utf16fix.cpp:354, `while (i + 64 <= n)`:
 `utf16fix_block64` (`Utf16Fix.block64Acc`): 8 units at `in + 8 k`, `k < 8`,
-then `in[r]`, `r < 64`. -/
+then `in[r]`, `r < 64`. `utf16fix_repair` (`Utf16Fix.repairAcc`) loads the same
+64 units, and `in[64]` if `i + 64 < n`. -/
 def arm64_utf16fix64 : Loop :=
   { B := 64,
     m := 0,
@@ -757,7 +769,7 @@ theorem arm64_utf16fix64_tied :
     arm64_utf16fix64.N = need 64 0 false ∧ arm64_utf16fix64.Reads (need 64 0 false) :=
   ⟨Arch.Arm64.cur_utf16fix64, Utf16Fix.arm64_inBounds, rfl, reads_of_fits _ _ (by decide)⟩
 
-/-- src/arm64/arm_utf16fix.cpp:236 and :254, `for (; i + 16 < n; i += 16)`,
+/-- src/arm64/arm_utf16fix.cpp:371, `for (; i + 16 < n; i += 16)`,
 from the `i ≥ 1` the 64-unit loop left: 16 units at `in` and `in - 1`. -/
 def arm64_utf16fix16 : Loop :=
   { B := 16,
@@ -921,8 +933,8 @@ theorem ppc64_utf32to16_tied :
     ppc64_utf32to16.N = need 8 0 false ∧ ppc64_utf32to16.Reads (need 8 0 false) :=
   ⟨Arch.Ppc64.cur_utf32to16, rfl, reads_of_fits _ _ (by decide)⟩
 
-/-- src/generic/utf16/change_endianness.h:10, `pos < size / 32 * 32`:
-`simd16x32` at `in + pos` (:11), four 16-byte loads
+/-- src/generic/utf16/change_endianness.h:66, `pos < size / 32 * 32`:
+`simd16x32` at `in + pos` (:67), four 16-byte loads
 (src/simdutf/ppc64/simd16-inl.h:252-256). -/
 def ppc64_changeEndianness : Loop :=
   { B := 32,
@@ -1025,8 +1037,8 @@ theorem lsx_utf32to16_tied :
     lsx_utf32to16.N = need 8 0 false ∧ lsx_utf32to16.Reads (need 8 0 false) :=
   ⟨Arch.Lsx.cur_utf32to16, rfl, reads_of_fits _ _ (by decide)⟩
 
-/-- src/generic/utf16/change_endianness.h:10, `pos < size / 32 * 32`:
-`simd16x32` at `in + pos` (:11), four 16-byte loads
+/-- src/generic/utf16/change_endianness.h:66, `pos < size / 32 * 32`:
+`simd16x32` at `in + pos` (:67), four 16-byte loads
 (src/simdutf/lsx/simd16-inl.h:184-188). -/
 def lsx_changeEndianness : Loop :=
   { B := 32,
@@ -1224,8 +1236,8 @@ theorem lasx_utf32to16_tied :
     lasx_utf32to16.N = need 16 0 false ∧ lasx_utf32to16.Reads (need 16 0 false) :=
   ⟨Arch.Lasx.cur_utf32to16, rfl, reads_of_fits _ _ (by decide)⟩
 
-/-- src/generic/utf16/change_endianness.h:10, `pos < size / 32 * 32`:
-`simd16x32` at `in + pos` (:11), two 32-byte loads
+/-- src/generic/utf16/change_endianness.h:66, `pos < size / 32 * 32`:
+`simd16x32` at `in + pos` (:67), two 32-byte loads
 (src/simdutf/lasx/simd16-inl.h:169-171). -/
 def lasx_changeEndianness : Loop :=
   { B := 32,
@@ -1264,7 +1276,7 @@ def allLoops : List Loop :=
    westmere_latin1to16, westmere_latin1to32, westmere_utf16tolatin1,
    westmere_utf16tolatin1_err, westmere_utf32tolatin1, westmere_utf32tolatin1_err,
    westmere_changeEndianness, westmere_utf16fix, westmere_utf16to32,
-   haswell_latin1to16, haswell_latin1to32, haswell_utf16to1,
+   haswell_latin1to16, haswell_latin1to32, haswell_utf16to1, haswell_utf16to1_last,
    haswell_utf16to1_err, haswell_utf32to1, haswell_utf16to8,
    haswell_utf32to8, haswell_swap16, haswell_utf16fix,
    haswell_utf16fix_sse, haswell_utf16to32, icelake_latin1to16,
@@ -1290,7 +1302,7 @@ def allLoops : List Loop :=
 /-- Every read of every loop lies in the input under its loop test. -/
 theorem all_fit : allLoops.all (fun l => l.fits l.N) = true := by decide
 
-theorem count : allLoops.length = 76 := by decide
+theorem count : allLoops.length = 77 := by decide
 
 /-! ## Which loads set a margin
 
@@ -1363,7 +1375,7 @@ theorem masked_in (r j : Nat) (h : (lowMask r).testBit j = true) : j < r := by
 * icelake_convert_utf32_to_utf16.inl.cpp:87-88, :258-259 (`(16, 32, 15)`);
 * icelake_convert_utf16_to_utf32.inl.cpp:16-17 (`(32, 32, 31)`, `_bzhi_u32`);
 * icelake_convert_utf16_to_utf8.inl.cpp:195-196 (`(32, 32, 31)`);
-* src/icelake/implementation.cpp:1673-1675, `change_endianness_utf16` (`(32, 32, 31)`);
+* src/icelake/implementation.cpp:1611-1613, `change_endianness_utf16` (`(32, 32, 31)`);
 * icelake_utf8_common.inl.cpp:48-51, `SIMDUTF_TAIL`, `gap < 64` (`(64, 64, 63)`);
 * icelake_convert_utf8_to_latin1.inl.cpp:9-11 and
   icelake_convert_valid_utf8_to_latin1.inl.cpp:9-11, `_bzhi_u64` (`(64, 64, 63)`);

@@ -1,5 +1,6 @@
 #include "simdutf.h"
 
+#include <cstring>
 #include <vector>
 
 #include <tests/helpers/compiletime_conversions.h>
@@ -185,5 +186,21 @@ TEST(compile_time_convert_latin1_to_utf8_safe_with_details) {
   static_assert(result.output_count == 1);
 }
 #endif
+
+TEST(ascii_in_place) {
+  for (size_t size = 1; size <= 300; size++) {
+    std::vector<char> buffer(size);
+    std::vector<char> expected(size);
+    for (size_t i = 0; i < size; i++) {
+      buffer[i] = char('a' + i % 26);
+      expected[i] = char('a' + i % 26);
+    }
+    char *output = buffer.data();
+    ASSERT_EQUAL(
+        implementation.convert_latin1_to_utf8(buffer.data(), size, output),
+        size);
+    ASSERT_TRUE(std::memcmp(output, expected.data(), size * sizeof(char)) == 0);
+  }
+}
 
 TEST_MAIN

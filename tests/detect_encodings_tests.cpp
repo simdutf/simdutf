@@ -727,4 +727,85 @@ TEST(detect_encodings_utf8_errors_across_stride) {
 }
 #endif // !SIMDUTF_IS_BIG_ENDIAN
 
+TEST(detect_encodings_any_alignment) {
+  const auto check = [&implementation](const std::string &bytes) {
+    const size_t length = bytes.size();
+    std::vector<uint64_t> aligned(length / 8 + 2);
+    char *start = reinterpret_cast<char *>(aligned.data());
+    std::memcpy(start, bytes.data(), length);
+    const auto expected = implementation.detect_encodings(start, length);
+    const auto expected_auto =
+        implementation.autodetect_encoding(start, length);
+    for (size_t offset = 1; offset < 8; offset++) {
+      std::memcpy(start + offset, bytes.data(), length);
+      ASSERT_EQUAL(implementation.detect_encodings(start + offset, length),
+                   expected);
+      ASSERT_EQUAL(implementation.autodetect_encoding(start + offset, length),
+                   expected_auto);
+    }
+    return expected;
+  };
+  const auto utf16 = [](const std::vector<uint16_t> &units) {
+    std::string bytes;
+    for (uint16_t u : units) {
+      bytes += char(u & 0xff);
+      bytes += char(u >> 8);
+    }
+    return bytes;
+  };
+  for (size_t units = 0; units < 160; units++) {
+    check(utf16(std::vector<uint16_t>(units, 0x0041)));
+    check(utf16(std::vector<uint16_t>(units, 0x00e9)));
+  }
+  for (size_t units : {1022, 1024, 1026, 2048, 3000}) {
+    for (size_t position = 1018; position + 1 < units && position < 1030;
+         position++) {
+      std::vector<uint16_t> pair(units, 0x00e9);
+      pair[position] = 0xd83d;
+      pair[position + 1] = 0xde00;
+      ASSERT_TRUE(check(utf16(pair)) & simdutf::encoding_type::UTF16_LE);
+      std::vector<uint16_t> lone(units, 0x00e9);
+      lone[position] = 0xd83d;
+      ASSERT_FALSE(check(utf16(lone)) & simdutf::encoding_type::UTF16_LE);
+      std::vector<char32_t> wide(units, 0xe9);
+      const auto bytes = [&wide]() {
+        return std::string(reinterpret_cast<const char *>(wide.data()),
+                           wide.size() * sizeof(char32_t));
+      };
+      ASSERT_TRUE(check(bytes()) & simdutf::encoding_type::UTF32_LE);
+      wide[position] = 0x110000;
+      ASSERT_FALSE(check(bytes()) & simdutf::encoding_type::UTF32_LE);
+    }
+  }
+}
+
+TEST(autodetect_encoding_follows_detect_encodings) {
+  std::mt19937 generator(1234);
+  for (size_t trial = 0; trial < 20000; trial++) {
+    std::vector<char> bytes(4 * (generator() % 80));
+    const uint32_t kind = generator() % 3;
+    for (size_t i = 0; i < bytes.size(); i++) {
+      bytes[i] = kind == 0   ? char(generator())
+                 : kind == 1 ? char(i % 4 < 2 ? generator() : 0)
+                             : char(i % 2 == 0 ? generator() : 0xd7);
+    }
+    const int detected =
+        implementation.detect_encodings(bytes.data(), bytes.size());
+    simdutf::encoding_type expected = simdutf::encoding_type::unspecified;
+    for (auto encoding :
+         {simdutf::encoding_type::UTF32_LE, simdutf::encoding_type::UTF16_LE,
+          simdutf::encoding_type::UTF8}) {
+      if (detected & encoding) {
+        expected = encoding;
+      }
+    }
+    if (simdutf::BOM::check_bom(bytes.data(), bytes.size()) ==
+        simdutf::encoding_type::unspecified) {
+      ASSERT_EQUAL(
+          implementation.autodetect_encoding(bytes.data(), bytes.size()),
+          expected);
+    }
+  }
+}
+
 TEST_MAIN

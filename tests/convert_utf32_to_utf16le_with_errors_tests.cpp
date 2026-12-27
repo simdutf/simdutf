@@ -1,5 +1,6 @@
 #include "simdutf.h"
 
+#include <algorithm>
 #include <array>
 #include <vector>
 
@@ -211,5 +212,85 @@ TEST(compile_time_convert_utf32_to_utf16le_with_errors) {
 }
 
 #endif
+
+TEST_LOOP(convert_utf32_to_utf16_random_mixes) {
+  simdutf::tests::helpers::RandomInt percent(0, 99, seed);
+  simdutf::tests::helpers::RandomInt low(0, 0xd7ff, seed + 1);
+  simdutf::tests::helpers::RandomInt high(0xe000, 0xffff, seed + 2);
+  simdutf::tests::helpers::RandomInt pair(0x10000, 0x10ffff, seed + 3);
+  const std::array<char32_t, 4> invalid{0xd800, 0xdfff, 0x110000, 0xffffffff};
+  const auto swap = [](uint16_t x) {
+    return char16_t(uint16_t((x << 8) | (x >> 8)));
+  };
+
+  for (size_t size = 0; size <= 300; size++) {
+    std::vector<char32_t> input(size);
+    std::vector<char16_t> le;
+    std::vector<char16_t> be;
+    const int limit1 = percent();
+    const int limit2 = percent();
+    const auto push = [&](uint32_t unit) {
+      // the units are in native order here
+      const char16_t native = char16_t(unit);
+      const char16_t swapped = swap(uint16_t(unit));
+      le.push_back(SIMDUTF_IS_BIG_ENDIAN ? swapped : native);
+      be.push_back(SIMDUTF_IS_BIG_ENDIAN ? native : swapped);
+    };
+    for (size_t i = 0; i < size; i++) {
+      const int p = percent();
+      const uint32_t c = uint32_t(p < limit1   ? low()
+                                  : p < limit2 ? high()
+                                               : pair());
+      input[i] = char32_t(c);
+      if (c < 0x10000) {
+        push(c);
+      } else {
+        push(0xd800 + ((c - 0x10000) >> 10));
+        push(0xdc00 + (c & 0x3ff));
+      }
+    }
+
+    for (const bool big : {false, true}) {
+      const auto &expected = big ? be : le;
+      const auto convert = [&](char16_t *output) {
+        return big ? implementation.convert_utf32_to_utf16be(input.data(), size,
+                                                             output)
+                   : implementation.convert_utf32_to_utf16le(input.data(), size,
+                                                             output);
+      };
+      const auto convert_with_errors = [&](char16_t *output) {
+        return big ? implementation.convert_utf32_to_utf16be_with_errors(
+                         input.data(), size, output)
+                   : implementation.convert_utf32_to_utf16le_with_errors(
+                         input.data(), size, output);
+      };
+      std::vector<char16_t> output(expected.size());
+      ASSERT_EQUAL(convert(output.data()), expected.size());
+      ASSERT_TRUE(output == expected);
+
+      std::vector<char16_t> output2(expected.size());
+      auto r = convert_with_errors(output2.data());
+      ASSERT_EQUAL(r.error, simdutf::error_code::SUCCESS);
+      ASSERT_EQUAL(r.count, expected.size());
+      ASSERT_TRUE(output2 == expected);
+
+      if (size == 0) {
+        continue;
+      }
+      const size_t pos = size_t(percent()) * size / 100;
+      const char32_t bad = invalid[size % invalid.size()];
+      const char32_t saved = input[pos];
+      input[pos] = bad;
+      std::vector<char16_t> output3(
+          implementation.utf16_length_from_utf32(input.data(), size));
+      ASSERT_EQUAL(convert(output3.data()), 0);
+      r = convert_with_errors(output3.data());
+      ASSERT_EQUAL(r.error, bad > 0x10ffff ? simdutf::error_code::TOO_LARGE
+                                           : simdutf::error_code::SURROGATE);
+      ASSERT_EQUAL(r.count, pos);
+      input[pos] = saved;
+    }
+  }
+}
 
 TEST_MAIN

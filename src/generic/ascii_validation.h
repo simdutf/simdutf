@@ -48,16 +48,66 @@ simdutf_really_inline bool remainder_is_ascii(const uint8_t *buf, size_t len,
   return tail_is_ascii(buf + idx, len - idx);
 }
 
+simdutf_really_inline bool short_is_ascii(const uint8_t *p, size_t n) {
+  using vec = simd::simd8<uint8_t>;
+  constexpr size_t width = sizeof(vec);
+  if (n >= width) {
+    vec any = vec(p + n - width);
+    for (size_t i = 0; i + width < n; i += width) {
+      any |= vec(p + i);
+    }
+    return any.is_ascii();
+  }
+  return tail_is_ascii(p, n);
+}
+
+simdutf_really_inline size_t first_non_ascii(const uint8_t *p, size_t n) {
+  auto position = [](uint64_t word) {
+    uint64_t high = word & 0x8080808080808080;
+#if SIMDUTF_IS_BIG_ENDIAN
+    high = __builtin_bswap64(high);
+#endif
+    return size_t(trailing_zeroes(high)) / 8;
+  };
+  size_t i = 0;
+  for (; i + 8 <= n; i += 8) {
+    const uint64_t word = load_bytes_as<uint64_t>(p + i);
+    if (word & 0x8080808080808080) {
+      return i + position(word);
+    }
+  }
+  if (i != n && n >= 8) {
+    return n - 8 + position(load_bytes_as<uint64_t>(p + n - 8));
+  }
+  while (i < n && p[i] < 0x80) {
+    i++;
+  }
+  return i;
+}
+
+simdutf_really_inline result validate_ascii_short_with_errors(const uint8_t *p,
+                                                              size_t n) {
+  if (short_is_ascii(p, n)) {
+    return result(error_code::SUCCESS, n);
+  }
+  return result(error_code::TOO_LARGE, first_non_ascii(p, n));
+}
+
 result generic_validate_ascii_with_errors(const char *input, size_t length) {
+  if (simdutf_unlikely(length < 64)) {
+    return validate_ascii_short_with_errors(
+        reinterpret_cast<const uint8_t *>(input), length);
+  }
   buf_block_reader<64> reader(reinterpret_cast<const uint8_t *>(input), length);
   size_t count{0};
   while (reader.has_full_block()) {
     simd::simd8x64<uint8_t> in(reader.full_block());
     if (!in.is_ascii()) {
       SIMDUTF_VZEROUPPER();
-      result res = scalar::ascii::validate_with_errors(
-          reinterpret_cast<const char *>(input + count), length - count);
-      return result(res.error, count + res.count);
+      return result(
+          error_code::TOO_LARGE,
+          count + first_non_ascii(
+                      reinterpret_cast<const uint8_t *>(input + count), 64));
     }
     reader.advance();
 
@@ -68,12 +118,16 @@ result generic_validate_ascii_with_errors(const char *input, size_t length) {
     return result(error_code::SUCCESS, length);
   }
   SIMDUTF_VZEROUPPER();
-  result res = scalar::ascii::validate_with_errors(
-      reinterpret_cast<const char *>(input + count), length - count);
-  return result(res.error, count + res.count);
+  return result(
+      error_code::TOO_LARGE,
+      count + first_non_ascii(reinterpret_cast<const uint8_t *>(input + count),
+                              length - count));
 }
 
 bool generic_validate_ascii(const char *input, size_t length) {
+  if (simdutf_unlikely(length < 64)) {
+    return short_is_ascii(reinterpret_cast<const uint8_t *>(input), length);
+  }
   buf_block_reader<64> reader(reinterpret_cast<const uint8_t *>(input), length);
   while (reader.has_full_block()) {
     simd::simd8x64<uint8_t> in(reader.full_block());
