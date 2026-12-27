@@ -1,5 +1,6 @@
 #include "simdutf.h"
 
+#include <algorithm>
 #include <array>
 #include <memory>
 #include <vector>
@@ -257,5 +258,76 @@ TEST(compile_time_convert_utf32_to_utf8_with_errors) {
 }
 
 #endif
+
+TEST_LOOP(convert_utf32_to_utf8_random_mixes) {
+  simdutf::tests::helpers::RandomInt percent(0, 99, seed);
+  simdutf::tests::helpers::RandomInt ascii(0, 0x7f, seed + 1);
+  simdutf::tests::helpers::RandomInt two(0x80, 0x7ff, seed + 2);
+  simdutf::tests::helpers::RandomInt three(0xe000, 0xffff, seed + 3);
+  simdutf::tests::helpers::RandomInt four(0x10000, 0x10ffff, seed + 4);
+  const std::array<char32_t, 4> invalid{0xd800, 0xdfff, 0x110000, 0xffffffff};
+
+  for (size_t size = 0; size <= 300; size++) {
+    std::vector<char32_t> input(size);
+    std::vector<char> expected;
+    const int limit1 = percent();
+    const int limit2 = percent();
+    const int limit3 = percent();
+    for (size_t i = 0; i < size; i++) {
+      const int p = percent();
+      const uint32_t c = uint32_t(p < limit1   ? ascii()
+                                  : p < limit2 ? two()
+                                  : p < limit3 ? three()
+                                               : four());
+      input[i] = char32_t(c);
+      if (c < 0x80) {
+        expected.push_back(char(c));
+      } else {
+        if (c < 0x800) {
+          expected.push_back(char(0xc0 | (c >> 6)));
+        } else {
+          if (c < 0x10000) {
+            expected.push_back(char(0xe0 | (c >> 12)));
+          } else {
+            expected.push_back(char(0xf0 | (c >> 18)));
+            expected.push_back(char(0x80 | ((c >> 12) & 0x3f)));
+          }
+          expected.push_back(char(0x80 | ((c >> 6) & 0x3f)));
+        }
+        expected.push_back(char(0x80 | (c & 0x3f)));
+      }
+    }
+
+    std::vector<char> output(expected.size());
+    ASSERT_EQUAL(
+        implementation.convert_utf32_to_utf8(input.data(), size, output.data()),
+        expected.size());
+    ASSERT_TRUE(output == expected);
+
+    std::vector<char> output2(expected.size());
+    auto r = implementation.convert_utf32_to_utf8_with_errors(
+        input.data(), size, output2.data());
+    ASSERT_EQUAL(r.error, simdutf::error_code::SUCCESS);
+    ASSERT_EQUAL(r.count, expected.size());
+    ASSERT_TRUE(output2 == expected);
+
+    if (size == 0) {
+      continue;
+    }
+    const size_t pos = size_t(percent()) * size / 100;
+    const char32_t bad = invalid[size % invalid.size()];
+    input[pos] = bad;
+    std::vector<char> output3(
+        implementation.utf8_length_from_utf32(input.data(), size));
+    ASSERT_EQUAL(implementation.convert_utf32_to_utf8(input.data(), size,
+                                                      output3.data()),
+                 0);
+    r = implementation.convert_utf32_to_utf8_with_errors(input.data(), size,
+                                                         output3.data());
+    ASSERT_EQUAL(r.error, bad > 0x10ffff ? simdutf::error_code::TOO_LARGE
+                                         : simdutf::error_code::SURROGATE);
+    ASSERT_EQUAL(r.count, pos);
+  }
+}
 
 TEST_MAIN

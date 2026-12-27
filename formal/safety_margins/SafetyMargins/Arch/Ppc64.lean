@@ -141,7 +141,7 @@ theorem cur_utf32to16 : utf32to16.all (Iter.ok (need 8 0 false)) = true := by de
 
 /-! ## change_endianness_utf16 -/
 
-/-- src/generic/utf16/change_endianness.h:10, `pos < size / 32 * 32`:
+/-- src/generic/utf16/change_endianness.h:66, `pos < size / 32 * 32`:
 `simd16x32::store` writes 4 x 8 units = 32 for 32. -/
 def changeEndianness : List Iter :=
   [{ consumed := 32, stores := [.rel 0 8, .rel 8 8, .rel 16 8, .rel 24 8] }]
@@ -201,19 +201,19 @@ theorem utf16to32_safe (choose : List Nat → Iter)
 
 /-! ## UTF-8 sources: dynamic margin `K`
 
-src/generic/utf8_to_utf16/utf8_to_utf16.h:225/:331,
-src/generic/utf8_to_utf32/utf8_to_utf32.h:194/:292,
-src/generic/utf8_to_latin1/utf8_to_latin1.h:198 and :276,
-src/generic/utf8_to_latin1/valid_utf8_to_latin1.h:31 (the header
+src/generic/utf8_to_utf16/utf8_to_utf16.h:418/:535,
+src/generic/utf8_to_utf32/utf8_to_utf32.h:222/:323,
+src/generic/utf8_to_latin1/utf8_to_latin1.h:404 and :492,
+src/generic/utf8_to_latin1/valid_utf8_to_latin1.h:37 (the header
 constants: 4 for UTF-16, 3 for UTF-32, 8 or 4 for Latin-1). 1-byte/2-byte
 blocks go to the block kernel (`Block12`), all that the Latin-1 decoder has;
 the other blocks call the ppc64 `convert_masked_utf8_to_*`. Pairs are `(stored, produced + 1)`
 (`Utf8.MPath`); exact paths are omitted. The 64-byte ASCII stores and
 `convert_ascii_tail` write 1 unit per ASCII byte. -/
 
-/-- src/ppc64/ppc64_convert_utf8_to_utf16.cpp: `0xfff` (:70-76, 16 stored, 12
-produced), `0x924` (:97-124, 8 stored by `pack(composed, composed)`, 4),
-`idx < 64` (:133-157, 8, 6), `idx < 145` (:158-180, 8, 4). `0xaaaa` (8, 8) and
+/-- src/ppc64/ppc64_convert_utf8_to_utf16.cpp: `0xfff` (:82-88, 16 stored, 12
+produced), `0x924` (:109-136, 8 stored by `pack(composed, composed)`, 4),
+`idx < 64` (:145-169, 8, 6), `idx < 145` (:170-192, 8, 4). `0xaaaa` (8, 8) and
 `idx < 209` (scalar, a pair only when the lead byte is `≥ 0xF0`, see
 `ppc_surrogate_lead`) are exact. -/
 def ppc_utf16 : List MPath := [⟨16, 13⟩, ⟨8, 5⟩, ⟨8, 7⟩, ⟨8, 5⟩]
@@ -225,7 +225,7 @@ theorem K_ppc_utf16 : okK 3 ppc_utf16 = true ∧ okK 2 ppc_utf16 = false := by d
 theorem K_ppc_utf32 : okK 3 ppc_utf32 = true ∧ okK 2 ppc_utf32 = false := by decide
 
 set_option maxRecDepth 100000 in
-/-- The `idx < 209` UTF-16 path (ppc64_convert_utf8_to_utf16.cpp:181-251) emits a surrogate pair when
+/-- The `idx < 209` UTF-16 path (ppc64_convert_utf8_to_utf16.cpp:193-263) emits a surrogate pair when
 `composed > 0x3c00000`. With the lead byte in the top byte of `perm` and every
 other field at its maximum, a lead byte `< 0xF0` keeps `composed ≤ 0x3BFFFFF`:
 so a pair (weight 2) is only produced from a lead byte that
@@ -237,8 +237,8 @@ theorem ppc_surrogate_lead :
 
 /-! ## `convert_valid`
 
-src/generic/utf8_to_utf16/valid_utf8_to_utf16.h:20 and
-src/generic/utf8_to_utf32/valid_utf8_to_utf32.h:15-19 use a fixed margin of 12
+src/generic/utf8_to_utf16/valid_utf8_to_utf16.h:28 and
+src/generic/utf8_to_utf32/valid_utf8_to_utf32.h:22-26 use a fixed margin of 12
 on POWER. For valid input the overshoot of a call is at most 4 units, and the
 1-byte/2-byte block sets the UTF-16 margin: `ValidMargin.valid_utf16_safe`,
 `ValidMargin.valid_utf32_safe`; 11 fails (`ValidMargin.fix16_block`,

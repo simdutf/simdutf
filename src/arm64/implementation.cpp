@@ -3,6 +3,9 @@
   #include "generic/base64_lines.h"
 #endif // SIMDUTF_FEATURE_BASE64
 #include "simdutf/implementation.h"
+#if SIMDUTF_FEATURE_UTF8
+  #include "generic/utf8/load_tail.h"
+#endif // SIMDUTF_FEATURE_UTF8
 namespace simdutf {
 namespace SIMDUTF_IMPLEMENTATION {
 namespace {
@@ -108,12 +111,12 @@ convert_utf8_1_to_2_byte_to_utf16(uint8x16_t in, size_t shufutf8_idx) {
 #endif // SIMDUTF_FEATURE_UTF8 && (SIMDUTF_FEATURE_UTF16 ||
        // SIMDUTF_FEATURE_UTF32)
 
-#if SIMDUTF_FEATURE_UTF16
-  #include "arm64/arm_utf16fix.cpp"
-#endif // SIMDUTF_FEATURE_UTF16
 #if SIMDUTF_FEATURE_UTF16 || SIMDUTF_FEATURE_DETECT_ENCODING
   #include "arm64/arm_validate_utf16.cpp"
 #endif // SIMDUTF_FEATURE_UTF16 || SIMDUTF_FEATURE_DETECT_ENCODING
+#if SIMDUTF_FEATURE_UTF16
+  #include "arm64/arm_utf16fix.cpp"
+#endif // SIMDUTF_FEATURE_UTF16
 #if SIMDUTF_FEATURE_UTF32 || SIMDUTF_FEATURE_DETECT_ENCODING
   #include "arm64/arm_validate_utf32le.cpp"
 #endif // SIMDUTF_FEATURE_UTF32 || SIMDUTF_FEATURE_DETECT_ENCODING
@@ -168,9 +171,15 @@ convert_utf8_1_to_2_byte_to_utf16(uint8x16_t in, size_t shufutf8_idx) {
 } // namespace simdutf
 
 #include "generic/buf_block_reader.h"
+#if SIMDUTF_FEATURE_UTF32
+  #include "generic/utf32_short.h"
+#endif // SIMDUTF_FEATURE_UTF32
 #if SIMDUTF_FEATURE_UTF8 || SIMDUTF_FEATURE_DETECT_ENCODING
   #include "generic/utf8_validation/utf8_lookup4_algorithm.h"
+  #include "generic/utf8_validation/utf8_short.h"
   #include "generic/utf8_validation/utf8_validator.h"
+  #include "arm64/arm_utf8_vector_ops.h"
+  #include "generic/utf8_validation/utf8_run_validator.h"
 #endif // SIMDUTF_FEATURE_UTF8 || SIMDUTF_FEATURE_DETECT_ENCODING
 #if SIMDUTF_FEATURE_UTF8
   // needs utf8_checker and buf_block_reader, hence included after the generic
@@ -181,6 +190,10 @@ convert_utf8_1_to_2_byte_to_utf16(uint8x16_t in, size_t shufutf8_idx) {
 #if SIMDUTF_FEATURE_ASCII
   #include "generic/ascii_validation.h"
 #endif // SIMDUTF_FEATURE_ASCII
+#if SIMDUTF_FEATURE_UTF8
+  #include "generic/utf8/short_input.h"
+#endif // SIMDUTF_FEATURE_UTF8
+
 #if SIMDUTF_FEATURE_UTF8 && SIMDUTF_FEATURE_UTF16
   // transcoding from UTF-8 to UTF-16
   #include "generic/utf8_to_utf16/utf8_to_utf16.h"
@@ -195,6 +208,7 @@ convert_utf8_1_to_2_byte_to_utf16(uint8x16_t in, size_t shufutf8_idx) {
 // other functions
 #if SIMDUTF_FEATURE_UTF16
   #include "generic/utf16.h"
+  #include "generic/utf16/change_endianness.h"
 #endif // SIMDUTF_FEATURE_UTF16
 #if SIMDUTF_FEATURE_UTF8
   #include "generic/utf8.h"
@@ -242,13 +256,12 @@ implementation::detect_encodings(const char *input,
     out |= encoding_type::UTF8;
   }
   if ((length % 2) == 0) {
-    if (validate_utf16le(reinterpret_cast<const char16_t *>(input),
-                         length / 2)) {
+    if (validate_unaligned_utf16le(*this, input, length / 2)) {
       out |= encoding_type::UTF16_LE;
     }
   }
   if ((length % 4) == 0) {
-    if (validate_utf32(reinterpret_cast<const char32_t *>(input), length / 4)) {
+    if (validate_unaligned_utf32(*this, input, length / 4)) {
       out |= encoding_type::UTF32_LE;
     }
   }
@@ -262,6 +275,9 @@ implementation::detect_encodings(const char *input,
 #if SIMDUTF_FEATURE_UTF8 || SIMDUTF_FEATURE_DETECT_ENCODING
 simdutf_warn_unused bool
 implementation::validate_utf8(const char *buf, size_t len) const noexcept {
+  if (len >= utf8_validation::run_validator::min_length) {
+    return utf8_validation::run_validator::validate(buf, len);
+  }
   return arm64::utf8_validation::generic_validate_utf8(buf, len);
 }
 #endif // SIMDUTF_FEATURE_UTF8 || SIMDUTF_FEATURE_DETECT_ENCODING
@@ -269,6 +285,9 @@ implementation::validate_utf8(const char *buf, size_t len) const noexcept {
 #if SIMDUTF_FEATURE_UTF8
 simdutf_warn_unused result implementation::validate_utf8_with_errors(
     const char *buf, size_t len) const noexcept {
+  if (len >= utf8_validation::run_validator::min_length) {
+    return utf8_validation::run_validator::validate_with_errors(buf, len);
+  }
   return arm64::utf8_validation::generic_validate_utf8_with_errors(buf, len);
 }
 #endif // SIMDUTF_FEATURE_UTF8
@@ -435,7 +454,7 @@ simdutf_warn_unused size_t implementation::convert_latin1_to_utf8(
   size_t converted_chars = ret.second - utf8_output;
 
   if (ret.first != buf + len) {
-    const size_t scalar_converted_chars = scalar::latin1_to_utf8::convert(
+    const size_t scalar_converted_chars = scalar::latin1_to_utf8::convert_tail(
         ret.first, len - (ret.first - buf), ret.second);
     converted_chars += scalar_converted_chars;
   }
@@ -451,7 +470,7 @@ simdutf_warn_unused size_t implementation::convert_latin1_to_utf16le(
   size_t converted_chars = ret.second - utf16_output;
   if (ret.first != buf + len) {
     const size_t scalar_converted_chars =
-        scalar::latin1_to_utf16::convert<endianness::LITTLE>(
+        scalar::latin1_to_utf16::convert_tail<endianness::LITTLE>(
             ret.first, len - (ret.first - buf), ret.second);
     converted_chars += scalar_converted_chars;
   }
@@ -465,7 +484,7 @@ simdutf_warn_unused size_t implementation::convert_latin1_to_utf16be(
   size_t converted_chars = ret.second - utf16_output;
   if (ret.first != buf + len) {
     const size_t scalar_converted_chars =
-        scalar::latin1_to_utf16::convert<endianness::BIG>(
+        scalar::latin1_to_utf16::convert_tail<endianness::BIG>(
             ret.first, len - (ret.first - buf), ret.second);
     converted_chars += scalar_converted_chars;
   }
@@ -480,7 +499,7 @@ simdutf_warn_unused size_t implementation::convert_latin1_to_utf32(
       arm_convert_latin1_to_utf32(buf, len, utf32_output);
   size_t converted_chars = ret.second - utf32_output;
   if (ret.first != buf + len) {
-    const size_t scalar_converted_chars = scalar::latin1_to_utf32::convert(
+    const size_t scalar_converted_chars = scalar::latin1_to_utf32::convert_tail(
         ret.first, len - (ret.first - buf), ret.second);
     converted_chars += scalar_converted_chars;
   }
@@ -581,7 +600,7 @@ simdutf_warn_unused size_t implementation::convert_utf16le_to_latin1(
 
   if (ret.first != buf + len) {
     const size_t scalar_saved_bytes =
-        scalar::utf16_to_latin1::convert<endianness::LITTLE>(
+        scalar::utf16_short::to_latin1<endianness::LITTLE>(
             ret.first, len - (ret.first - buf), ret.second);
     if (scalar_saved_bytes == 0) {
       return 0;
@@ -602,7 +621,7 @@ simdutf_warn_unused size_t implementation::convert_utf16be_to_latin1(
 
   if (ret.first != buf + len) {
     const size_t scalar_saved_bytes =
-        scalar::utf16_to_latin1::convert<endianness::BIG>(
+        scalar::utf16_short::to_latin1<endianness::BIG>(
             ret.first, len - (ret.first - buf), ret.second);
     if (scalar_saved_bytes == 0) {
       return 0;
@@ -690,7 +709,7 @@ simdutf_warn_unused size_t implementation::convert_utf16le_to_utf8(
   size_t saved_bytes = ret.second - utf8_output;
   if (ret.first != buf + len) {
     const size_t scalar_saved_bytes =
-        scalar::utf16_to_utf8::convert<endianness::LITTLE>(
+        scalar::utf16_short::to_utf8<endianness::LITTLE>(
             ret.first, len - (ret.first - buf), ret.second);
     if (scalar_saved_bytes == 0) {
       return 0;
@@ -710,7 +729,7 @@ simdutf_warn_unused size_t implementation::convert_utf16be_to_utf8(
   size_t saved_bytes = ret.second - utf8_output;
   if (ret.first != buf + len) {
     const size_t scalar_saved_bytes =
-        scalar::utf16_to_utf8::convert<endianness::BIG>(
+        scalar::utf16_short::to_utf8<endianness::BIG>(
             ret.first, len - (ret.first - buf), ret.second);
     if (scalar_saved_bytes == 0) {
       return 0;
@@ -776,12 +795,8 @@ simdutf_warn_unused size_t implementation::convert_utf32_to_utf8(
   }
   size_t saved_bytes = ret.second - utf8_output;
   if (ret.first != buf + len) {
-    const size_t scalar_saved_bytes = scalar::utf32_to_utf8::convert(
-        ret.first, len - (ret.first - buf), ret.second);
-    if (scalar_saved_bytes == 0) {
-      return 0;
-    }
-    saved_bytes += scalar_saved_bytes;
+    return utf32_short::to_utf8(ret.first, len - (ret.first - buf), ret.second,
+                                saved_bytes);
   }
   return saved_bytes;
 }
@@ -921,12 +936,8 @@ simdutf_warn_unused size_t implementation::convert_utf32_to_latin1(
   size_t saved_bytes = ret.second - latin1_output;
 
   if (ret.first != buf + len) {
-    const size_t scalar_saved_bytes = scalar::utf32_to_latin1::convert(
-        ret.first, len - (ret.first - buf), ret.second);
-    if (scalar_saved_bytes == 0) {
-      return 0;
-    }
-    saved_bytes += scalar_saved_bytes;
+    return utf32_short::to_latin1(ret.first, len - (ret.first - buf),
+                                  ret.second, saved_bytes);
   }
   return saved_bytes;
 }
@@ -965,9 +976,8 @@ simdutf_warn_unused size_t implementation::convert_valid_utf32_to_latin1(
   size_t saved_bytes = ret.second - latin1_output;
 
   if (ret.first != buf + len) {
-    const size_t scalar_saved_bytes = scalar::utf32_to_latin1::convert_valid(
-        ret.first, len - (ret.first - buf), ret.second);
-    saved_bytes += scalar_saved_bytes;
+    return utf32_short::to_latin1(ret.first, len - (ret.first - buf),
+                                  ret.second, saved_bytes);
   }
   return saved_bytes;
 }
@@ -991,13 +1001,8 @@ simdutf_warn_unused size_t implementation::convert_utf32_to_utf16le(
   }
   size_t saved_bytes = ret.second - utf16_output;
   if (ret.first != buf + len) {
-    const size_t scalar_saved_bytes =
-        scalar::utf32_to_utf16::convert<endianness::LITTLE>(
-            ret.first, len - (ret.first - buf), ret.second);
-    if (scalar_saved_bytes == 0) {
-      return 0;
-    }
-    saved_bytes += scalar_saved_bytes;
+    return utf32_short::to_utf16<endianness::LITTLE>(
+        ret.first, len - (ret.first - buf), ret.second, saved_bytes);
   }
   return saved_bytes;
 }
@@ -1011,13 +1016,8 @@ simdutf_warn_unused size_t implementation::convert_utf32_to_utf16be(
   }
   size_t saved_bytes = ret.second - utf16_output;
   if (ret.first != buf + len) {
-    const size_t scalar_saved_bytes =
-        scalar::utf32_to_utf16::convert<endianness::BIG>(
-            ret.first, len - (ret.first - buf), ret.second);
-    if (scalar_saved_bytes == 0) {
-      return 0;
-    }
-    saved_bytes += scalar_saved_bytes;
+    return utf32_short::to_utf16<endianness::BIG>(
+        ret.first, len - (ret.first - buf), ret.second, saved_bytes);
   }
   return saved_bytes;
 }
@@ -1161,7 +1161,14 @@ implementation::count_utf8(const char *input, size_t length) const noexcept {
     count +=
         (chunk_end - (pos - blocks * 16)) - size_t(-int(vaddlvq_s8(total)));
   }
-  return count + scalar::utf8::count_code_points(input + pos, length - pos);
+  if (pos != length) {
+    if (length < 16) {
+      return utf8::swar_tail(input, length, utf8::swar_count_code_points);
+    }
+    const int8x16_t tail = utf8::load_tail(input, length, pos);
+    count += vaddvq_u8(vshrq_n_u8(vcgtq_s8(tail, cont_threshold), 7));
+  }
+  return count;
 }
 simdutf_warn_unused utf8_result implementation::validate_utf8_with_counts(
     const char *buf, size_t len) const noexcept {
@@ -1261,10 +1268,9 @@ simdutf_warn_unused size_t implementation::utf8_length_from_latin1(
     const uint8x16_t withhighbit = vcgeq_u8(vld1q_u8(data), vdupq_n_u8(0x80));
     result += size_t(-int(vaddvq_s8(vreinterpretq_s8_u8(withhighbit))));
   }
-  for (; data < end; data++) {
-    result += (*data >> 7);
-  }
-  return result;
+  return result - size_t(end - data) +
+         scalar::latin1::utf8_length_from_latin1(
+             reinterpret_cast<const char *>(data), size_t(end - data));
 }
 #endif // SIMDUTF_FEATURE_UTF8 && SIMDUTF_FEATURE_LATIN1
 
@@ -1386,6 +1392,14 @@ simdutf_warn_unused size_t implementation::utf16_length_from_utf32(
     }
     count += (chunk_end - (pos - blocks * 4)) + vaddlvq_u32(acc1) +
              vaddlvq_u32(acc2) + vaddlvq_u32(acc3) + vaddlvq_u32(acc4);
+  }
+  if (pos != length && length >= 4) {
+    const uint32x4_t in =
+        vld1q_u32(reinterpret_cast<const uint32_t *>(input + length - 4));
+    const uint64_t above = vget_lane_u64(
+        vreinterpret_u64_u16(vmovn_u32(vcgtq_u32(in, v_ffff))), 0);
+    const size_t rem = length - pos;
+    return count + rem + count_ones(above >> (64 - 16 * rem)) / 16;
   }
   return count +
          scalar::utf32::utf16_length_from_utf32(input + pos, length - pos);

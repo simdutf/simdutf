@@ -201,7 +201,7 @@ first byte of code point `j`. -/
 def w16 (b : Nat) : Nat := if 0x80 ≤ b ∧ b < 0xC0 then 0 else if 0xF0 ≤ b then 2 else 1
 
 /-- The 32-bit value assembled per lane by the `idx < 209` path of
-westmere, haswell (src/haswell/avx2_convert_utf8_to_utf16.cpp:174-193) and
+westmere, haswell (src/haswell/avx2_convert_utf8_to_utf16.cpp:184-203) and
 ppc64. -/
 def composed (perm : Nat) : Nat :=
   let ascii := perm &&& 0x7f

@@ -56,6 +56,16 @@ simdutf_really_inline bool validate(const char32_t *input, size_t size) {
     input += N;
   }
 
+  if (size >= N) {
+    auto in = vector_u32(end - N);
+    if constexpr (!match_system(endianness::BIG)) {
+      in.swap_bytes();
+    }
+    currentmax = max(currentmax, in);
+    currentoffsetmax = max(currentoffsetmax, in + offset);
+    return !has_error();
+  }
+
   if (has_error()) {
     return false;
   }
@@ -145,6 +155,18 @@ simdutf_really_inline result validate_with_errors(const char32_t *input,
     }
 
     input += N;
+  }
+
+  {
+    auto in = vector_u32(end - N);
+    if constexpr (!match_system(endianness::BIG)) {
+      in.swap_bytes();
+    }
+    const auto bad =
+        (in > standardmax_inclusive) | ((in + offset) > standardoffsetmax);
+    if (!bad.any()) {
+      return result(error_code::SUCCESS, size);
+    }
   }
 
   const size_t consumed = input - start;

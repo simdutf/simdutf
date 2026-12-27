@@ -5016,6 +5016,106 @@ TEST(base64_tc39_read_includes_trailing_whitespace) {
   }
 }
 
+namespace {
+template <typename char_type>
+size_t reference_binary_length(const std::vector<char_type> &input) {
+  using value_type =
+      typename std::conditional<sizeof(char_type) == 1, int8_t, uint16_t>::type;
+  size_t count = 0;
+  for (char_type c : input) {
+    count += value_type(c) > 0x20;
+  }
+  size_t padding = 0;
+  for (size_t i = input.size(); i > 0 && padding < 2; i--) {
+    if (input[i - 1] == '=') {
+      padding++;
+    } else if (value_type(input[i - 1]) > 0x20) {
+      break;
+    }
+  }
+  return (count - padding) * 3 / 4;
+}
+
+template <typename char_type>
+void check_binary_length_any_input(
+    const simdutf::implementation &implementation) {
+  std::mt19937 generator(1234);
+  const uint32_t special[] = {0,    ' ',    '!',    '=',    0x7f,  0x80,
+                              0xff, 0x7fff, 0x8000, 0x8141, 0xffff};
+  for (size_t length = 0; length < 1300; length += length < 300 ? 1 : 37) {
+    for (size_t trial = 0; trial < 8; trial++) {
+      std::vector<char_type> input(length);
+      for (auto &c : input) {
+        c = char_type(trial < 4   ? special[generator() % 11]
+                      : trial < 7 ? generator()
+                                  : 0x8181);
+      }
+      ASSERT_EQUAL(
+          implementation.binary_length_from_base64(input.data(), length),
+          reference_binary_length(input));
+      ASSERT_EQUAL(simdutf::scalar::base64::binary_length_from_base64(
+                       input.data(), length),
+                   reference_binary_length(input));
+    }
+  }
+}
+
+template <typename char_type>
+void check_garbage_padding_partial(
+    const simdutf::implementation &implementation) {
+  for (const auto options : {simdutf::base64_default_accept_garbage,
+                             simdutf::base64_url_accept_garbage,
+                             simdutf::base64_default_or_url_accept_garbage}) {
+    for (size_t groups : {0, 1, 5, 16, 21, 40, 100}) {
+      for (const std::string end :
+           {"QQ==", "QUI=", "QQ=", "Q Q = =", "Q!Q==", "Q=", "=",
+            "QUJD=", "QQ==QUJD", "QUI=QUJD"}) {
+        std::string text;
+        for (size_t i = 0; i < groups; i++) {
+          text += "QUJD";
+        }
+        text += end;
+        const std::vector<char_type> input(text.begin(), text.end());
+        std::vector<char> expected(text.size()), output(text.size());
+        const auto loose = implementation.base64_to_binary_details(
+            input.data(), input.size(), expected.data(), options,
+            simdutf::loose);
+        const auto partial = implementation.base64_to_binary_details(
+            input.data(), input.size(), output.data(), options,
+            simdutf::stop_before_partial);
+        ASSERT_EQUAL(loose.error, simdutf::error_code::SUCCESS);
+        ASSERT_EQUAL(partial.error, simdutf::error_code::SUCCESS);
+        ASSERT_EQUAL(partial.input_count, loose.input_count);
+        ASSERT_EQUAL(partial.output_count, loose.output_count);
+        ASSERT_TRUE(output == expected);
+        for (size_t extra = 0; extra < 3; extra++) {
+          size_t written = loose.output_count + extra;
+          std::vector<char> safe(written + 1);
+          const auto r = simdutf::base64_to_binary_safe(
+              input.data(), input.size(), safe.data(), written, options,
+              simdutf::stop_before_partial);
+          ASSERT_EQUAL(r.error, simdutf::error_code::SUCCESS);
+          ASSERT_EQUAL(r.count, loose.input_count);
+          ASSERT_EQUAL(written, loose.output_count);
+          ASSERT_TRUE(std::equal(safe.begin(), safe.begin() + written,
+                                 expected.begin()));
+        }
+      }
+    }
+  }
+}
+} // namespace
+
+TEST(binary_length_from_base64_any_input) {
+  check_binary_length_any_input<char>(implementation);
+  check_binary_length_any_input<char16_t>(implementation);
+}
+
+TEST(base64_garbage_padding_stop_before_partial) {
+  check_garbage_padding_partial<char>(implementation);
+  check_garbage_padding_partial<char16_t>(implementation);
+}
+
 int main(int argc, char *argv[]) {
   const auto cmdline = simdutf::test::CommandLine::parse(argc, argv);
   seed = cmdline.seed;

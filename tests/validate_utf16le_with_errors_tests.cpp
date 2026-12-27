@@ -2,12 +2,42 @@
 
 #include <array>
 #include <fstream>
+#include <vector>
 
 #include <tests/helpers/fixed_string.h>
 #include <tests/helpers/random_utf16.h>
 #include <tests/helpers/test.h>
 #include <tests/helpers/utf16.h>
 #include <tests/helpers/utf16_surrogate_cases.h>
+
+// Lengths below one vector, and one unit past a vector. A surrogate must
+// not make the kernel report that it checked nothing, and one leftover
+// unit must keep the same error position.
+TEST(validate_utf16le_short_prefix_and_one_unit_tail) {
+  for (size_t len = 1; len <= 48; len++) {
+    std::vector<char16_t> words(len, to_utf16le(char16_t('a')));
+    simdutf::result res =
+        implementation.validate_utf16le_with_errors(words.data(), len);
+    ASSERT_EQUAL(res.error, simdutf::error_code::SUCCESS);
+    ASSERT_EQUAL(res.count, len);
+    ASSERT_TRUE(implementation.validate_utf16le(words.data(), len));
+
+    words.back() = to_utf16le(char16_t(0xD800));
+    res = implementation.validate_utf16le_with_errors(words.data(), len);
+    ASSERT_EQUAL(res.error, simdutf::error_code::SURROGATE);
+    ASSERT_EQUAL(res.count, len - 1);
+    ASSERT_FALSE(implementation.validate_utf16le(words.data(), len));
+
+    if (len >= 2) {
+      words[len - 2] = to_utf16le(char16_t(0xD83D));
+      words[len - 1] = to_utf16le(char16_t(0xDE00));
+      res = implementation.validate_utf16le_with_errors(words.data(), len);
+      ASSERT_EQUAL(res.error, simdutf::error_code::SUCCESS);
+      ASSERT_EQUAL(res.count, len);
+      ASSERT_TRUE(implementation.validate_utf16le(words.data(), len));
+    }
+  }
+}
 
 TEST_LOOP(
     validate_utf16le_with_errors_returns_success_for_valid_input_single_words) {

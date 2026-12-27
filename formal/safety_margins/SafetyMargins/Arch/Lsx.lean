@@ -48,7 +48,7 @@ def utf32to16 : List Iter := [{ consumed := 8, stores := [.rel 0 8] }] ++ scalar
 theorem m_utf32to16 : optimalMargin 8 false utf32to16 = 0 := by decide
 theorem cur_utf32to16 : utf32to16.all (Iter.ok (need 8 0 false)) = true := by decide
 
-/-- src/generic/utf16/change_endianness.h:10, `pos < size / 32 * 32`: one
+/-- src/generic/utf16/change_endianness.h:66, `pos < size / 32 * 32`: one
 `simd16x32` store of 32 units per 32 units. -/
 def changeEndianness : List Iter := [{ consumed := 32, stores := [.rel 0 32] }]
 
@@ -146,11 +146,11 @@ theorem utf16to32_safe (choose : List Nat → Iter)
 Pairs `(stored, produced + 1)`; paths storing exactly what they produce are
 listed with `f = s + 1` where kept, and need `K ≥ 0`. -/
 
-/-- src/lsx/lsx_convert_utf8_to_utf16.cpp: `0x924` (:70, 8 stored, 4 produced),
-`idx < 145` (:119, 8, 4), `0xAAAA` (:85, 8, 6), `idx < 64` (:107, 8, 6). The
-ASCII path (:58, 16, 16), `0x888` (:167, `memcpy` 12 bytes = 6, after the lead
-check, else `return 12` with no store) and `idx < 209` (:231, scalar, exact)
-are exact; `else return 12` (:323) stores nothing. Same list as
+/-- src/lsx/lsx_convert_utf8_to_utf16.cpp: `0x924` (:82, 8 stored, 4 produced),
+`idx < 145` (:131, 8, 4), `0xAAAA` (:97, 8, 6), `idx < 64` (:119, 8, 6). The
+ASCII path (:70, 16, 16), `0x888` (:179, `memcpy` 12 bytes = 6, after the lead
+check, else `return 12` with no store) and `idx < 209` (:243, scalar, exact)
+are exact; `else return 12` (:335) stores nothing. Same list as
 `Utf8.la_utf16`; `Utf8.la_924_tight` gives an input on which `K = 2`
 overflows. -/
 def utf8to16 : List MPath := [⟨8, 5⟩, ⟨8, 5⟩, ⟨8, 7⟩, ⟨8, 7⟩, ⟨16, 17⟩, ⟨6, 7⟩]
@@ -168,12 +168,12 @@ theorem curK_utf8to32 : okK 3 utf8to32 = true := by decide
 
 /-! ## `convert_valid` on valid input
 
-src/generic/utf8_to_utf32/valid_utf8_to_utf32.h:15-19 uses fixed margin 4 on
+src/generic/utf8_to_utf32/valid_utf8_to_utf32.h:22-26 uses fixed margin 4 on
 LoongArch. On `0xaaa` and `idx < 64` the lsx
 kernel stores 8 units and produces 6, a deficit of 2, so the stores need
 margin 4 (`ValidMargin.fix32_la` for 3). UTF-16 has deficit 4 and fixed margin
 12, for the 1-byte/2-byte block
-(src/generic/utf8_to_utf16/valid_utf8_to_utf16.h:20). `ValidMargin` proves them
+(src/generic/utf8_to_utf16/valid_utf8_to_utf16.h:28). `ValidMargin` proves them
 (`ValidMargin.valid_utf32_safe`, `ValidMargin.valid_utf16_safe`,
 `ValidMargin.fix16_block`). -/
 

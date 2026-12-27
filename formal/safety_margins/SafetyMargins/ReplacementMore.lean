@@ -753,7 +753,7 @@ structure VRes where
 
 /-- The contract a validator must meet for `lenRepl_eq`. The scalar one meets it
 (`scalarV_spec`). For the vector `validate_utf8_with_counts`
-(src/generic/utf8_validation/utf8_validator.h:142-189 for westmere, haswell,
+(src/generic/utf8_validation/utf8_validator.h:153-200 for westmere, haswell,
 ppc64, lsx, lasx; src/arm64/arm_validate_utf8_with_counts.cpp:54; icelake
 and rvv in their implementation.cpp) it is assumed. -/
 def VSpec (V : List Nat → VRes) : Prop :=
@@ -1049,13 +1049,13 @@ endianness (applied to the loaded vectors and to the scalar reads alike).
 `size_t` sums are `Nat`. -/
 
 /-- Lane `min(input & 0xff80, 1)`,
-src/generic/utf16/utf8_length_from_utf16_bytemask.h:127. -/
+src/generic/utf16/utf8_length_from_utf16_bytemask.h:151. -/
 def c0 (u : Nat) : Nat := min (u &&& 0xff80) 1
-/-- Lane `min(input & 0xf800, 1)` (:130). -/
+/-- Lane `min(input & 0xf800, 1)` (:154). -/
 def c1 (u : Nat) : Nat := min (u &&& 0xf800) 1
-/-- Lane `(input & 0xf800) == 0xd800` (:124). -/
+/-- Lane `(input & 0xf800) == 0xd800` (:148). -/
 def surM (u : Nat) : Bool := u &&& 0xf800 == 0xd800
-/-- `vector_u16(is_surrogate)`: 0xFFFF on a surrogate (:134). -/
+/-- `vector_u16(is_surrogate)`: 0xFFFF on a surrogate (:158). -/
 def vsur (u : Nat) : Nat := if surM u then 0xFFFF else 0
 
 /-- The lane facts, per 16-bit value. -/
@@ -1111,7 +1111,7 @@ theorem sumTo_le (f : Nat → Nat) (c m : Nat) (h : ∀ i, i < m → f i ≤ c) 
     have := ih (fun i hi => h i (by omega)); have := h m (by omega)
     simp only [sumTo, Nat.succ_mul]; omega
 
-/-- `illseq` of a lane, `is_high(u) xor is_low(v)`, as 0/1 (:144-150). -/
+/-- `illseq` of a lane, `is_high(u) xor is_low(v)`, as 0/1 (:168-174). -/
 def illvB (u v : Nat) : Nat := if isHigh u != isLow v then 1 else 0
 
 section
@@ -1246,7 +1246,7 @@ def loM (v : Nat) : Nat := if v &&& 0xfc00 == 0xdc00 then 0xFFFF else 0
 def illM (u v : Nat) : Nat := min (hiM u ^^^ loM v) 1
 
 /-- The state of the loop of `utf8_length_from_utf16_with_replacement`
-(src/generic/utf16/utf8_length_from_utf16_bytemask.h:87-194): the lanes of
+(src/generic/utf16/utf8_length_from_utf16_bytemask.h:111-218): the lanes of
 `v_count` and `v_mismatched_count` (as functions of the lane index),
 `count`, `mismatched_count`, `iteration`. -/
 structure BM where
@@ -1256,14 +1256,14 @@ structure BM where
   mism : Nat
   iter : Nat
 
-/-- `max_iterations = 65535 / 2` (:109). -/
+/-- `max_iterations = 65535 / 2` (:133). -/
 def maxIt : Nat := 65535 / 2
 
-/-- Before the loop (:96-115). -/
+/-- Before the loop (:120-139). -/
 def bmInit (xs : List Nat) : BM :=
   ⟨fun _ => 0, fun _ => 0, 0, if isLow (g xs 0) then 1 else 0, maxIt⟩
 
-/-- One iteration of the loop (:117-163) at `pos`, `N` lanes: the three 16-bit
+/-- One iteration of the loop (:141-187) at `pos`, `N` lanes: the three 16-bit
 additions into `v_count`; the `illseq` additions when the block has a
 surrogate or `in[pos + N]` is low; the flush every `max_iterations` (`sum()`
 widens: src/simdutf/westmere/simd16-inl.h:134-145,
@@ -1284,8 +1284,8 @@ def bmLoop (N : Nat) (xs : List Nat) : Nat → BM
   | b + 1 => bmStep N xs (bmLoop N xs b) (b * N)
 
 /-- After the loop
-(src/generic/utf16/utf8_length_from_utf16_bytemask.h:165-193, and
-src/arm64/arm_convert_utf16_to_utf8.cpp:779-804), the final flush done: the
+(src/generic/utf16/utf8_length_from_utf16_bytemask.h:189-217, and
+src/arm64/arm_convert_utf16_to_utf8.cpp:796-821), the final flush done: the
 low surrogate at `pos`, `count += pos + mismatched_count`, the high
 surrogate at `pos - 1`, and the scalar
 `utf8_length_from_utf16_with_replacement` (`countRepl`) on the rest. The
@@ -1305,11 +1305,11 @@ def tailRepl (xs : List Nat) (P count1 mism1 : Nat) : Nat :=
   count4 + countRepl (xs.drop pos4)
 
 /-- **The generic `utf8_length_from_utf16_with_replacement`**
-(src/generic/utf16/utf8_length_from_utf16_bytemask.h:87-194; westmere
-`N = 8`, haswell `N = 16`, src/westmere/implementation.cpp:1169-1179,
-src/haswell/implementation.cpp:1219-1229) on the units after the byte swap.
+(src/generic/utf16/utf8_length_from_utf16_bytemask.h:111-218; westmere
+`N = 8`, haswell `N = 16`, src/westmere/implementation.cpp:1242-1252,
+src/haswell/implementation.cpp:1223-1233) on the units after the byte swap.
 The loop runs `(size - 1) / N` times
-(src/generic/utf16/utf8_length_from_utf16_bytemask.h:117). -/
+(src/generic/utf16/utf8_length_from_utf16_bytemask.h:141). -/
 def bytemask (N : Nat) (xs : List Nat) : Nat :=
   if N + 1 > xs.length then countRepl xs else
   let st := bmLoop N xs ((xs.length - 1) / N)
@@ -1351,7 +1351,7 @@ theorem illv_le (xs : List Nat) (j : Nat) : illv xs j ≤ 1 := by
   unfold illv illvB; split <;> omega
 
 /-- A block with no surrogate and no low surrogate after it has no `illseq`:
-skipping it (src/generic/utf16/utf8_length_from_utf16_bytemask.h:135-136)
+skipping it (src/generic/utf16/utf8_length_from_utf16_bytemask.h:159-160)
 changes nothing. -/
 theorem ill_zero (xs : List Nat) (N pos : Nat)
     (hs : ∀ i, i < N → isSur (g xs (pos + i)) = false) (hl : isLow (g xs (pos + N)) = false) :
@@ -1679,11 +1679,11 @@ theorem icelake_identity (xs : List Nat) : L (xs.map iw) = countRepl xs + 2 * pr
 /-! # A1: the UTF-16 → UTF-8 kernel stops at the first unpaired surrogate -/
 
 /-- **The scalar `convert_with_errors`** for UTF-16 → UTF-8
-(include/simdutf/scalar/utf16_to_utf8/utf16_to_utf8.h:99-203, `check_output`
+(include/simdutf/scalar/utf16_to_utf8/utf16_to_utf8.h:99-206, `check_output`
 false): `(error == SURROGATE, pos, bytes written)`. The ASCII probe
 (:115-135) writes one byte per unit, as `w8`. The surrogate branch fails at
 `pos` when there is no next unit, when the unit is a low surrogate, or when
-the next unit is not a low surrogate (:178-190). -/
+the next unit is not a low surrogate (:177-189). -/
 def sc8 : List Nat → Bool × Nat × Nat
   | [] => (false, 0, 0)
   | u :: r =>
@@ -1823,8 +1823,8 @@ theorem via_scalar (xs : List Nat) (pos out : Nat) (h : Via xs pos out)
   exact Via.surrogate pos out _ _ h a b c
 
 /-- **A1, vector part + scalar tail.** The `_with_details` wrappers
-(src/westmere/implementation.cpp:668-687, src/haswell/implementation.cpp:742-761,
-src/arm64/implementation.cpp:723-741, src/icelake/implementation.cpp:1413-1427)
+(src/westmere/implementation.cpp:753-772, src/haswell/implementation.cpp:790-809,
+src/arm64/implementation.cpp:742-760, src/icelake/implementation.cpp:1382-1396)
 finish with the scalar `convert_with_errors` on `buf + count`. If the vector
 part stopped at `q` having converted a prefix with no unpaired surrogate,
 not ending with a high surrogate, and written its standard length, an error
@@ -1845,8 +1845,8 @@ theorem compose_tail (r : List Nat) (q o : Nat) (hq : q ≤ r.length)
   · rw [et, List.map_append, L_append, ho, c]
 
 /-- **The scalar `convert_with_replacement`** of the fallback kernel
-(include/simdutf/scalar/utf16_to_utf8/utf16_to_utf8.h:211-293,
-src/fallback/implementation.cpp:501-511): bytes written. -/
+(include/simdutf/scalar/utf16_to_utf8/utf16_to_utf8.h:214-296,
+src/fallback/implementation.cpp:500-510): bytes written. -/
 def scRepl : List Nat → Nat
   | [] => 0
   | u :: r =>

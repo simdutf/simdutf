@@ -17,15 +17,15 @@ UTF-32 and Latin-1 lines.
 
 * **The loop (`GR`).** The block states of `Utf8.Reach`, on bytes, with the
   loop test at each block head (`Loop`,
-  src/generic/utf8_to_utf16/utf8_to_utf16.h:225 and :331, `safety_margin`
-  from the backward scan :217-224): an ASCII block (:227-230), a block
-  entered on a leading byte (`utf8_continuation_mask & 1`, :251-254 and :355;
+  src/generic/utf8_to_utf16/utf8_to_utf16.h:418 and :535, `safety_margin`
+  from the backward scan :410-417): an ASCII block (:420-423), a block
+  entered on a leading byte (`utf8_continuation_mask & 1`, :444-447 and :559;
   in Latin-1 `_with_errors` the check rejects a continuation byte first,
-  `l1_enter`), the calls of the inner `while` (:267 and :378) and leaving it
+  `l1_enter`), the calls of the inner `while` (:460 and :582) and leaving it
   at `pos + 52`. A call is a `Utf8.Step` (in any block: `convert` converts a
-  block before it looks at the error flag, :288) or, with `chk`, only an exact
+  block before it looks at the error flag, :481) or, with `chk`, only an exact
   call `Exact.XStep` (the calls of a block that passed `check_utf8_bytes`,
-  which is all `_with_errors` converts, :355; the per-call fact
+  which is all `_with_errors` converts, :559; the per-call fact
   `ValidatorSound.KR` also reads from the C++). `gr_inv`: every state is a
   `Utf8.Reach` state, so `Utf8.reach_lag` holds; a block head satisfies
   `HeadOK`; with exact calls the cursor is `L` of the consumed bytes.
@@ -49,16 +49,17 @@ UTF-32 and Latin-1 lines.
   reach, which a cursor at `L` of the consumed bytes does not satisfy. The
   UTF-16 `_with_errors` theorem uses exact calls (`chk = true`), as a 4-byte
   lead weighs 2; the UTF-32 and Latin-1 ones do not need them.
-* **Stores (`Store`).** The scalar conversion of an input shorter than 64
-  bytes (:205-206, :310-311); the 64-unit ASCII stores; a call storing `q.s`
+* **Stores (`Store`).** The conversion of an input shorter than 64 bytes
+  (:395-400, :511-517), modelled as the scalar conversion (the vector paths of
+  `convert_short` are not modelled); the 64-unit ASCII stores; a call storing `q.s`
   units for a path `q` of the target's list with `q.f ≤ cont + L` of the
   bytes it inspects (`Utf8.reach_L`; `okK K` gives `q.s ≤ q.f + K`);
-  `convert_ascii_tail` (:168-200, :291-294, :399-402), whose stores end at
+  `convert_ascii_tail` (:168-200, :484-487, :603-606), whose stores end at
   the cursor after the ASCII bytes (the last, backward, one at the end of the
   input; it starts inside the buffer when the calls are exact,
   `gen_tail_start`); in `convert` the scalar `convert` of the rest
-  (:299-300); in `_with_errors` the rewind at a block head (:355-365) and
-  after the ASCII tail (:410-411). `conv` is the scalar run
+  (:492-501); in `_with_errors` the rewind at a block head (:559-569) and
+  after the ASCII tail (:614-615). `conv` is the scalar run
   (`Scalar.run Scalar.u8to16`, `u8to32`, `u8toL`; `Scalar.utf8to16_le`,
   `utf8to32_le`, `utf8toL_le`).
 * **Loads (`Load`).** The 64-byte block load, the 16-byte load of each call
@@ -89,11 +90,11 @@ set_option autoImplicit false
 /-! ## The loop -/
 
 /-- The loop test `pos + 64 + safety_margin <= size`
-(src/generic/utf8_to_utf16/utf8_to_utf16.h:225, :331;
-src/generic/utf8_to_utf32/utf8_to_utf32.h:194, :292;
-src/generic/utf8_to_latin1/utf8_to_latin1.h:198, :276) with
+(src/generic/utf8_to_utf16/utf8_to_utf16.h:418, :535;
+src/generic/utf8_to_utf32/utf8_to_utf32.h:222, :323;
+src/generic/utf8_to_latin1/utf8_to_latin1.h:404, :492) with
 `safety_margin = size - margin + 1`, `size - margin` the length `tk K` of the
-suffix the backward scan reads (src/generic/utf8_to_utf16/utf8_to_utf16.h:217-224,
+suffix the backward scan reads (src/generic/utf8_to_utf16/utf8_to_utf16.h:410-417,
 `Utf8.tk`). -/
 def Loop (w : Nat → Nat) (K : Nat) (bs : List Nat) (pos : Nat) : Prop :=
   pos + 64 + (tk K (bs.map w) + 1) ≤ bs.length
@@ -101,22 +102,22 @@ def Loop (w : Nat → Nat) (K : Nat) (bs : List Nat) (pos : Nat) : Prop :=
 /-- The states of the loop of `convert` and `convert_with_errors`, as
 `Utf8.Reach` (`b` in a block, the block at `pos`, the call at `t`, the cursor
 `o`), on bytes, with the loop test at each block head:
-* `ascii`: an ASCII block (src/generic/utf8_to_utf16/utf8_to_utf16.h:227-230,
-  :333-336; src/generic/utf8_to_utf32/utf8_to_utf32.h:196-199, :294-297;
-  src/generic/utf8_to_latin1/utf8_to_latin1.h:200-203, :278-281);
+* `ascii`: an ASCII block (src/generic/utf8_to_utf16/utf8_to_utf16.h:420-423,
+  :537-540; src/generic/utf8_to_utf32/utf8_to_utf32.h:224-227, :325-328;
+  src/generic/utf8_to_latin1/utf8_to_latin1.h:406-409, :494-497);
 * `enter`: a non-ASCII block, converted only from a leading byte
-  (src/generic/utf8_to_utf16/utf8_to_utf16.h:251-254, :355;
-  src/generic/utf8_to_utf32/utf8_to_utf32.h:220-223, :316;
-  src/generic/utf8_to_latin1/utf8_to_latin1.h:227-229, and :299 with
+  (src/generic/utf8_to_utf16/utf8_to_utf16.h:444-447, :559;
+  src/generic/utf8_to_utf32/utf8_to_utf32.h:248-251, :347;
+  src/generic/utf8_to_latin1/utf8_to_latin1.h:433-435, and :515 with
   `l1_enter`);
 * `step`, `xcall`: a call of `convert_masked_utf8_to_*` at `t < pos + 52`
-  (src/generic/utf8_to_utf16/utf8_to_utf16.h:267-281, :378-392;
-  src/generic/utf8_to_utf32/utf8_to_utf32.h:231-245, :330-344): any
+  (src/generic/utf8_to_utf16/utf8_to_utf16.h:460-474, :582-596;
+  src/generic/utf8_to_utf32/utf8_to_utf32.h:259-273, :361-375): any
   `Utf8.Step`, or, the only calls with `chk`, an exact one (`Exact.XStep`);
 * `leave`: the inner `while` ends at `pos + 52`;
 * `block`: a block converted by the 1-byte/2-byte kernel (`Block12`;
-  src/generic/utf8_to_utf16/utf8_to_utf16.h:256-260, :367-371;
-  src/generic/utf8_to_latin1/utf8_to_latin1.h:230-231, :310-311). `B t` is what
+  src/generic/utf8_to_utf16/utf8_to_utf16.h:449-453, :571-575;
+  src/generic/utf8_to_latin1/utf8_to_latin1.h:436-437, :526-527). `B t` is what
   the C++ has tested on the block at `t`: `is_1_2_byte_utf8_block` for UTF-16,
   and the check in `_with_errors`; nothing in the Latin-1 `convert`. UTF-32 has
   no such block (`B = fun _ => False`). -/
@@ -506,23 +507,23 @@ theorem rewind_head {w : Nat → Nat} (hw : WOK w) {conv : List Nat → Nat}
 /-- Every store of `convert` (`plain = true`) or `convert_with_errors`
 (`plain = false`), by the furthest unit it writes (cited for UTF-16; the
 UTF-32 and Latin-1 headers have the same lines, see `GR`):
-* `small`: fewer than 64 bytes, the scalar conversion of all of them
-  (src/generic/utf8_to_utf16/utf8_to_utf16.h:205-206, :310-311);
-* `ascii`: a 64-unit ASCII store at a head that passed the test (:227-230, :333-336);
+* `small`: fewer than 64 bytes, modelled as the scalar conversion of all
+  of them (src/generic/utf8_to_utf16/utf8_to_utf16.h:395-400, :511-517);
+* `ascii`: a 64-unit ASCII store at a head that passed the test (:420-423, :537-540);
 * `call`: a call stores `q.s` units at the cursor, `q` a path of the list
   with budget `q.f` at most `cont` plus `L` of the `d` bytes it inspects
   inside the block (`Utf8.reach_L`);
 * `block`: the eight stores of a 1-byte/2-byte block (`Block12.storeEnd`);
-* `tailAscii`: `convert_ascii_tail` (:168-200), called at a head (:291-292,
-  :399-400): every store ends at the cursor after `a` ASCII bytes (the
+* `tailAscii`: `convert_ascii_tail` (:168-200), called at a head (:484-485,
+  :603-604): every store ends at the cursor after `a` ASCII bytes (the
   64-byte chunks :182-189; the last one, backward, :190-199, ends at the end
   of the input, after the `size - pos` ASCII bytes it converts);
 * `tailScalar`: `convert` only, the scalar `convert` of the rest after the
-  ASCII tail (:299-300);
+  ASCII tail (:492-501);
 * `rewindBlock`: `_with_errors` only, a block that failed the check or starts
-  on a continuation byte: the rewind at the head (:355-362);
+  on a continuation byte: the rewind at the head (:559-566);
 * `rewindTail`: `_with_errors` only, the rewind after the ASCII tail
-  (:410-411). -/
+  (:614-615). -/
 inductive Store (w : Nat → Nat) (K : Nat) (chk plain : Bool) (B : Nat → Prop) (ps : List MPath)
     (conv : List Nat → Nat) (hfb : Nat → Nat) (bs : List Nat) : Nat → Prop
   | small (h : bs.length < 64) : Store w K chk plain B ps conv hfb bs (conv bs)
@@ -549,12 +550,12 @@ inductive Store (w : Nat → Nat) (K : Nat) (chk plain : Bool) (B : Nat → Prop
         (o + a + Scalar.rewind conv (hfb (t + a)) (bs.take (t + a)) (bs.drop (t + a)))
 
 /-- The ends of the vector loads: the 64-byte block at a head that passed the
-test (src/generic/utf8_to_utf16/utf8_to_utf16.h:226, :332); the 16 bytes a
+test (src/generic/utf8_to_utf16/utf8_to_utf16.h:419, :536); the 16 bytes a
 call loads at `t` (`_mm_loadu_si128`, `vld1q_u8`, `vector_u8::load`,
 `__lsx_vld` at `input`); `convert_ascii_tail`: 8 bytes when 8 remain
 (src/generic/utf8_to_utf16/utf8_to_utf16.h:174-176), the 64-byte chunks
 (:182-183), the last 64 bytes when the input has 64 (:190-193). The call load,
-e.g. src/westmere/sse_convert_utf8_to_utf16.cpp:61. -/
+e.g. src/westmere/sse_convert_utf8_to_utf16.cpp:71. -/
 inductive Load (w : Nat → Nat) (K : Nat) (chk : Bool) (B : Nat → Prop) (bs : List Nat) : Nat → Prop
   | block (t o : Nat) (h : GR w K chk B bs false t t o) (hloop : Loop w K bs t) :
       Load w K chk B bs (t + 64)
@@ -694,11 +695,11 @@ theorem gen_tail_start {w : Nat → Nat} (hw : WOK w) {K : Nat} (hK : 1 ≤ K) {
 /-! ## The Latin-1 check on the first byte of a block
 
 `convert_with_errors` of src/generic/utf8_to_latin1/utf8_to_latin1.h has no
-`utf8_continuation_mask & 1` test (:299-308): a block whose first byte is a
+`utf8_continuation_mask & 1` test (:515-524): a block whose first byte is a
 continuation byte is rejected by the check. The tables of
 `check_special_cases` (:68-81, :84-104, :105-120) with the constants of
 :46-66; the first byte is checked against `prev1 = 0` (:133-139, chunk 0
-with `zero`, :289-297). -/
+with `zero`, :505-513). -/
 
 def l1B1High (h : Nat) : Nat :=
   [2, 2, 2, 2, 2, 2, 2, 2, 128, 128, 128, 128, 33, 0xff, 0xff, 0xff].getD h 0
@@ -729,7 +730,7 @@ theorem l1_pair : ∀ p c : Fin 256, l1sc p.val c.val = 0 → isCont c.val = tru
     0xC2 ≤ p.val ∧ p.val ≤ 0xC3 := by decide +kernel
 
 /-- The block at `t` passed the Latin-1 check, the only one
-`convert_with_errors` converts (src/generic/utf8_to_latin1/utf8_to_latin1.h:299):
+`convert_with_errors` converts (src/generic/utf8_to_latin1/utf8_to_latin1.h:515):
 each byte against the one before it, the first against 0. -/
 def L1Checked (bs : List Nat) (t : Nat) : Prop :=
   ∀ i, i < 64 → l1sc (if i = 0 then 0 else bs.getD (t + i - 1) 0) (bs.getD (t + i) 0) = 0
@@ -871,7 +872,7 @@ theorem stopsL (f : Nat) : StopsAfterTwo (Scalar.run Scalar.u8toL f) := by
 
 theorem w01_le1 (b : Nat) : w01 b ≤ 1 := by unfold w01; split <;> omega
 
-/-- **`convert_utf8_to_utf16{le,be}`** (src/generic/utf8_to_utf16/utf8_to_utf16.h:203-306).
+/-- **`convert_utf8_to_utf16{le,be}`** (src/generic/utf8_to_utf16/utf8_to_utf16.h:393-507).
 A 1-byte/2-byte block is one that passed `is_1_2_byte_utf8_block`; the check
 has not been read. -/
 theorem gen_utf16_safe (T : Target) (hT : T ∈ targets) (f : Nat) {bs : List Nat}
@@ -886,7 +887,7 @@ theorem gen_utf16_safe (T : Target) (hT : T ∈ targets) (f : Nat) {bs : List Na
     (fun h => by cases h) (fun h => by cases h)
 
 /-- **`convert_utf8_to_utf16{le,be}_with_errors`**
-(src/generic/utf8_to_utf16/utf8_to_utf16.h:308-419). A 1-byte/2-byte block has
+(src/generic/utf8_to_utf16/utf8_to_utf16.h:509-616). A 1-byte/2-byte block has
 also passed the check. -/
 theorem gen_utf16_errors_safe (T : Target) (hT : T ∈ targets) (xm : Bool) (f : Nat) {bs : List Nat}
     (hb : Bytes bs) :
@@ -901,7 +902,7 @@ theorem gen_utf16_errors_safe (T : Target) (hT : T ∈ targets) (xm : Bool) (f :
     (fun _ t c hB _ hc => Block12.checked_exact hB.1 hB.2 hc)
     (fun _ => ⟨fun t hB _ => Block12.checked_endsTwo hB.1 hB.2, stops16 f⟩)
 
-/-- **`convert_utf8_to_utf32`** (src/generic/utf8_to_utf32/utf8_to_utf32.h:172-268). -/
+/-- **`convert_utf8_to_utf32`** (src/generic/utf8_to_utf32/utf8_to_utf32.h:197-296). -/
 theorem gen_utf32_safe (T : Target) (hT : T ∈ targets) (f : Nat) {bs : List Nat}
     (hb : Bytes bs) :
     (∀ s, Store w01 T.k32 false true (fun _ => False) T.p32 (Scalar.run Scalar.u8to32 f) id bs s →
@@ -912,7 +913,7 @@ theorem gen_utf32_safe (T : Target) (hT : T ∈ targets) (f : Nat) {bs : List Na
     (fun _ h => h.elim) (fun h => by cases h) (fun h => by cases h)
 
 /-- **`convert_utf8_to_utf32_with_errors`**
-(src/generic/utf8_to_utf32/utf8_to_utf32.h:270-370); the rewind looks back at
+(src/generic/utf8_to_utf32/utf8_to_utf32.h:298-401); the rewind looks back at
 most `min(3, pos)` bytes
 (include/simdutf/scalar/utf8_to_utf32/utf8_to_utf32.h:252-255). -/
 theorem gen_utf32_errors_safe (T : Target) (hT : T ∈ targets) (f : Nat) {bs : List Nat}
@@ -925,7 +926,7 @@ theorem gen_utf32_errors_safe (T : Target) (hT : T ∈ targets) (f : Nat) {bs : 
     (fun _ => Nat.min_le_right _ _) (fun t h => by omega) (fun _ _ => w01_le1) hb
     (fun _ h => h.elim) (fun h => by cases h) (fun _ => ⟨fun _ h => h.elim, stops32 f⟩)
 
-/-- **`convert_utf8_to_latin1`** (src/generic/utf8_to_latin1/utf8_to_latin1.h:175-250).
+/-- **`convert_utf8_to_latin1`** (src/generic/utf8_to_latin1/utf8_to_latin1.h:378-463).
 The kernel runs on any block that starts on a leading byte. -/
 theorem gen_latin1_safe (T : Target) (hT : T ∈ targets) (f : Nat) {bs : List Nat}
     (hb : Bytes bs) :
@@ -937,7 +938,7 @@ theorem gen_latin1_safe (T : Target) (hT : T ∈ targets) (f : Nat) {bs : List N
     (fun t _ _ => h.2.2.2.2.1 ▸ Block12.budget8 _ t) (fun h => by cases h) (fun h => by cases h)
 
 /-- **`convert_utf8_to_latin1_with_errors`**
-(src/generic/utf8_to_latin1/utf8_to_latin1.h:252-333). -/
+(src/generic/utf8_to_latin1/utf8_to_latin1.h:465-542). -/
 theorem gen_latin1_errors_safe (T : Target) (hT : T ∈ targets) (f : Nat) {bs : List Nat}
     (hb : Bytes bs) :
     (∀ s, Store w01 T.kLe true false (L1Checked bs) [] (Scalar.run Scalar.u8toL f) id bs s →

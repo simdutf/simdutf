@@ -755,7 +755,7 @@ simdutf_warn_unused size_t sse_binary_length_from_base64(const char *input,
                             (16 - rest));
       } else {
         do {
-          count += (*ptr > 0x20) ? 1 : 0;
+          count += (int8_t(*ptr) > 0x20) ? 1 : 0;
         } while (++ptr != end);
       }
     }
@@ -764,7 +764,7 @@ simdutf_warn_unused size_t sse_binary_length_from_base64(const char *input,
   size_t padding = 0;
   size_t pos = length;
   while (pos > 0 && padding < 2) {
-    char c = input[--pos];
+    const int8_t c = int8_t(input[--pos]);
     if (c == '=') {
       padding++;
     } else if (c > ' ') {

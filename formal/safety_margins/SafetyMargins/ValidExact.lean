@@ -320,7 +320,7 @@ inductive VX (w : Nat → Nat) (bs : List Nat) : Bool → Nat → Nat → Nat �
   | leave (pos t o : Nat) (h : VX w bs true pos t o) (ht : pos + 52 ≤ t) :
       VX w bs false t t o
   /-- A block with only 1-byte and 2-byte characters, UTF-16 only
-  (src/generic/utf8_to_utf16/valid_utf8_to_utf16.h:37-41): the cursor advances
+  (src/generic/utf8_to_utf16/valid_utf8_to_utf16.h:45-49): the cursor advances
   by the leading bytes consumed, `L` of them (`vx_block_cnt`). -/
   | block (t o c : Nat) (h : VX w bs false t t o) (hlen : t + 64 ≤ bs.length)
       (h12 : Block12.Is12 bs t) (hc : Block12.Cons bs t c) :

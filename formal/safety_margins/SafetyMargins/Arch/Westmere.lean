@@ -17,7 +17,7 @@ ASCII 8 then fall-through `in = nextin` (:81-90), 1/2-byte path (:116-121),
 1/2/3-byte path (:222-227), `mask == 0` path (:195-206, second store at +12 =
 L(first 4 units)), scalar fallback consuming at most 16 units (:229-267).
 Also used by `convert_utf16*_to_utf8_with_replacement`
-(src/westmere/implementation.cpp:1183)
+(src/westmere/implementation.cpp:1256)
 through `convert_utf16_to_utf8_with_details`. Same table as `Kernels`. -/
 def utf16to8 : List Iter := Kernels.utf16to8_westmere
 
@@ -32,10 +32,27 @@ theorem wit_utf16to8 :
 
 /-! ## UTF-32 to UTF-8 -/
 
-/-- src/westmere/sse_convert_utf32_to_utf8.cpp:20, plain function, loop
+/-- src/westmere/sse_convert_utf32_to_utf8.cpp:146, plain function, loop
 `end - buf >= 16 + 12`; the ASCII test over 16 units falls through to the
-second pair of registers (:68-87). -/
+second pair of registers (:194-213). It has no scalar fallback, which the table
+allows. Blocks with a code point above U+FFFF have their own loop (:74, same
+test) in both functions: 8 units at a time, two stores of 16 bytes (:33) at L of
+0 and 4 units, or 8 bytes for ASCII (:82), then ASCII blocks of 16 (:45, same
+test) with one store of exactly 16 bytes (:56) (`utf32to8_any`). -/
 def utf32to8 : List Iter := Kernels.utf32to8_westmere
+def utf32to8_any : List Iter :=
+  [{ consumed := 8, stores := [.rel 0 16, .rel 4 16] },
+   { consumed := 8, stores := [.rel 0 8] }, { consumed := 16, stores := [.rel 0 16] }]
+theorem m_utf32to8_any : optimalMargin 16 false utf32to8_any = 4 := by decide
+theorem cur_utf32to8_any : utf32to8_any.all (Iter.ok (need 16 12 false)) = true := by decide
+
+/-- U+10000, 3 x U+0800, 4 ASCII, 11 ASCII: 19 units, `L = 28`; the second store
+ends at 29. -/
+theorem wit_utf32to8_any :
+    let it : Iter := { consumed := 8, stores := [.rel 0 16, .rel 4 16] }
+    let xs := [4, 3, 3, 3] ++ ascii 4 ++ ascii 11
+    it ∈ utf32to8_any ∧ xs.length = need 16 3 false ∧
+      written (need 16 3 false) (fun _ => it) 1 xs = L xs + 1 := by decide
 
 theorem m_utf32to8 : optimalMargin 16 false utf32to8 = 12 := by decide
 theorem cur_utf32to8 : utf32to8.all (Iter.ok (need 16 12 false)) = true := by decide
@@ -45,9 +62,9 @@ theorem wit_utf32to8 :
     it ∈ utf32to8 ∧ xs.length = need 16 11 false ∧
       written (need 16 11 false) (fun _ => it) 1 xs = L xs + 1 := by decide
 
-/-- src/westmere/sse_convert_utf32_to_utf8.cpp:345, `_with_errors`, loop
+/-- src/westmere/sse_convert_utf32_to_utf8.cpp:440, `_with_errors`, loop
 `end - buf >= 16 + 4`; ASCII path stores 16 bytes for 8 units and
-`continue`s (:365-375). -/
+`continue`s (:460-470). -/
 def utf32to8_err : List Iter := Kernels.utf32to8_westmere_err
 
 theorem m_utf32to8_err : optimalMargin 16 false utf32to8_err = 4 := by decide
@@ -158,15 +175,15 @@ theorem cur_utf32tolatin1 : utf32tolatin1.all (Iter.ok (need 16 0 false)) = true
 theorem m_utf32tolatin1_err : optimalMargin 16 false utf32tolatin1_err = 0 := by decide
 theorem cur_utf32tolatin1_err : utf32tolatin1_err.all (Iter.ok (need 16 0 false)) = true := by decide
 
-/-- src/generic/utf16/change_endianness.h:10, `pos < size / 32 * 32` (called
-from src/westmere/implementation.cpp:1022): one 32-unit store. -/
+/-- src/generic/utf16/change_endianness.h:66, `pos < size / 32 * 32` (called
+from src/westmere/implementation.cpp:1089): one 32-unit store. -/
 def changeEndianness : List Iter := [{ consumed := 32, stores := [.rel 0 32] }]
 theorem m_changeEndianness : optimalMargin 32 false changeEndianness = 0 := by decide
 theorem cur_changeEndianness : changeEndianness.all (Iter.ok (need 32 0 false)) = true := by decide
 
-/-- src/westmere/sse_utf16fix.cpp:66 and :72, `i + 8 < n` (strict): one
+/-- src/westmere/sse_utf16fix.cpp:62 and :68, `i + 8 < n` (strict): one
 8-unit store at `out + i` (:46, :48); the write to `out[-1]` is behind the
-cursor. The final block at `out + n - 8` (:70, :76) ends at `n`. -/
+cursor. The final block at `out + n - 8` (:66, :72) ends at `n`. -/
 def utf16fix : List Iter := [{ consumed := 8, stores := [.rel 0 8] }]
 theorem m_utf16fix : optimalMargin 8 true utf16fix = 0 := by decide
 theorem cur_utf16fix : utf16fix.all (Iter.ok (need 8 0 true)) = true := by decide
@@ -196,12 +213,12 @@ theorem safe_utf16to32 (choose : List Nat → Iter)
 src/westmere/sse_convert_utf8_to_utf16.cpp and sse_convert_utf8_to_utf32.cpp
 are the `convert_masked_*` callees, and sse_convert_utf8_to_latin1.cpp the
 1-byte/2-byte kernel, of
-src/generic/utf8_to_utf16/utf8_to_utf16.h (:203 and :308),
-src/generic/utf8_to_utf32/utf8_to_utf32.h (:172 and :270),
-src/generic/utf8_to_latin1/utf8_to_latin1.h (:175 and :252) and
+src/generic/utf8_to_utf16/utf8_to_utf16.h (:393 and :509),
+src/generic/utf8_to_utf32/utf8_to_utf32.h (:197 and :298),
+src/generic/utf8_to_latin1/utf8_to_latin1.h (:378 and :465) and
 src/generic/utf8_to_latin1/valid_utf8_to_latin1.h (:13).
 The store paths of the 12-byte loop are `Utf8.x86_utf16`, `x86_utf32`; the
-0xaaaa paths (src/westmere/sse_convert_utf8_to_utf16.cpp:79-94,
+0xaaaa paths (src/westmere/sse_convert_utf8_to_utf16.cpp:89-104,
 sse_convert_utf8_to_utf32.cpp:37-53) and utf32 `0x924` and `idx < 145`
 store exactly what they produce and are omitted, as in `Utf8`. `K = 3` is
 optimal for both (`Utf8.K_x86_utf16`, `K_x86_utf32`). The 1-byte/2-byte block
