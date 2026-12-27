@@ -458,16 +458,16 @@ def test_coreutils(path, readme):
             fail('-o FILE output')
     finally:
         os.unlink(tf_out_path)
-    # --- second positional argument as output file ----------------------------
+    # --- second positional argument: rejected, and the file is not modified ---
     with tempfile.NamedTemporaryFile(delete=False, suffix='.b64') as tf_pos:
+        tf_pos.write(b'do not overwrite')
         tf_pos_path = os.path.normpath(tf_pos.name)
     try:
-        rc, _, _ = run([path, readme, tf_pos_path])
-        enc_pos = read_binary(tf_pos_path)
-        if rc == 0 and enc_pos == enc_nw:
-            ok('second positional arg as output file')
+        rc, _, _ = run([path, readme, tf_pos_path], expect_failure=True)
+        if rc != 0 and read_binary(tf_pos_path) == b'do not overwrite':
+            ok('second positional arg rejected')
         else:
-            fail('second positional arg as output file')
+            fail('second positional arg rejected', f'rc={rc}')
     finally:
         os.unlink(tf_pos_path)
     # --- stdin marker '-' for input -------------------------------------------
@@ -740,7 +740,7 @@ ALPHABET = string.ascii_uppercase + string.ascii_lowercase + string.digits + '+/
 VALUES = {ord(c): i for i, c in enumerate(ALPHABET)}
 
 def gnu_decode(data, ignore_garbage=False):
-    """What GNU base64 -d (9.5 or better) returns: (success, output).
+    """What GNU base64 -d (9.12) returns: (success, output).
     The output is only provided on success. As an extension, all ASCII spaces
     are skipped, and not just the line feeds."""
     if ignore_garbage:
@@ -839,7 +839,8 @@ def test_reference_against_gnu():
         return
     unpadded = decode_status([gnu, '-d'], b'QQ')[0]
     extra_bits = not decode_status([gnu, '-d'], b'QR==')[0]
-    if not (unpadded and extra_bits):
+    incomplete = not decode_status([gnu, '-d'], b'QQ=\n')[0]
+    if not (unpadded and extra_bits and incomplete):
         print(" SKIP this GNU base64 is older than the reference")
         return
     for options in [[], ['--ignore-garbage']]:
@@ -898,6 +899,197 @@ def test_input_is_consumed(fast_path, core_path):
                      f'complete={complete} rc={rc}')
 
 # ---------------------------------------------------------------------------
+# Drop-in compatibility of the command line
+# ---------------------------------------------------------------------------
+CLI_DATA = bytes((7 * i + 1) % 256 for i in range(200) if (7 * i + 1) % 256 != 10)
+CLI_FILES = {'p': CLI_DATA, 'e': b'QUJD\n', 'g': b'QU!JD\n', 'empty': b'',
+             '-d': b'dash'}
+
+def wrapped(data, columns, last_newline=True):
+    text = base64.b64encode(data)
+    if columns:
+        text = b'\n'.join(text[i:i + columns]
+                          for i in range(0, len(text), columns))
+    return text + (b'\n' if last_newline else b'')
+
+def cli_status(tool, args):
+    """Returns the output if successful, the content of the file 'out' if any,
+    and the names of the input files that were modified."""
+    with tempfile.TemporaryDirectory() as directory:
+        for name, content in CLI_FILES.items():
+            with open(os.path.join(directory, name), 'wb') as f:
+                f.write(content)
+        result = subprocess.run([tool] + args, input=b'xyz', cwd=directory,
+                                capture_output=True)
+        stdout = result.stdout
+        if is_windows:
+            stdout = stdout.replace(b'\r\n', b'\n')
+        out = os.path.join(directory, 'out')
+        written = read_binary(out) if os.path.exists(out) else None
+        if is_windows and written is not None:
+            written = written.replace(b'\r\n', b'\n')
+        modified = [name for name, content in CLI_FILES.items()
+                    if read_binary(os.path.join(directory, name)) != content]
+    return (stdout if result.returncode == 0 else ('error', stdout),
+            written, modified)
+
+ERROR = ('error', b'')
+D = CLI_DATA
+GNU_CLI = [
+    ([], wrapped(b'xyz', 76)),
+    (['-'], wrapped(b'xyz', 76)),
+    (['--'], wrapped(b'xyz', 76)),
+    (['p'], wrapped(D, 76)),
+    (['--', 'p'], wrapped(D, 76)),
+    (['--', '-d'], wrapped(b'dash', 76)),
+    (['empty'], b''),
+    (['-w0', 'empty'], b''),
+    (['-w', '5', 'empty'], b''),
+    (['-w0', 'p'], wrapped(D, 0, False)),
+    (['-w', '0', 'p'], wrapped(D, 0, False)),
+    (['--wrap=0', 'p'], wrapped(D, 0, False)),
+    (['p', '-w0'], wrapped(D, 0, False)),
+    (['-w20', 'p'], wrapped(D, 20)),
+    (['-w', '20', 'p'], wrapped(D, 20)),
+    (['--wrap=20', 'p'], wrapped(D, 20)),
+    (['--wrap', '20', 'p'], wrapped(D, 20)),
+    (['--wra=20', 'p'], wrapped(D, 20)),
+    (['--w', '20', 'p'], wrapped(D, 20)),
+    (['p', '--wrap', '20'], wrapped(D, 20)),
+    (['-w', '0', '-w', '20', 'p'], wrapped(D, 20)),
+    (['-w', '010', 'p'], wrapped(D, 10)),
+    (['-w', '+20', 'p'], wrapped(D, 20)),
+    (['-w', '999999999999999', 'p'], wrapped(D, 0)),
+    (['-d', 'e'], b'ABC'),
+    (['e', '-d'], b'ABC'),
+    (['-d', '--', 'e'], b'ABC'),
+    (['--decode', 'e'], b'ABC'),
+    (['--dec', 'e'], b'ABC'),
+    (['-d', 'empty'], b''),
+    (['-di', 'g'], b'ABC'),
+    (['-id', 'g'], b'ABC'),
+    (['-i', '-d', 'g'], b'ABC'),
+    (['-d', '--ignore-garbage', 'g'], b'ABC'),
+    (['-d', '--ignore', 'g'], b'ABC'),
+    (['--i', '-d', 'g'], b'ABC'),
+    (['-d', '-w5', 'e'], b'ABC'),
+    (['-dw5', 'e'], b'ABC'),
+    (['-dw', '5', 'e'], b'ABC'),
+    (['-diw0', 'g'], b'ABC'),
+    (['-d', 'g'], None),
+    (['p', 'e'], ERROR),
+    (['-', 'p'], ERROR),
+    (['p', 'out'], ERROR),
+    (['-d', 'e', 'p'], ERROR),
+    (['nofile'], ERROR),
+    ([''], ERROR),
+    (['-x', 'p'], ERROR),
+    (['-dx', 'e'], ERROR),
+    (['--unknown', 'p'], ERROR),
+    (['--decode=x', 'e'], ERROR),
+    (['-w'], ERROR),
+    (['--wrap'], ERROR),
+    (['--wrap=', 'p'], ERROR),
+    (['-w', '', 'p'], ERROR),
+    (['-w', 'x', 'p'], ERROR),
+    (['-w5x', 'p'], ERROR),
+    (['-w-1', 'p'], ERROR),
+    (['-w', '-1', 'p'], ERROR),
+    (['-d', '-w', 'x', 'e'], ERROR),
+]
+MACOS_CLI = [
+    ([], wrapped(b'xyz', 0)),
+    (['-i', '-'], wrapped(b'xyz', 0)),
+    (['-i', 'p'], wrapped(D, 0)),
+    (['-ip'], wrapped(D, 0)),
+    (['--input=p'], wrapped(D, 0)),
+    (['--input', 'p'], wrapped(D, 0)),
+    (['--in', 'p'], wrapped(D, 0)),
+    (['-i', 'e', '-i', 'p'], wrapped(D, 0)),
+    (['-i', 'empty'], b'\n'),
+    (['-b', '0', '-i', 'empty'], b'\n'),
+    (['-b', '5', '-i', 'empty'], b''),
+    (['-b', '0', '-i', 'p'], wrapped(D, 0)),
+    (['-b', '20', '-i', 'p'], wrapped(D, 20)),
+    (['-b20', '-i', 'p'], wrapped(D, 20)),
+    (['-b20', '-ip'], wrapped(D, 20)),
+    (['--break=20', '-i', 'p'], wrapped(D, 20)),
+    (['--break', '20', '-i', 'p'], wrapped(D, 20)),
+    (['-i', 'p', '-b', '20'], wrapped(D, 20)),
+    (['-d', '-i', 'e'], b'ABC'),
+    (['-D', '-i', 'e'], b'ABC'),
+    (['-di', 'e'], b'ABC'),
+    (['-Di', 'e'], b'ABC'),
+    (['-die'], b'ABC'),
+    (['-dD', '-i', 'e'], b'ABC'),
+    (['--decode', '-i', 'e'], b'ABC'),
+    (['--dec', '-i', 'e'], b'ABC'),
+    (['-d', '-b', '5', '-i', 'e'], b'ABC'),
+    (['-d', '-i', 'e', '-o', '-'], b'ABC'),
+    (['-i', 'p', '-o', 'out'], (b'', wrapped(D, 0))),
+    (['-i', 'p', '-oout'], (b'', wrapped(D, 0))),
+    (['--input=p', '--output=out'], (b'', wrapped(D, 0))),
+    (['-d', '-i', 'e', '--output', 'out'], (b'', b'ABC')),
+    (['-i', 'e', 'p'], ERROR),
+    (['-i', 'e', '--', 'p'], ERROR),
+    (['-i', 'nofile'], ERROR),
+    (['-x'], ERROR),
+    (['--unknown'], ERROR),
+    (['--decode=x', '-i', 'e'], ERROR),
+    (['-b'], ERROR),
+    (['-b', 'x', '-i', 'p'], ERROR),
+    (['-b5x', '-i', 'p'], ERROR),
+    (['-b', '-1', '-i', 'p'], ERROR),
+    (['-b', '99999999999999999999', '-i', 'p'], ERROR),
+]
+
+def check_cli(label, tool, cases):
+    tool = os.path.abspath(tool)
+    with ThreadPoolExecutor(max_workers=min(8, os.cpu_count() or 1)) as pool:
+        results = list(pool.map(lambda c: cli_status(tool, c[0]), cases))
+    success = True
+    for (args, expected), (stdout, written, modified) in zip(cases, results):
+        out = None
+        if isinstance(expected, tuple) and expected[0] != 'error':
+            expected, out = expected
+        if expected is None:
+            correct = isinstance(stdout, tuple)
+        else:
+            correct = stdout == expected
+        if not correct or written != out or modified:
+            success = False
+            fail(f'{label}: {args}', f'got {stdout!r}, file {written!r}, '
+                 f'modified {modified}, expected {expected!r}, file {out!r}')
+    if success:
+        ok(f'{label}: {len(cases)} command lines')
+
+def test_dropin_command_line(fast_path, core_path):
+    print("\n=== Same command lines as GNU and macOS base64 ===")
+    check_cli('coreutils', core_path, GNU_CLI)
+    check_cli('coreutils', core_path,
+              [(['-w99999999999999999999', 'p'], wrapped(D, 0, False)),
+               (['-w99999999999999999999x', 'p'], ERROR)])
+    check_cli('fastbase64', fast_path, MACOS_CLI)
+    check_cli('fastbase64 extensions', fast_path, [
+        (['p'], wrapped(D, 0)),
+        (['-w', '20', 'p'], wrapped(D, 20)),
+        (['p', 'out'], (b'', wrapped(D, 0))),
+        (['p', 'out', 'e'], ERROR),
+        (['-o', 'out', 'p', 'e'], ERROR),
+        (['-d', '--ignore-garbage', 'g'], b'ABC'),
+    ])
+    gnu = find_gnu_base64()
+    if gnu is None:
+        print(" SKIP no GNU base64")
+    else:
+        check_cli('system GNU base64', gnu, GNU_CLI)
+    macos = '/usr/bin/base64'
+    if platform.system() == 'Darwin' and os.path.exists(macos):
+        check_cli('system macOS base64', macos, MACOS_CLI)
+    else:
+        print(" SKIP no macOS base64")
+
+# ---------------------------------------------------------------------------
 def test_error_positions(fast_path, core_path):
     print("\n=== Position of the invalid characters ===")
     CHUNK = 65536
@@ -937,7 +1129,7 @@ def test_error_conditions(fast_path, core_path):
         else:
             fail(f'{name}: non-existent input file unexpectedly accepted')
         # bad wrap values
-        for bad in ['-1', 'abc', '999999999999999']:
+        for bad in ['-1', 'abc'] + (['999999999999999'] if name == 'fastbase64' else []):
             rc, _, _ = run([tool, '-e', '-w', bad], input=b'test', expect_failure=True)
             if rc != 0:
                 ok(f'{name}: bad -w {bad} rejected')
@@ -981,6 +1173,7 @@ if __name__ == '__main__':
     test_reference_against_gnu()
     test_padding_and_chunks(fast_path, core_path)
     test_input_is_consumed(fast_path, core_path)
+    test_dropin_command_line(fast_path, core_path)
     test_error_positions(fast_path, core_path)
     test_error_conditions(fast_path, core_path)
     print(f"\n{'='*60}")
