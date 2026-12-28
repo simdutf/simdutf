@@ -48,9 +48,18 @@ simdutf_never_inline auto out_of_line(Args... args) noexcept {
 }
 
 template <auto F, typename T>
+simdutf_never_inline size_t split_sum(const T *p, size_t len,
+                                      size_t h) noexcept {
+  const size_t first = out_of_line<F>(p, h);
+  return first + out_of_line<F>(p + h, len - h);
+}
+
+template <auto F, typename T>
 simdutf_really_inline size_t sum(const T *p, size_t len, size_t h) {
-  const size_t first = h == 0 ? 0 : out_of_line<F>(p, h);
-  return first + F(p + h, len - h);
+  if (h != 0) {
+    return split_sum<F>(p, len, h);
+  }
+  return F(p, len);
 }
 
 template <auto F, typename T>
