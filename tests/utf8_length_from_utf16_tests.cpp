@@ -8,6 +8,8 @@
 #include <tests/helpers/fixed_string.h>
 #include <tests/helpers/test.h>
 
+#include <vector>
+
 TEST(utf16le_surrogate_pair) {
   for (size_t size = 0; size < 512; size++) {
     std::vector<uint8_t> input(size * 2, 0);
@@ -124,6 +126,32 @@ TEST(issue002) {
   ASSERT_EQUAL(result2.count, 5);
   ASSERT_EQUAL(simdutf::SURROGATE, result2.error);
 #endif
+}
+
+TEST(short_inputs_match_scalar) {
+  const char16_t units[] = {0x0041, 0x007f, 0x0080, 0x07ff, 0x0800, 0xd7ff,
+                            0xd800, 0xdbff, 0xdc00, 0xdfff, 0xe000, 0xffff};
+  constexpr size_t kinds = sizeof(units) / sizeof(units[0]);
+  for (size_t length = 0; length <= 100; length++) {
+    for (size_t shift = 0; shift < kinds; shift++) {
+      std::vector<char16_t> le(length);
+      std::vector<char16_t> be(length);
+      size_t expected = 0;
+      for (size_t i = 0; i < length; i++) {
+        const char16_t unit = units[(i * 5 + shift) % kinds];
+        const bool surrogate = unit >= 0xd800 && unit <= 0xdfff;
+        expected += unit < 0x80 ? 1 : (unit < 0x800 || surrogate) ? 2 : 3;
+        le[i] = simdutf::match_system(simdutf::endianness::LITTLE)
+                    ? unit
+                    : char16_t((unit >> 8) | (unit << 8));
+        be[i] = char16_t((le[i] >> 8) | (le[i] << 8));
+      }
+      ASSERT_EQUAL(implementation.utf8_length_from_utf16le(le.data(), length),
+                   expected);
+      ASSERT_EQUAL(implementation.utf8_length_from_utf16be(be.data(), length),
+                   expected);
+    }
+  }
 }
 
 TEST(bug_found_in_release_7_7_0) {

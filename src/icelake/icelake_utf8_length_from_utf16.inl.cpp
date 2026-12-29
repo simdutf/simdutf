@@ -1,19 +1,40 @@
+simdutf_really_inline size_t icelake_finish_utf8_length(__m512i input,
+                                                        size_t count) {
+  __mmask32 is_surrogate = _mm512_cmpeq_epi16_mask(
+      _mm512_and_si512(input, _mm512_set1_epi16(uint16_t(0xf800))),
+      _mm512_set1_epi16(uint16_t(0xd800)));
+  __mmask32 c0 =
+      _mm512_test_epi16_mask(input, _mm512_set1_epi16(uint16_t(0xff80)));
+  __mmask32 c1 =
+      _mm512_test_epi16_mask(input, _mm512_set1_epi16(uint16_t(0xf800)));
+  count += count_ones32(c0);
+  count += count_ones32(c1);
+  return count - count_ones32(is_surrogate);
+}
+
 template <endianness big_endian>
 simdutf_really_inline size_t icelake_utf8_length_from_utf16(const char16_t *in,
                                                             size_t size) {
 
   using vector_u16 = simd16<uint16_t>;
   constexpr size_t N = vector_u16::ELEMENTS; // 32 on AVX-512
-  if (N + 1 > size) {
-    return scalar::utf16::utf8_length_from_utf16<big_endian>(in, size);
-  } // special case for short inputs
-  size_t pos = 0;
-
   const __m512i byteflip = _mm512_setr_epi64(
       0x0607040502030001, 0x0e0f0c0d0a0b0809, 0x0607040502030001,
       0x0e0f0c0d0a0b0809, 0x0607040502030001, 0x0e0f0c0d0a0b0809,
       0x0607040502030001, 0x0e0f0c0d0a0b0809);
 
+  if (size <= N) {
+    if (size == 0) {
+      return 0;
+    }
+    const __mmask32 short_mask = 0xFFFFFFFFUL >> (N - size);
+    __m512i input = _mm512_maskz_loadu_epi16(short_mask, in);
+    if constexpr (!match_system(big_endian)) {
+      input = _mm512_shuffle_epi8(input, byteflip);
+    }
+    return icelake_finish_utf8_length(input, size);
+  }
+  size_t pos = 0;
   size_t count = 0;
 
   for (; pos < size / (2 * N) * (2 * N); pos += 2 * N) {
@@ -86,26 +107,7 @@ simdutf_really_inline size_t icelake_utf8_length_from_utf16(const char16_t *in,
   if constexpr (!match_system(big_endian)) {
     input = _mm512_shuffle_epi8(input, byteflip);
   }
-  // 0xd800 .. 0xdbff - low surrogate
-  // 0xdc00 .. 0xdfff - high surrogate
-  __mmask32 is_surrogate = _mm512_cmpeq_epi16_mask(
-      _mm512_and_si512(input, _mm512_set1_epi16(uint16_t(0xf800))),
-      _mm512_set1_epi16(uint16_t(0xd800)));
-
-  // c0 - chars that yield 2- or 3-byte UTF-8 codes
-  __mmask32 c0 =
-      _mm512_test_epi16_mask(input, _mm512_set1_epi16(uint16_t(0xff80)));
-
-  // c1 - chars that yield 3-byte UTF-8 codes (including surrogates)
-  __mmask32 c1 =
-      _mm512_test_epi16_mask(input, _mm512_set1_epi16(uint16_t(0xf800)));
-  count += count_ones32(c0);
-  count += count_ones32(c1);
-  count -= count_ones32(is_surrogate);
-  pos = size;
-
-  count += pos;
-  return count;
+  return icelake_finish_utf8_length(input, size + count);
 }
 
 simdutf_really_inline result icelake_finish_utf8_length_with_replacement(
