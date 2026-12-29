@@ -2,6 +2,7 @@
 
 #include <cstring>
 #include <random>
+#include <string>
 #include <vector>
 
 #include <tests/helpers/random_utf16.h>
@@ -444,6 +445,105 @@ TEST(surrogate_sweep_across_boundaries_le) {
 
       ASSERT_EQUAL(nexp, nact);
       ASSERT_TRUE(std::memcmp(expected.data(), actual.data(), nact) == 0);
+    }
+  }
+}
+
+namespace {
+std::string replacement_reference(const std::vector<char16_t> &input,
+                                  bool &any_surrogates) {
+  std::string out;
+  any_surrogates = false;
+  for (size_t i = 0; i < input.size(); i++) {
+    uint32_t c = input[i];
+    if (c >= 0xd800 && c <= 0xdfff) {
+      any_surrogates = true;
+      if (c <= 0xdbff && i + 1 < input.size() && input[i + 1] >= 0xdc00 &&
+          input[i + 1] <= 0xdfff) {
+        c = 0x10000 + ((c - 0xd800) << 10) + (input[i + 1] - 0xdc00);
+        i++;
+      } else {
+        c = 0xfffd;
+      }
+    }
+    if (c < 0x80) {
+      out += char(c);
+    } else if (c < 0x800) {
+      out += char(0xc0 | (c >> 6));
+      out += char(0x80 | (c & 0x3f));
+    } else if (c < 0x10000) {
+      out += char(0xe0 | (c >> 12));
+      out += char(0x80 | ((c >> 6) & 0x3f));
+      out += char(0x80 | (c & 0x3f));
+    } else {
+      out += char(0xf0 | (c >> 18));
+      out += char(0x80 | ((c >> 12) & 0x3f));
+      out += char(0x80 | ((c >> 6) & 0x3f));
+      out += char(0x80 | (c & 0x3f));
+    }
+  }
+  return out;
+}
+} // namespace
+
+TEST(replacement_all_positions_and_short_sizes) {
+  const std::vector<std::vector<char16_t>> patterns = {
+      {}, {0xd800}, {0xdc00}, {0xdbff, 0xdfff}, {0xdc00, 0xd800}};
+  std::vector<char16_t> input;
+  std::vector<char16_t> le;
+  std::vector<char16_t> be;
+  for (const char16_t fill :
+       {char16_t(0x61), char16_t(0xe9), char16_t(0x4e2d)}) {
+    for (size_t size = 0; size <= 200; size++) {
+      for (const auto &pattern : patterns) {
+        for (size_t pos = 0; pos + pattern.size() <= size; pos++) {
+          if (pattern.empty() && pos != 0) {
+            break;
+          }
+          input.assign(size, fill);
+          for (size_t i = 0; i < pattern.size(); i++) {
+            input[pos + i] = pattern[i];
+          }
+          bool any_surrogates;
+          const std::string expected =
+              replacement_reference(input, any_surrogates);
+          le.resize(size);
+          be.resize(size);
+          for (size_t i = 0; i < size; i++) {
+            const char16_t swapped = char16_t(input[i] >> 8 | input[i] << 8);
+#if SIMDUTF_IS_BIG_ENDIAN
+            le[i] = swapped;
+            be[i] = input[i];
+#else
+            le[i] = input[i];
+            be[i] = swapped;
+#endif
+          }
+          const auto error =
+              any_surrogates ? simdutf::SURROGATE : simdutf::SUCCESS;
+          const simdutf::result le_length =
+              implementation.utf8_length_from_utf16le_with_replacement(
+                  le.data(), size);
+          ASSERT_EQUAL(le_length.count, expected.size());
+          ASSERT_EQUAL(le_length.error, error);
+          const simdutf::result be_length =
+              implementation.utf8_length_from_utf16be_with_replacement(
+                  be.data(), size);
+          ASSERT_EQUAL(be_length.count, expected.size());
+          ASSERT_EQUAL(be_length.error, error);
+
+          std::vector<char> output(expected.size());
+          ASSERT_EQUAL(implementation.convert_utf16le_to_utf8_with_replacement(
+                           le.data(), size, output.data()),
+                       expected.size());
+          ASSERT_TRUE(std::string(output.begin(), output.end()) == expected);
+          output.assign(expected.size(), 0);
+          ASSERT_EQUAL(implementation.convert_utf16be_to_utf8_with_replacement(
+                           be.data(), size, output.data()),
+                       expected.size());
+          ASSERT_TRUE(std::string(output.begin(), output.end()) == expected);
+        }
+      }
     }
   }
 }

@@ -30,6 +30,18 @@ simdutf_really_inline size_t convert_with_replacement_via(
   return size_t(utf8_output - start);
 }
 
+template <endianness big_endian, typename ConvertWithDetails>
+simdutf_really_inline size_t convert_with_replacement_short_or_via(
+    ConvertWithDetails convert_with_details, const char16_t *buf, size_t len,
+    char *utf8_output) {
+  if (len < scalar::utf16_short::limit) {
+    return scalar::utf16_short::to_utf8_with_replacement<big_endian>(
+        buf, len, utf8_output);
+  }
+  return convert_with_replacement_via(convert_with_details, buf, len,
+                                      utf8_output);
+}
+
 } // namespace utf16_to_utf8
 } // unnamed namespace
 } // namespace SIMDUTF_IMPLEMENTATION

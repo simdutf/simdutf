@@ -1256,7 +1256,8 @@ implementation::utf8_length_from_utf16be_with_replacement(
 simdutf_warn_unused size_t
 implementation::convert_utf16le_to_utf8_with_replacement(
     const char16_t *input, size_t length, char *utf8_buffer) const noexcept {
-  return utf16_to_utf8::convert_with_replacement_via(
+  return utf16_to_utf8::convert_with_replacement_short_or_via<
+      endianness::LITTLE>(
       [](const char16_t *b, size_t l, char *o) {
         return convert_utf16_to_utf8_with_details<endianness::LITTLE>(b, l, o);
       },
@@ -1266,7 +1267,7 @@ implementation::convert_utf16le_to_utf8_with_replacement(
 simdutf_warn_unused size_t
 implementation::convert_utf16be_to_utf8_with_replacement(
     const char16_t *input, size_t length, char *utf8_buffer) const noexcept {
-  return utf16_to_utf8::convert_with_replacement_via(
+  return utf16_to_utf8::convert_with_replacement_short_or_via<endianness::BIG>(
       [](const char16_t *b, size_t l, char *o) {
         return convert_utf16_to_utf8_with_details<endianness::BIG>(b, l, o);
       },

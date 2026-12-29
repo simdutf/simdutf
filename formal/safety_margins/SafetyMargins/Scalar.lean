@@ -1765,7 +1765,7 @@ example (N : Nat) (paths : List Iter) (hp : paths.all (Iter.ok N) = true)
 the haswell, westmere, arm64, lsx, lasx and ppc64 kernels. Their stores are not
 those of `run`: they write four bytes at positions that can overlap. -/
 
-/-- `position` (src/utf16_short_conversions.h:41-43). -/
+/-- `position` (src/utf16_short_conversions.h@00cb6c7b:41-43). -/
 def position (k len : Nat) : Nat := if 4 * k < len - 4 then 4 * k else len - 4
 
 /-- The four units read at `position k len`, and the four bytes written there,
@@ -1789,7 +1789,7 @@ theorem position_covers (len i : Nat) (h : 4 ≤ len) (hl : len ≤ 32) (hi : i 
 section short
 variable (ok : List Nat → Bool) (T : List Nat → Nat) (fail : List Nat → Nat → Nat) (xs : List Nat)
 
-/-- The loop over the groups (src/utf16_short_conversions.h:62-71 and
+/-- The loop over the groups (src/utf16_short_conversions.h@00cb6c7b:62-71 and
 :94-101), from group `k`, with `f` groups left: where the furthest store
 ends. `ok` is the test on the four units at `position k`; when it fails, the
 furthest store of what follows is `fail xs p`. -/
@@ -1799,7 +1799,7 @@ def shortLoop : Nat → Nat → Nat
     let p := position k xs.length
     if ok (xs.drop p) = true then max (p + 4) (shortLoop f (k + 1)) else fail xs p
 
-/-- **`to_utf8` and `to_latin1`** (src/utf16_short_conversions.h:47-73 and
+/-- **`to_utf8` and `to_latin1`** (src/utf16_short_conversions.h@00cb6c7b:47-73 and
 :78-103): where the furthest store ends. `T` is the scalar conversion of the
 whole input, below 4 units and from 32 units on. Up to 8 units, both groups are
 tested before the first store. -/

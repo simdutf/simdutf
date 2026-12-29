@@ -104,18 +104,24 @@ simdutf_really_inline utf8_result with_counts(const char *p, size_t len,
 
 #if SIMDUTF_FEATURE_UTF16
 template <auto F>
-simdutf_really_inline result count_with_flag(const char16_t *p, size_t len,
-                                             size_t h) {
-  result first;
-  if (h != 0) {
-    first = out_of_line<F>(p, h);
-  }
-  result r = F(p + h, len - h);
+simdutf_never_inline result split_count_with_flag(const char16_t *p, size_t len,
+                                                  size_t h) noexcept {
+  const result first = out_of_line<F>(p, h);
+  result r = out_of_line<F>(p + h, len - h);
   r.count += first.count;
   if (first.error != error_code::SUCCESS) {
     r.error = first.error;
   }
   return r;
+}
+
+template <auto F>
+simdutf_really_inline result count_with_flag(const char16_t *p, size_t len,
+                                             size_t h) {
+  if (h != 0) {
+    return split_count_with_flag<F>(p, len, h);
+  }
+  return F(p, len);
 }
 
 template <auto F>
