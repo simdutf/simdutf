@@ -76,6 +76,77 @@ TEST(replacement_safe_reports_input_and_output_counts) {
   }
 }
 
+TEST(replacement_safe_matches_reference_on_random_inputs) {
+  std::mt19937 gen(1234);
+  const auto next = [&gen](uint32_t bound) { return uint32_t(gen() % bound); };
+  for (size_t trial = 0; trial < 20000; trial++) {
+    const size_t size = next(150);
+    const uint32_t kind = next(6);
+    std::vector<char16_t> input;
+    while (input.size() < size) {
+      const uint32_t k = kind == 5 ? next(5) : kind;
+      if (k == 0) {
+        input.push_back(char16_t(next(0x80)));
+      } else if (k == 1) {
+        input.push_back(char16_t(next(0x800)));
+      } else if (k == 2) {
+        input.push_back(char16_t(0x800 + next(0xd000)));
+      } else if (k == 3) {
+        input.push_back(char16_t(0xd800 + next(0x800)));
+      } else {
+        input.push_back(char16_t(0xd800 + next(0x400)));
+        input.push_back(char16_t(0xdc00 + next(0x400)));
+      }
+    }
+    input.resize(size);
+
+    std::vector<char> expected;
+    const size_t output_size = next(uint32_t(3 * size + 4));
+    size_t read = 0;
+    while (read < size) {
+      const uint32_t word = input[read];
+      const bool pair = word >= 0xd800 && word <= 0xdbff && read + 1 < size &&
+                        input[read + 1] >= 0xdc00 && input[read + 1] <= 0xdfff;
+      std::vector<char> bytes;
+      if (word < 0x80) {
+        bytes = {char(word)};
+      } else if (word < 0x800) {
+        bytes = {char(0xc0 | (word >> 6)), char(0x80 | (word & 0x3f))};
+      } else if (pair) {
+        const uint32_t value =
+            0x10000 + ((word - 0xd800) << 10) + (input[read + 1] - 0xdc00);
+        bytes = {
+            char(0xf0 | (value >> 18)), char(0x80 | ((value >> 12) & 0x3f)),
+            char(0x80 | ((value >> 6) & 0x3f)), char(0x80 | (value & 0x3f))};
+      } else if (word >= 0xd800 && word <= 0xdfff) {
+        bytes.assign(fffd_utf8, fffd_utf8 + 3);
+      } else {
+        bytes = {char(0xe0 | (word >> 12)), char(0x80 | ((word >> 6) & 0x3f)),
+                 char(0x80 | (word & 0x3f))};
+      }
+      if (expected.size() + bytes.size() > output_size) {
+        break;
+      }
+      expected.insert(expected.end(), bytes.begin(), bytes.end());
+      read += pair ? 2 : 1;
+    }
+
+    std::vector<char> output(output_size + 8, char(0x55));
+    const simdutf::full_result result =
+        simdutf::convert_utf16_to_utf8_with_replacement_safe(
+            input.data(), input.size(), output.data(), output_size);
+    ASSERT_EQUAL(result.input_count, read);
+    ASSERT_EQUAL(result.output_count, expected.size());
+    ASSERT_EQUAL(result.error,
+                 read == size ? simdutf::error_code::SUCCESS
+                              : simdutf::error_code::OUTPUT_BUFFER_TOO_SMALL);
+    ASSERT_TRUE(std::equal(expected.begin(), expected.end(), output.begin()));
+    for (size_t i = output_size; i < output.size(); i++) {
+      ASSERT_EQUAL(output[i], char(0x55));
+    }
+  }
+}
+
 // Test: valid UTF-16 should produce the same output as convert_utf16_to_utf8
 TEST(valid_utf16le_roundtrip) {
   // ASCII + BMP characters
