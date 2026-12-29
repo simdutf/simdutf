@@ -107,27 +107,32 @@ TEST(replacement_safe_matches_reference_on_random_inputs) {
       const uint32_t word = input[read];
       const bool pair = word >= 0xd800 && word <= 0xdbff && read + 1 < size &&
                         input[read + 1] >= 0xdc00 && input[read + 1] <= 0xdfff;
-      std::vector<char> bytes;
+      char bytes[4];
+      size_t count = 0;
       if (word < 0x80) {
-        bytes = {char(word)};
+        bytes[count++] = char(word);
       } else if (word < 0x800) {
-        bytes = {char(0xc0 | (word >> 6)), char(0x80 | (word & 0x3f))};
+        bytes[count++] = char(0xc0 | (word >> 6));
+        bytes[count++] = char(0x80 | (word & 0x3f));
       } else if (pair) {
         const uint32_t value =
             0x10000 + ((word - 0xd800) << 10) + (input[read + 1] - 0xdc00);
-        bytes = {
-            char(0xf0 | (value >> 18)), char(0x80 | ((value >> 12) & 0x3f)),
-            char(0x80 | ((value >> 6) & 0x3f)), char(0x80 | (value & 0x3f))};
-      } else if (word >= 0xd800 && word <= 0xdfff) {
-        bytes.assign(fffd_utf8, fffd_utf8 + 3);
+        bytes[count++] = char(0xf0 | (value >> 18));
+        bytes[count++] = char(0x80 | ((value >> 12) & 0x3f));
+        bytes[count++] = char(0x80 | ((value >> 6) & 0x3f));
+        bytes[count++] = char(0x80 | (value & 0x3f));
       } else {
-        bytes = {char(0xe0 | (word >> 12)), char(0x80 | ((word >> 6) & 0x3f)),
-                 char(0x80 | (word & 0x3f))};
+        const uint32_t value = word >= 0xd800 && word <= 0xdfff ? 0xfffd : word;
+        bytes[count++] = char(0xe0 | (value >> 12));
+        bytes[count++] = char(0x80 | ((value >> 6) & 0x3f));
+        bytes[count++] = char(0x80 | (value & 0x3f));
       }
-      if (expected.size() + bytes.size() > output_size) {
+      if (expected.size() + count > output_size) {
         break;
       }
-      expected.insert(expected.end(), bytes.begin(), bytes.end());
+      for (size_t i = 0; i < count; i++) {
+        expected.push_back(bytes[i]);
+      }
       read += pair ? 2 : 1;
     }
 
