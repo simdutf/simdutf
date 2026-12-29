@@ -562,7 +562,7 @@ theorem ice_loads (size : Nat) (hs : 33 ≤ size) :
 
 Line numbers without a file are in src/utf8_to_utf16_with_replacement.inl.h. -/
 
-/-- `utf8_boundary_before` (src/utf8_to_utf16_with_replacement.inl.h:55-70) as
+/-- `utf8_boundary_before` (src/utf8_to_utf16_with_replacement.inl.h@00cb6c7b:55-70) as
 written: the early return, then the `for` with `(b & 0xC0) != 0x80` and the
 condition `i > 0 && i + 3 > limit`. -/
 def boundaryFor (bs : List Nat) (limit : Nat) : Nat → Nat → Nat
@@ -996,7 +996,7 @@ with enough fuel (`tr_some`). -/
 def trRun (ys : List Nat) : Option (Nat × Nat) := tr K V CV UL ys (ys.length + 1) 0 0 0 0
 
 /-- The recording loop of `utf16_length_from_utf8_with_replacement`
-(src/utf8_to_utf16_with_replacement.inl.h:264-330): every error offset in
+(src/utf8_to_utf16_with_replacement.inl.h@00cb6c7b:264-330): every error offset in
 order, the position of each U+FFFD of a run of continuation bytes included, and
 whether `more_errors` was set for another reason than a 17th offset: it gave up
 on a non-validation error or an `input_count` past the rest, or it left a dense
@@ -1018,7 +1018,7 @@ def locF : Nat → Nat → Nat → Nat → List Nat × Bool
       let rest := locF f (q + s) (shortUpd short (V (xs.drop pos)).p) (n + 1 + s)
       (err :: (List.range' q s ++ rest.1), rest.2)
 
-/-- **`convert_using_locations`** (src/utf8_to_utf16_with_replacement.inl.h:220-262), from the loop over the recorded
+/-- **`convert_using_locations`** (src/utf8_to_utf16_with_replacement.inl.h@00cb6c7b:220-262), from the loop over the recorded
 offsets on: the guard `err < pos || err >= length` (:234-238) hands the rest
 to `transcode`; the gap before `err` goes to `convert_valid_prefix`
 (:239-242); one U+FFFD (:243-244); skip the `maximal_subpart` (:245-247).
@@ -1047,7 +1047,7 @@ def cul : List Nat → Bool → Nat → Nat → Nat → Nat × Nat
       cul es more (err + msub (xs.drop err)) (w1 + 1) (max hi1 (w1 + 1))
 
 /-- `convert_utf8_to_utf16{le,be,}_with_replacement(input, length, out)`
-(src/utf8_to_utf16_with_replacement.inl.h:332-377): the locations of `utf16_length_from_utf8_with_replacement`,
+(src/utf8_to_utf16_with_replacement.inl.h@00cb6c7b:332-377): the locations of `utf16_length_from_utf8_with_replacement`,
 capped at 16 offsets, then `convert_using_locations`. The cap of :226-229
 does not fire (`error_count ≤ 16`). -/
 def convertRepl : Nat × Nat :=
@@ -1143,7 +1143,7 @@ theorem cul_stray (K : List Nat → BRes) (V : List Nat → VRes) (CV : List Nat
 /-- Invariant of `convert_using_locations` on the offsets recorded from `pos`
 on (any prefix of `n` of them, `more_errors` set when some are left out):
 it returns `count xs` and every store ends inside it. Along the way the
-guards of src/utf8_to_utf16_with_replacement.inl.h:234 and :249 never fire (`err ≥ pos`, `err < length`,
+guards of src/utf8_to_utf16_with_replacement.inl.h@00cb6c7b:234 and :249 never fire (`err ≥ pos`, `err < length`,
 `pos ≤ length`). -/
 theorem cul_inv (K : List Nat → BRes) (V : List Nat → VRes) (CV : List Nat → Nat × Nat)
     (UL : List Nat → Nat) (hK : BSpec K) (hV : VSpec2 V) (hCV : CVSpec CV) (hUL : ULSpec UL)

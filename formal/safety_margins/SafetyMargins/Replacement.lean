@@ -242,7 +242,7 @@ theorem wR_unpaired (r : List Nat) (ic : Nat) (h : UnpairedAt r ic) :
 (src/generic/utf16_to_utf8/utf16_to_utf8_with_replacement.h:13-31) on input
 `xs`: `pos` units consumed, `out` bytes committed. A kernel call
 (`convert_utf16_to_utf8_with_details`, e.g.
-src/westmere/implementation.cpp:754-772) on `r = xs.drop pos` either succeeds
+src/westmere/implementation.cpp@00cb6c7b:754-772) on `r = xs.drop pos` either succeeds
 (the loop `break`s) or reports `SURROGATE` at `ic` having written
 `oc = utf8_length_from_utf16` of the units before it (`output_count`); the
 driver adds `oc`, writes the 3 bytes of U+FFFD and resumes at `ic + 1`. -/
@@ -519,7 +519,7 @@ theorem tight32_count : tight32.length = 32 ∧ count tight32 = 11 := by decide
 
 /-- On 32 bytes of valid 4-byte characters the count is 16, the figure that
 an earlier C++ comment gave for the held-back bytes; it holds only for valid
-input. The comment (src/utf8_to_utf16_with_replacement.inl.h:46-52) now says
+input. The comment (src/utf8_to_utf16_with_replacement.inl.h@00cb6c7b:46-52) now says
 11, after `count_ge_11` and `tight32_count`. -/
 example : count (List.replicate 8 [0xF0, 0x9F, 0x98, 0x80]).flatten = 16 := by decide
 
@@ -630,7 +630,7 @@ follows the same `lo`/`hi` automaton as `transcode_with_replacement`. -/
 def Subpart (ys : List Nat) (m : Nat) : Prop := count ys = 1 + count (ys.drop m)
 
 /-- States `(pos, written)` of `transcode_utf8_to_utf16_with_replacement`
-(src/utf8_to_utf16_with_replacement.inl.h:110-214) and of
+(src/utf8_to_utf16_with_replacement.inl.h@00cb6c7b:110-214) and of
 `convert_using_locations` (:220-262) on input `xs`.
 * `valid`: a valid run of `w` bytes converted (bulk success :136-142; or a
   `convert_valid_prefix` before an error :183-190, :239-242, :253-256).

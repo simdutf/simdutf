@@ -753,8 +753,8 @@ structure VRes where
 
 /-- The contract a validator must meet for `lenRepl_eq`. The scalar one meets it
 (`scalarV_spec`). For the vector `validate_utf8_with_counts`
-(src/generic/utf8_validation/utf8_validator.h:153-200 for westmere, haswell,
-ppc64, lsx, lasx; src/arm64/arm_validate_utf8_with_counts.cpp:54; icelake
+(src/generic/utf8_validation/utf8_validator.h@00cb6c7b:153-200 for westmere, haswell,
+ppc64, lsx, lasx; src/arm64/arm_validate_utf8_with_counts.cpp@00cb6c7b:54; icelake
 and rvv in their implementation.cpp) it is assumed. -/
 def VSpec (V : List Nat → VRes) : Prop :=
   ∀ ys, Bytes ys → ys ≠ [] →
@@ -772,7 +772,7 @@ theorem scalarV_spec : VSpec scalarV := by
   exact ⟨i1, fun h _ _ => (i2 h).2⟩
 
 /-- Length of the run of continuation bytes at the head of `ys`: what
-`replace_stray_continuations` (src/utf8_to_utf16_with_replacement.inl.h:72-87)
+`replace_stray_continuations` (src/utf8_to_utf16_with_replacement.inl.h@00cb6c7b:72-87)
 replaces after an error, one U+FFFD each. -/
 def stray : List Nat → Nat
   | [] => 0
@@ -800,12 +800,12 @@ theorem count_stray (ys : List Nat) : count ys = stray ys + count (ys.drop (stra
     · simp
     · simp only [↓reduceIte, (cont_head b r h).2.2, Nat.add_comm 1, List.drop_succ_cons]; omega
 
-/-- `dense_prefix_limit` (src/utf8_to_utf16_with_replacement.inl.h:24) and the
+/-- `dense_prefix_limit` (src/utf8_to_utf16_with_replacement.inl.h@00cb6c7b:24) and the
 update of `short_prefixes` (:162-166, :204-208, :310-314). -/
 def shortUpd (short p : Nat) : Nat := if 512 ≤ p then 0 else if p ≠ 0 then short + 1 else short
 
 /-- **`utf16_length_from_utf8_with_replacement`**
-(src/utf8_to_utf16_with_replacement.inl.h:264-330) with the active
+(src/utf8_to_utf16_with_replacement.inl.h@00cb6c7b:264-330) with the active
 `validate_utf8_with_counts`. `short` is `short_prefixes`, `n` the number of
 errors seen (the C++ stops `error_count` at 16). On the rest `ys`: a dense tail
 with all 16 offsets recorded adds `count_with_replacement` of `ys` and returns;
@@ -948,7 +948,7 @@ theorem subpart_at (xs : List Nat) (hb : Bytes xs) (e : Nat) (he : e < xs.length
 /-- A `Replacement.RReach.valid` step from a valid run whose units are `L` of
 its `w16` weights (what an exact `convert_valid_prefix` returns on valid
 input, `ValidExact.vx_tail`, and what `utf16_length_from_utf8` returns,
-src/utf8_to_utf16_with_replacement.inl.h:147). -/
+src/utf8_to_utf16_with_replacement.inl.h@00cb6c7b:147). -/
 theorem rreach_valid8 {xs : List Nat} {pos written w : Nat} (h : RReach xs pos written)
     (hv : ValidExact.Valid8 ((xs.drop pos).take w)) :
     RReach xs (pos + w) (written + L (((xs.drop pos).take w).map w16)) :=
@@ -987,7 +987,7 @@ theorem rreach_stray {xs : List Nat} (hb : Bytes xs) : ∀ (zs : List Nat) (pos 
 
 /-- The positions and counts of the loop of `lenReplF` on the whole input `xs`:
 the error offsets it records (`err = pos + input_count`,
-src/utf8_to_utf16_with_replacement.inl.h:301-315) and the count so far.
+src/utf8_to_utf16_with_replacement.inl.h@00cb6c7b:301-315) and the count so far.
 `convert_using_locations` (:220-262) walks the same offsets: it converts the
 gap before each with `convert_valid_prefix`, stores one U+FFFD and skips the
 `maximal_subpart`. -/
@@ -1306,8 +1306,8 @@ def tailRepl (xs : List Nat) (P count1 mism1 : Nat) : Nat :=
 
 /-- **The generic `utf8_length_from_utf16_with_replacement`**
 (src/generic/utf16/utf8_length_from_utf16_bytemask.h:111-218; westmere
-`N = 8`, haswell `N = 16`, src/westmere/implementation.cpp:1242-1252,
-src/haswell/implementation.cpp:1223-1233) on the units after the byte swap.
+`N = 8`, haswell `N = 16`, src/westmere/implementation.cpp@00cb6c7b:1242-1252,
+src/haswell/implementation.cpp@00cb6c7b:1223-1233) on the units after the byte swap.
 The loop runs `(size - 1) / N` times
 (src/generic/utf16/utf8_length_from_utf16_bytemask.h:141). -/
 def bytemask (N : Nat) (xs : List Nat) : Nat :=
@@ -1823,8 +1823,8 @@ theorem via_scalar (xs : List Nat) (pos out : Nat) (h : Via xs pos out)
   exact Via.surrogate pos out _ _ h a b c
 
 /-- **A1, vector part + scalar tail.** The `_with_details` wrappers
-(src/westmere/implementation.cpp:753-772, src/haswell/implementation.cpp:790-809,
-src/arm64/implementation.cpp:742-760, src/icelake/implementation.cpp:1382-1396)
+(src/westmere/implementation.cpp@00cb6c7b:753-772, src/haswell/implementation.cpp@00cb6c7b:790-809,
+src/arm64/implementation.cpp@00cb6c7b:742-760, src/icelake/implementation.cpp:1382-1396)
 finish with the scalar `convert_with_errors` on `buf + count`. If the vector
 part stopped at `q` having converted a prefix with no unpaired surrogate,
 not ending with a high surrogate, and written its standard length, an error

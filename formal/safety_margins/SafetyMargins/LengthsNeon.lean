@@ -1,7 +1,7 @@
 import SafetyMargins.Lengths
 import SafetyMargins.ValidatorSound
 /-
-arm64's `neon_counter` (src/arm64/arm_validate_utf8_with_counts.cpp:13-52)
+arm64's `neon_counter` (src/arm64/arm_validate_utf8_with_counts.cpp@00cb6c7b:13-52)
 counts what the generic `validate_utf8_with_counts` counts.
 
 `ValidatorSound.vecV` reads `arm_validate_utf8_with_counts` as the generic

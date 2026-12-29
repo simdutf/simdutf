@@ -51,7 +51,8 @@ struct neon_counter {
   }
 };
 
-utf8_result arm_validate_utf8_with_counts(const uint8_t *input, size_t length) {
+simdutf_never_inline utf8_result
+arm_validate_long_with_counts(const uint8_t *input, size_t length) {
   utf8_checker c{};
   neon_counter counter{};
   buf_block_reader<64> reader(input, length);
@@ -107,8 +108,17 @@ utf8_result arm_validate_utf8_with_counts(const uint8_t *input, size_t length) {
 }
 
 utf8_result arm_validate_utf8_with_counts(const char *input, size_t length) {
-  return arm_validate_utf8_with_counts(reinterpret_cast<const uint8_t *>(input),
-                                       length);
+  const uint8_t *in = reinterpret_cast<const uint8_t *>(input);
+  if (length <= max_short_length) {
+    if (length == 0) {
+      return utf8_result(error_code::SUCCESS, 0, 0, 0);
+    }
+    if (validate_short(in, length)) {
+      return count_short(in, length);
+    }
+    return scalar::utf8::validate_with_counts(input, length);
+  }
+  return arm_validate_long_with_counts(in, length);
 }
 
 } // namespace utf8_validation

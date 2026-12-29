@@ -147,6 +147,20 @@ TEST(counts_every_truncation) {
   }
 }
 
+// A truncated character in long ASCII text, at every offset. When its leading
+// byte ends a 64-byte block, only the next block reveals the error.
+TEST(counts_truncated_character_in_ascii) {
+  const std::vector<std::vector<uint8_t>> truncated = {
+      {0xc3}, {0xe6}, {0xe6, 0x97}, {0xf0}, {0xf0, 0x9f}, {0xf0, 0x9f, 0x98}};
+  for (const std::vector<uint8_t> &bytes : truncated) {
+    for (size_t offset = 0; offset + bytes.size() <= 700; offset++) {
+      std::vector<uint8_t> utf8(700, 'x');
+      std::copy(bytes.begin(), bytes.end(), utf8.begin() + offset);
+      compare_with_scalar(implementation, utf8.data(), utf8.size());
+    }
+  }
+}
+
 // Valid inputs of every length, across several block boundaries.
 TEST(counts_valid_all_lengths) {
   for (size_t len = 0; len <= 300; len++) {
