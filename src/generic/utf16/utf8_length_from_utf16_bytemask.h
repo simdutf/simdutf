@@ -5,7 +5,7 @@ namespace utf16 {
 
 using namespace simd;
 
-simdutf_really_inline simd16<uint16_t> keep_last(size_t n) {
+simdutf_unused simdutf_really_inline simd16<uint16_t> keep_last(size_t n) {
   constexpr size_t N = simd16<uint16_t>::ELEMENTS;
   static_assert(N <= 32, "the table holds two 32-element halves");
   static const uint16_t keep[64] = {
@@ -113,7 +113,8 @@ simdutf_really_inline size_t utf8_length_from_utf16_bytemask(const char16_t *in,
                                                                    size - pos);
 }
 
-simdutf_really_inline uint32_t join_ends(uint32_t bitmask, size_t size) {
+simdutf_unused simdutf_really_inline uint32_t join_ends(uint32_t bitmask,
+                                                        size_t size) {
   return (bitmask & 0xffff) | (((bitmask >> 16) >> (32 - 2 * size)) << 16);
 }
 
