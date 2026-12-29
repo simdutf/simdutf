@@ -29,7 +29,7 @@ differ only in how the loaded lanes and `src[0]`, `src[1]` are swapped
   (src/rvv/rvv_length_from.inl.cpp@0c96a1cb:86-103), `LengthsRvv.rvvSum`;
   `SLSpec'_rvv` (indeed `SLSpec`, `LengthsRvv.rvv_lengths`).
 * End to end: `replSafe_rvv` (`convert_utf16_to_utf8_with_replacement_safe`,
-  src/implementation.cpp:2500-2545) and `dSafe_rvv`
+  src/implementation.cpp@00cb6c7b:2500-2545) and `dSafe_rvv`
   (`convert_utf16_to_utf8_safe_with_details`, src/implementation.cpp:2034-2097),
   for every `pick` of the kernel, every `pickL` of the length function, and
   every ASCII probe of the scalar tail (`cwe`, `crs` meet `FSpec` for any
@@ -421,7 +421,7 @@ theorem SLSpec'_rvv (pickL : Nat → Nat) : ReplacementLengths.SLSpec' (rvvLen p
   ReplacementLengths.SLSpec'_of _ (SLSpec_rvv pickL)
 
 /-- **`convert_utf16_to_utf8_with_replacement_safe`
-(src/implementation.cpp:2500-2545) on rvv, from the entry point, on every
+(src/implementation.cpp@00cb6c7b:2500-2545) on rvv, from the entry point, on every
 input of 16-bit units, every `utf8_len`, every `vl` of the kernel (`pick`)
 and of the length function (`pickL`), every ASCII probe of the scalar
 tail**: every store ends inside `utf8_len` and so does `output_count`. No

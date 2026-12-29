@@ -34,7 +34,7 @@ open SafetyMargins SafetyMargins.Replacement SafetyMargins.ReplacementMore
   SafetyMargins.ReplacementLengths SafetyMargins.ReplacementProbe
 
 /-- **`convert_utf16_to_utf8_with_replacement_safe` on icelake**
-(src/implementation.cpp:2500-2545), both byte orders: every store and the
+(src/implementation.cpp@00cb6c7b:2500-2545), both byte orders: every store and the
 returned count inside `utf8_len`, for every input of 16-bit units. -/
 theorem replSafe_icelake_real (be be' : Bool) (xs : List Nat) (hu : U16 xs) (cap : Nat) :
     (ReplacementRest.tLoop (ReplacementRest.dSafe (IcelakeReplacement16.iceVK (realProbe be))

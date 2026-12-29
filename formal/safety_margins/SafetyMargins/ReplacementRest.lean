@@ -1611,7 +1611,7 @@ theorem U16_take {ys : List Nat} (h : U16 ys) (k : Nat) : U16 (ys.take k) :=
   fun u hu => h u (List.mem_of_mem_take hu)
 
 /-- The unpaired test of `convert_with_replacement_safe` on an
-`OUTPUT_BUFFER_TOO_SMALL` (include/simdutf/scalar/utf16_to_utf8/utf16_to_utf8.h:325-346):
+`OUTPUT_BUFFER_TOO_SMALL` (include/simdutf/scalar/utf16_to_utf8/utf16_to_utf8.h@00cb6c7b:325-346):
 a low surrogate, or a high one at the end or not followed by a low one. It
 reads `data[input_count]`, inside the input (`crs_safe`), and
 `data[input_count + 1]` only when it exists. -/
@@ -1623,7 +1623,7 @@ section
 variable (SK : List Nat → Nat → FR) (xs : List Nat) (cap : Nat)
 
 /-- **`scalar::utf16_to_utf8::convert_with_replacement_safe`**
-(include/simdutf/scalar/utf16_to_utf8/utf16_to_utf8.h:298-361), the loop with
+(include/simdutf/scalar/utf16_to_utf8/utf16_to_utf8.h@00cb6c7b:298-361), the loop with
 fuel, over a kernel `SK` (`convert_with_errors<big_endian, true>`, `cwe`): on
 `OUTPUT_BUFFER_TOO_SMALL` it returns unless 3 bytes are left and the unit is
 an unpaired surrogate; on any error but `SURROGATE` it returns; otherwise it
@@ -1832,7 +1832,7 @@ theorem dSafe_spec (VK : List Nat → KR) (SL : List Nat → Nat) (SK : List Nat
 section
 variable (D R : List Nat → Nat → FR) (xs : List Nat) (cap : Nat)
 
-/-- **`convert_utf16_to_utf8_with_replacement_safe`** (src/implementation.cpp:2500-2545),
+/-- **`convert_utf16_to_utf8_with_replacement_safe`** (src/implementation.cpp@00cb6c7b:2500-2545),
 the loop with fuel, over `D` (`convert_utf16_to_utf8_safe_with_details`,
 `dSafe`) and `R` (`scalar::…::convert_with_replacement_safe`, `crs`): on
 success return; on `OUTPUT_BUFFER_TOO_SMALL` hand the rest to `R` with the

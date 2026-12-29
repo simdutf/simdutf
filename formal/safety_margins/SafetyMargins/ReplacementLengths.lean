@@ -392,7 +392,7 @@ theorem kernels16_ok : ∀ k ∈ kernels16, TableOK (need 16 12 false) k.1 ∧ S
   · exact ⟨t6, SLSpec'_bytemask 16 (by decide) (by decide)⟩
 
 /-- **`convert_utf16_to_utf8_with_replacement_safe`
-(src/implementation.cpp:2500-2545) on westmere, haswell, arm64, ppc64, lsx and
+(src/implementation.cpp@00cb6c7b:2500-2545) on westmere, haswell, arm64, ppc64, lsx and
 lasx, with each kernel's own `utf8_length_from_utf16`, from the entry point,
 on every input of 16-bit units and every `utf8_len`**: every store ends inside
 `utf8_len` and so does `output_count`. No length hypothesis; the model
