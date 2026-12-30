@@ -1,5 +1,6 @@
 import SafetyMargins.ReplacementMore
 import SafetyMargins.SawError
+import SafetyMargins.Scalar
 /-
 The remaining pieces of the conversions "with replacement".
 
@@ -29,7 +30,9 @@ The remaining pieces of the conversions "with replacement".
   `convert_utf16_to_utf8_safe_with_details` (`dLoop`) and
   `convert_utf16_to_utf8_with_replacement_safe` (`tLoop`) never store past
   the capacity and never return an output count above it
-  (`replSafe_safe`, `crs_safe`).
+  (`dSafe_spec`, `replSafe_safe`, `crs_safe`). The short conversion
+  `to_utf8_with_replacement` returns `countRepl` and stores within it
+  (`shortRepl_eq`).
 
 Assumed (contracts of vector code, as in `Replacement` and
 `ReplacementMore`): `BSpec` (the bulk UTF-8 → UTF-16 `_with_errors` call:
@@ -39,7 +42,7 @@ within 4 units past a valid prefix), `VSpec2` (the vector
 `CVSpec`/`ULSpec` (`convert_valid_prefix` and `utf16_length_from_utf8` exact
 on valid input), `VKSpec`/`SLSpec` (the vector UTF-16 → UTF-8 `_with_errors`
 kernel stores within the standard length of its input; the vector standard
-length). The ASCII probes are oracles: arbitrary in the `_safe` models, sound
+length), `DSpec` (its `_with_details` variant writes at most 3 bytes per unit). The ASCII probes are oracles: arbitrary in the `_safe` models, sound
 in `scr_total`.
 
 `decide +kernel` is used for finite exhaustive checks only: `laneFacts_all`
@@ -1610,94 +1613,88 @@ theorem U16_drop {ys : List Nat} (h : U16 ys) (k : Nat) : U16 (ys.drop k) :=
 theorem U16_take {ys : List Nat} (h : U16 ys) (k : Nat) : U16 (ys.take k) :=
   fun u hu => h u (List.mem_of_mem_take hu)
 
-/-- The unpaired test of `convert_with_replacement_safe` on an
-`OUTPUT_BUFFER_TOO_SMALL` (include/simdutf/scalar/utf16_to_utf8/utf16_to_utf8.h@00cb6c7b:325-346):
-a low surrogate, or a high one at the end or not followed by a low one. It
-reads `data[input_count]`, inside the input (`crs_safe`), and
-`data[input_count + 1]` only when it exists. -/
-def unpairedAt (xs : List Nat) (i : Nat) : Bool :=
-  (g xs i &&& 0xfc00 == 0xdc00) ||
-    ((g xs i &&& 0xfc00 == 0xd800) && (i + 1 == xs.length || !(g xs (i + 1) &&& 0xfc00 == 0xdc00)))
-
 section
-variable (SK : List Nat → Nat → FR) (xs : List Nat) (cap : Nat)
+variable (xs : List Nat) (cap : Nat) (probe : Nat → Bool)
+
+/-- What `convert_with_replacement_safe` returns after its loop: `SUCCESS` if
+it is at the end of the input, else `OUTPUT_BUFFER_TOO_SMALL`. It writes its
+bytes in order, so its stores end at `out`. -/
+def crsEnd (pos out : Nat) : FR := ⟨if pos = xs.length then 0 else 2, pos, out, out⟩
 
 /-- **`scalar::utf16_to_utf8::convert_with_replacement_safe`**
-(include/simdutf/scalar/utf16_to_utf8/utf16_to_utf8.h@00cb6c7b:298-361), the loop with
-fuel, over a kernel `SK` (`convert_with_errors<big_endian, true>`, `cwe`): on
-`OUTPUT_BUFFER_TOO_SMALL` it returns unless 3 bytes are left and the unit is
-an unpaired surrogate; on any error but `SURROGATE` it returns; otherwise it
-checks for 3 bytes, writes U+FFFD and skips one unit (:351-358). -/
-def crsLoop : Nat → Nat → Nat → Nat → FR
-  | 0, ic, oc, hi => ⟨3, ic, oc, hi⟩
-  | f + 1, ic, oc, hi =>
-    if ic < xs.length then
-      let r := SK (xs.drop ic) (cap - oc)
-      let ic1 := ic + r.inp
-      let oc1 := oc + r.outp
-      let hi1 := max hi (oc + r.hi)
-      if r.err = 0 then ⟨0, ic1, oc1, hi1⟩
-      else if r.err = 2 ∧ (cap - oc1 < 3 ∨ unpairedAt xs ic1 = false) then ⟨2, ic1, oc1, hi1⟩
-      else if r.err ≠ 2 ∧ r.err ≠ 1 then ⟨r.err, ic1, oc1, hi1⟩
-      else if cap - oc1 < 3 then ⟨2, ic1, oc1, hi1⟩
-      else crsLoop f (ic1 + 1) (oc1 + 3) (max hi1 (oc1 + 3))
-    else ⟨0, ic, oc, hi⟩
-
-/-- With its early returns for `len == 0` and `utf8_len == 0` (:305-310). -/
-def crs : FR :=
-  if xs.length = 0 then ⟨0, 0, 0, 0⟩ else if cap = 0 then ⟨2, 0, 0, 0⟩
-  else crsLoop SK xs cap (xs.length + 1) 0 0 0
+(include/simdutf/scalar/utf16_to_utf8/utf16_to_utf8.h:302-383), the loop with
+fuel. `probe pos` is the 8-byte ASCII test, tried on an ASCII unit when 4
+units and 4 bytes are left (:314-332). Every other unit, and the U+FFFD of an
+unpaired surrogate, is written only if it fits whole. `data[pos + 1]` is read
+only when 2 units are left (:354-357). -/
+def crsLoop : Nat → Nat → Nat → FR
+  | 0, pos, out => ⟨3, pos, out, out⟩
+  | f + 1, pos, out =>
+    if pos < xs.length ∧ out < cap then
+      let w := g xs pos
+      if w < 0x80 then
+        if 4 ≤ xs.length - pos ∧ 4 ≤ cap - out ∧ probe pos = true then crsLoop f (pos + 4) (out + 4)
+        else crsLoop f (pos + 1) (out + 1)
+      else if w < 0x800 then
+        if cap - out < 2 then crsEnd xs pos out else crsLoop f (pos + 1) (out + 2)
+      else if w &&& 0xF800 != 0xD800 then
+        if cap - out < 3 then crsEnd xs pos out else crsLoop f (pos + 1) (out + 3)
+      else if (w + 65536 - 0xD800) % 65536 ≤ 0x3FF ∧ 2 ≤ xs.length - pos ∧
+          (g xs (pos + 1) + 65536 - 0xDC00) % 65536 ≤ 0x3FF then
+        if cap - out < 4 then crsEnd xs pos out else crsLoop f (pos + 2) (out + 4)
+      else if cap - out < 3 then crsEnd xs pos out else crsLoop f (pos + 1) (out + 3)
+    else crsEnd xs pos out
 end
 
-theorem crsLoop_safe (SK : List Nat → Nat → FR) (hSK : FSpec SK) (xs : List Nat) (hu : U16 xs)
-    (cap : Nat) : ∀ f ic oc hi, oc ≤ cap → hi ≤ cap → ic ≤ xs.length →
-      (crsLoop SK xs cap f ic oc hi).hi ≤ cap ∧ (crsLoop SK xs cap f ic oc hi).outp ≤ cap ∧
-      (crsLoop SK xs cap f ic oc hi).inp ≤ xs.length ∧
-      ((crsLoop SK xs cap f ic oc hi).err = 1 ∨ (crsLoop SK xs cap f ic oc hi).err = 2 →
-        (crsLoop SK xs cap f ic oc hi).inp < xs.length ∨ xs.length = 0) := by
+/-- The whole call: each iteration consumes a unit, so `length + 1` is enough
+fuel (`crsLoop_spec`). `probe ys pos` is the ASCII test on the call's input. -/
+def crs (probe : List Nat → Nat → Bool) (ys : List Nat) (cap : Nat) : FR :=
+  crsLoop ys cap (probe ys) (ys.length + 1) 0 0
+
+theorem crsLoop_spec (xs : List Nat) (cap : Nat) (probe : Nat → Bool) :
+    ∀ f pos out, out ≤ cap → pos ≤ xs.length → xs.length - pos < f →
+      (crsLoop xs cap probe f pos out).hi ≤ cap ∧ (crsLoop xs cap probe f pos out).outp ≤ cap ∧
+      (crsLoop xs cap probe f pos out).inp ≤ xs.length ∧
+      (((crsLoop xs cap probe f pos out).err = 0 ∧ (crsLoop xs cap probe f pos out).inp = xs.length) ∨
+        ((crsLoop xs cap probe f pos out).err = 2 ∧
+          (crsLoop xs cap probe f pos out).inp < xs.length)) := by
   intro f
   induction f with
-  | zero => intro ic oc hi h1 h2 h3; simp [crsLoop]; omega
+  | zero => intro pos out _ _ h; omega
   | succ f ih =>
-    intro ic oc hi h1 h2 h3
+    intro pos out h1 h2 h3
+    have stop : (crsEnd xs pos out).hi ≤ cap ∧ (crsEnd xs pos out).outp ≤ cap ∧
+        (crsEnd xs pos out).inp ≤ xs.length ∧
+        (((crsEnd xs pos out).err = 0 ∧ (crsEnd xs pos out).inp = xs.length) ∨
+          ((crsEnd xs pos out).err = 2 ∧ (crsEnd xs pos out).inp < xs.length)) := by
+      unfold crsEnd
+      by_cases h : pos = xs.length
+      · simp [h, h1]
+      · simp [h, h1, h2]; omega
     unfold crsLoop
-    by_cases hic' : xs.length ≤ ic
-    · rw [ite_eq_right (by omega)]; simp only; omega
-    have hic : ic < xs.length := by omega
-    rw [ite_eq_left hic]
-    obtain ⟨s1, s2, s3, s4⟩ := hSK (xs.drop ic) (cap - oc) (U16_drop hu ic)
-    simp only [List.length_drop] at s3 s4
-    generalize SK (xs.drop ic) (cap - oc) = r at *
-    simp only
     split
-    · simp only; omega
-    split
-    · rename_i _ h; simp only; refine ⟨by omega, by omega, by omega, fun _ => ?_⟩
-      have := s4 (Or.inr h.1); omega
-    split
-    · simp only; refine ⟨by omega, by omega, by omega, fun hh => by omega⟩
-    split
-    · rename_i _ _ hh _
-      simp only; refine ⟨by omega, by omega, by omega, fun _ => ?_⟩
-      have : r.err = 1 ∨ r.err = 2 := by omega
-      have := s4 this; omega
-    rename_i _ _ hh _
-    have : r.err = 1 ∨ r.err = 2 := by omega
-    have := s4 this
-    apply ih <;> omega
+    · simp only
+      repeat' split
+      all_goals first
+        | exact stop
+        | (apply ih <;> omega)
+    · exact stop
 
 /-- **`convert_with_replacement_safe` stays inside its buffer**: every store
-and the returned output count are within `utf8_len`, for every kernel that
-meets `FSpec` (the scalar one does: `cwe_spec`). -/
-theorem crs_spec (SK : List Nat → Nat → FR) (hSK : FSpec SK) : FSpec (crs SK) := by
-  intro xs cap hu
-  unfold crs
-  split
-  · simp only; omega
-  split
-  · simp only; omega
-  have := crsLoop_safe SK hSK xs hu cap (xs.length + 1) 0 0 0 (by omega) (by omega) (by omega)
-  exact this
+and the returned output count are within `utf8_len`, whatever the ASCII test
+answers. It returns `SUCCESS` exactly when it consumed the whole input, else
+`OUTPUT_BUFFER_TOO_SMALL`. -/
+theorem crs_total (probe : List Nat → Nat → Bool) (ys : List Nat) (cap : Nat) :
+    (crs probe ys cap).hi ≤ cap ∧ (crs probe ys cap).outp ≤ cap ∧
+    (crs probe ys cap).inp ≤ ys.length ∧
+    (((crs probe ys cap).err = 0 ∧ (crs probe ys cap).inp = ys.length) ∨
+      ((crs probe ys cap).err = 2 ∧ (crs probe ys cap).inp < ys.length)) :=
+  crsLoop_spec ys cap (probe ys) (ys.length + 1) 0 0 (Nat.zero_le _) (Nat.zero_le _) (by omega)
+
+theorem crs_spec (probe : List Nat → Nat → Bool) : FSpec (crs probe) := by
+  intro ys cap _
+  obtain ⟨h1, h2, h3, h4⟩ := crs_total probe ys cap
+  exact ⟨h1, h2, h3, fun _ => by omega⟩
 
 /-- What `convert_utf16_to_utf8_safe_with_details` reads from
 `simdutf::convert_utf16_to_utf8_with_errors` (src/implementation.cpp:2065-2066):
@@ -1829,86 +1826,369 @@ theorem dSafe_spec (VK : List Nat → KR) (SL : List Nat → Nat) (SK : List Nat
     (by omega) (by omega)
   exact ⟨this.1, this.2.1, this.2.2.1, fun h => Or.inl (this.2.2.2 h)⟩
 
-section
-variable (D R : List Nat → Nat → FR) (xs : List Nat) (cap : Nat)
+/-! ## `convert_utf16_to_utf8_with_replacement` and its `_safe` driver -/
 
-/-- **`convert_utf16_to_utf8_with_replacement_safe`** (src/implementation.cpp@00cb6c7b:2500-2545),
-the loop with fuel, over `D` (`convert_utf16_to_utf8_safe_with_details`,
-`dSafe`) and `R` (`scalar::…::convert_with_replacement_safe`, `crs`): on
-success return; on `OUTPUT_BUFFER_TOO_SMALL` hand the rest to `R` with the
-room left (:2514-2531); on any error but `SURROGATE` return; else check for
-3 bytes, write U+FFFD and skip one unit (:2532-2543). -/
+section
+variable (K : List Nat → FR) (xs : List Nat)
+
+/-- **`convert_with_replacement_via`**
+(src/generic/utf16_to_utf8/utf16_to_utf8_with_replacement.h:13-31), the
+loop at :18 (`while (pos < len)`) with fuel, over a `full_result`
+kernel `K`: add `output_count` (:20), stop unless `SURROGATE` (:21-23),
+skip the unit (:24), write U+FFFD (3 bytes, :25-28), return the bytes
+written (:30). `(returned, end of stores)`. -/
+def viaLoop : Nat → Nat → Nat → Nat → Nat × Nat
+  | 0, _, out, hi => (out, hi)
+  | f + 1, pos, out, hi =>
+    if pos < xs.length then
+      let r := K (xs.drop pos)
+      let out1 := out + r.outp
+      let hi1 := max hi (out + r.hi)
+      if r.err ≠ 1 then (out1, hi1)
+      else viaLoop f (pos + r.inp + 1) (out1 + 3) (max hi1 (out1 + 3))
+    else (out, hi)
+end
+
+/-- What the `_safe` driver needs from `convert_utf16_to_utf8_with_details`:
+at most 3 bytes per unit, in the stores and in the count, and a `SURROGATE`
+at a unit of the input after at most 3 bytes for each unit before it. -/
+def DSpec (K : List Nat → FR) : Prop :=
+  ∀ ys, U16 ys → (K ys).hi ≤ 3 * ys.length ∧ ((K ys).err ≠ 1 → (K ys).outp ≤ 3 * ys.length) ∧
+    ((K ys).err = 1 → (K ys).inp < ys.length ∧ (K ys).outp ≤ 3 * (K ys).inp)
+
+theorem viaLoop_le3 (K : List Nat → FR) (hK : DSpec K) (xs : List Nat) (hu : U16 xs) :
+    ∀ f pos out hi, out ≤ 3 * pos → hi ≤ 3 * xs.length → pos ≤ xs.length →
+      (viaLoop K xs f pos out hi).1 ≤ 3 * xs.length ∧
+      (viaLoop K xs f pos out hi).2 ≤ 3 * xs.length := by
+  intro f
+  induction f with
+  | zero => intro pos out hi h1 h2 h3; simp only [viaLoop]; omega
+  | succ f ih =>
+    intro pos out hi h1 h2 h3
+    unfold viaLoop
+    split
+    · obtain ⟨k1, k2, k3⟩ := hK (xs.drop pos) (U16_drop hu pos)
+      simp only [List.length_drop] at k1 k2 k3
+      generalize K (xs.drop pos) = r at *
+      simp only
+      split
+      · rename_i he
+        have := k2 he
+        simp only; omega
+      · rename_i he
+        have := k3 (by omega)
+        apply ih <;> omega
+    · simp only; omega
+
+/-- `scalar::utf16_to_utf8::convert_with_replacement` (`scr`) as a function of
+its input; `probe ys pos` is the ASCII test on it. -/
+def scRepl (probe : List Nat → Nat → Bool) (ys : List Nat) : Nat :=
+  scr ys (probe ys) (ys.length + 1) 0 0
+
+/-- At most 3 bytes per unit, whatever the ASCII test answers. -/
+theorem scr_le3 (xs : List Nat) (probe : Nat → Bool) :
+    ∀ f pos out, out ≤ 3 * pos → pos ≤ xs.length → scr xs probe f pos out ≤ 3 * xs.length := by
+  intro f
+  induction f with
+  | zero => intro pos out h1 h2; simp only [scr]; omega
+  | succ f ih =>
+    intro pos out h1 h2
+    unfold scr
+    simp only
+    repeat' split
+    all_goals first
+      | omega
+      | (apply ih <;> omega)
+
+theorem scRepl_le3 (probe : List Nat → Nat → Bool) (ys : List Nat) :
+    scRepl probe ys ≤ 3 * ys.length := scr_le3 ys _ _ 0 0 (by omega) (by omega)
+
+section
+variable (ok : List Nat → Bool) (T : List Nat → Nat) (xs : List Nat)
+
+/-- The loop over the groups of `to_utf8_with_replacement`
+(src/utf16_short_conversions.h:92-101), from group `k`, with `f` groups left:
+`(returned, end of stores)`. `ok` is the test on the four units at
+`position k`; when it fails, the scalar conversion `T` restarts there. -/
+def shortReplLoop : Nat → Nat → Nat × Nat
+  | 0, _ => (xs.length, 0)
+  | f + 1, k =>
+    let p := Scalar.position k xs.length
+    if ok (xs.drop p) = true then
+      ((shortReplLoop f (k + 1)).1, max (p + 4) (shortReplLoop f (k + 1)).2)
+    else (p + T (xs.drop p), p + T (xs.drop p))
+
+/-- **`scalar::utf16_short::to_utf8_with_replacement`**
+(src/utf16_short_conversions.h:75-103): `(returned, end of stores)`. `T` is
+the scalar `convert_with_replacement`, on the whole input below 4 units and
+from 32 units on. Up to 8 units, both groups are tested before the first
+store (:81-90). -/
+def shortRepl : Nat × Nat :=
+  if xs.length < 4 ∨ 32 ≤ xs.length then (T xs, T xs)
+  else if xs.length ≤ 8 then
+    if ok xs = true ∧ ok (xs.drop (xs.length - 4)) = true then
+      (xs.length, max 4 (xs.length - 4 + 4))
+    else (T xs, T xs)
+  else shortReplLoop ok T xs (if xs.length ≤ 16 then 4 else 8) 0
+end
+
+/-- `ok` accepts only four units below 0x80. -/
+def OkAscii (ok : List Nat → Bool) : Prop :=
+  ∀ ys, U16 ys → 4 ≤ ys.length → ok ys = true → ∀ k, k < 4 → g ys k < 0x80
+
+/-- The test `w & mask_above(0xff80)` (src/utf16_short_conversions.h:85, :96)
+on the four units of `w`. The C++ swaps the bytes of the mask instead of those
+of the units, which gives the same answer for each unit. -/
+def okMask (ys : List Nat) : Bool := (List.range 4).all fun k => g ys k &&& 0xFF80 == 0
+
+theorem okMask_ascii : OkAscii okMask := by
+  intro ys hu _ h k hk
+  have := List.all_eq_true.mp h k (List.mem_range.mpr hk)
+  rw [(uf _ (g_lt ys hu k)).1] at this
+  simpa using this
+
+theorem g_drop (xs : List Nat) (p k : Nat) : g (xs.drop p) k = g xs (p + k) := by
+  simp [g, List.getD_eq_getElem?_getD, List.getElem?_drop]
+
+/-- A prefix of ASCII units is one byte per unit. -/
+theorem countRepl_ascii (xs : List Nat) : ∀ p, p ≤ xs.length → (∀ i, i < p → g xs i < 0x80) →
+    countRepl xs = p + countRepl (xs.drop p) := by
+  intro p
+  induction p with
+  | zero => intro _ _; simp
+  | succ p ih =>
+    intro hp ha
+    have h := ha p (by omega)
+    rw [ih (by omega) (fun i hi => ha i (by omega)),
+      cR_drop_plain xs p (by omega) (by simp [isSur]; omega), w8_lt80 _ h]
+    omega
+
+/-- The groups before group `k` cover the units before `position k`. -/
+theorem position_before (len k i : Nat) (h : 4 ≤ len) (hi : i < Scalar.position k len) :
+    ∃ j, j < k ∧ Scalar.position j len ≤ i ∧ i < Scalar.position j len + 4 := by
+  unfold Scalar.position at hi
+  have : i < 4 * k ∧ i < len - 4 := by split at hi <;> omega
+  refine ⟨i / 4, by omega, ?_⟩
+  unfold Scalar.position
+  rw [ite_eq_left (show 4 * (i / 4) < len - 4 by omega)]
+  omega
+
+theorem shortReplLoop_eq (ok : List Nat → Bool) (hok : OkAscii ok) (T : List Nat → Nat)
+    (hT : ∀ ys, U16 ys → T ys = countRepl ys) (xs : List Nat) (hu : U16 xs) (h4 : 4 ≤ xs.length)
+    (h32 : xs.length ≤ 32) :
+    ∀ f k, k + f = (if xs.length ≤ 16 then 4 else 8) →
+      (∀ j, j < k → ∀ i, i < 4 → g xs (Scalar.position j xs.length + i) < 0x80) →
+      (shortReplLoop ok T xs f k).1 = countRepl xs ∧ (shortReplLoop ok T xs f k).2 ≤ countRepl xs := by
+  intro f
+  induction f with
+  | zero =>
+    intro k hk ha
+    have hall : ∀ i, i < xs.length → g xs i < 0x80 := by
+      intro i hi
+      obtain ⟨j, j1, j2, j3⟩ := Scalar.position_covers xs.length i h4 h32 hi
+      have := ha j (by omega) (i - Scalar.position j xs.length) (by omega)
+      rwa [show Scalar.position j xs.length + (i - Scalar.position j xs.length) = i by omega] at this
+    have := countRepl_ascii xs xs.length (Nat.le_refl _) hall
+    rw [List.drop_length] at this
+    simp only [shortReplLoop]
+    simp only [countRepl] at this
+    omega
+  | succ f ih =>
+    intro k hk ha
+    have hp := Scalar.position_fits k xs.length h4
+    have hpre : ∀ i, i < Scalar.position k xs.length → g xs i < 0x80 := by
+      intro i hi
+      obtain ⟨j, j1, j2, j3⟩ := position_before xs.length k i h4 hi
+      have := ha j j1 (i - Scalar.position j xs.length) (by omega)
+      rwa [show Scalar.position j xs.length + (i - Scalar.position j xs.length) = i by omega] at this
+    have hc := countRepl_ascii xs _ (by omega) hpre
+    simp only [shortReplLoop]
+    split
+    · rename_i h
+      have h' := hok _ (U16_drop hu _) (by simp; omega) h
+      have hhere : ∀ i, i < 4 → g xs (Scalar.position k xs.length + i) < 0x80 := by
+        intro i hi; rw [← g_drop]; exact h' i hi
+      have r := ih (k + 1) (by omega) (fun j hj => by
+        by_cases e : j = k
+        · rw [e]; exact hhere
+        · exact ha j (by omega))
+      have hc4 := countRepl_ascii xs (Scalar.position k xs.length + 4) (by omega) (fun i hi => by
+        by_cases e : i < Scalar.position k xs.length
+        · exact hpre i e
+        · have := hhere (i - Scalar.position k xs.length) (by omega)
+          rwa [show Scalar.position k xs.length + (i - Scalar.position k xs.length) = i by omega] at this)
+      exact ⟨r.1, Nat.max_le.mpr ⟨by omega, r.2⟩⟩
+    · rw [hT _ (U16_drop hu _)]; omega
+
+/-- **`to_utf8_with_replacement` returns
+`utf8_length_from_utf16_with_replacement` and stores within it**, over the
+scalar `convert_with_replacement` with a sound ASCII test. -/
+theorem shortRepl_eq (ok : List Nat → Bool) (hok : OkAscii ok) (T : List Nat → Nat)
+    (hT : ∀ ys, U16 ys → T ys = countRepl ys) (xs : List Nat) (hu : U16 xs) :
+    (shortRepl ok T xs).1 = countRepl xs ∧ (shortRepl ok T xs).2 ≤ countRepl xs := by
+  unfold shortRepl
+  split
+  · rw [hT xs hu]; simp
+  · split
+    · split
+      · rename_i h
+        have a1 := hok xs hu (by omega) h.1
+        have a2 := hok _ (U16_drop hu (xs.length - 4)) (by simp; omega) h.2
+        have := countRepl_ascii xs xs.length (Nat.le_refl _) (fun i hi => by
+          by_cases e : i < 4
+          · exact a1 i e
+          · have := a2 (i - (xs.length - 4)) (by omega)
+            rw [g_drop] at this
+            rwa [show xs.length - 4 + (i - (xs.length - 4)) = i by omega] at this)
+        rw [List.drop_length] at this
+        simp only [countRepl] at this
+        simp only; omega
+      · rw [hT xs hu]; simp
+    · exact shortReplLoop_eq ok hok T hT xs hu (by omega) (by omega) _ 0 (by omega)
+        (fun j hj => by omega)
+
+theorem scRepl_eq (probe : List Nat → Nat → Bool)
+    (hp : ∀ ys p, U16 ys → probe ys p = true → p + 4 ≤ ys.length → ∀ k, k < 4 → g ys (p + k) < 0x80)
+    (ys : List Nat) (hu : U16 ys) : scRepl probe ys = countRepl ys :=
+  scr_total ys (probe ys) hu (fun p h1 h2 => hp ys p hu h1 h2)
+
+theorem shortReplLoop_le3 (ok : List Nat → Bool) (T : List Nat → Nat)
+    (hT : ∀ ys, T ys ≤ 3 * ys.length) (xs : List Nat) (h4 : 4 ≤ xs.length) :
+    ∀ f k, (shortReplLoop ok T xs f k).1 ≤ 3 * xs.length ∧
+      (shortReplLoop ok T xs f k).2 ≤ 3 * xs.length := by
+  intro f
+  induction f with
+  | zero => intro k; simp only [shortReplLoop]; omega
+  | succ f ih =>
+    intro k
+    have hp := Scalar.position_fits k xs.length h4
+    have hr := ih (k + 1)
+    have ht := hT (xs.drop (Scalar.position k xs.length))
+    simp only [List.length_drop] at ht
+    simp only [shortReplLoop]
+    split
+    · exact ⟨hr.1, Nat.max_le.mpr ⟨by omega, hr.2⟩⟩
+    · simp only; omega
+
+theorem shortRepl_le3 (ok : List Nat → Bool) (T : List Nat → Nat)
+    (hT : ∀ ys, T ys ≤ 3 * ys.length) (xs : List Nat) :
+    (shortRepl ok T xs).1 ≤ 3 * xs.length ∧ (shortRepl ok T xs).2 ≤ 3 * xs.length := by
+  have := hT xs
+  unfold shortRepl
+  repeat' split
+  all_goals first
+    | exact shortReplLoop_le3 ok T hT xs (by omega) _ _
+    | (simp only; omega)
+
+/-- **`convert_utf16_to_utf8_with_replacement`** of a kernel: with
+`short = true` (westmere, haswell, arm64)
+`convert_with_replacement_short_or_via`
+(src/generic/utf16_to_utf8/utf16_to_utf8_with_replacement.h:33-46), which
+converts fewer than 28 units with `to_utf8_with_replacement`; else
+`convert_with_replacement_via`. Each iteration of the latter consumes a unit,
+so `length + 1` is enough fuel. -/
+def replKernel (short : Bool) (ok : List Nat → Bool) (probe : List Nat → Nat → Bool)
+    (K : List Nat → FR) (ys : List Nat) : Nat × Nat :=
+  if short = true ∧ ys.length < 28 then shortRepl ok (scRepl probe) ys
+  else viaLoop K ys (ys.length + 1) 0 0 0
+
+/-- The contract of the driver: count and stores within 3 bytes per unit. -/
+def RSpec (R : List Nat → Nat × Nat) : Prop :=
+  ∀ ys, U16 ys → (R ys).1 ≤ 3 * ys.length ∧ (R ys).2 ≤ 3 * ys.length
+
+theorem replKernel_spec (short : Bool) (ok : List Nat → Bool) (probe : List Nat → Nat → Bool)
+    (K : List Nat → FR) (hK : DSpec K) : RSpec (replKernel short ok probe K) := by
+  intro ys hu
+  unfold replKernel
+  split
+  · exact shortRepl_le3 ok _ (scRepl_le3 probe) ys
+  · exact viaLoop_le3 K hK ys hu _ 0 0 0 (by omega) (by omega) (by omega)
+
+section
+variable (R : List Nat → Nat × Nat) (probe : List Nat → Nat → Bool) (xs : List Nat) (cap : Nat)
+
+/-- **`convert_utf16_to_utf8_with_replacement_safe`** (src/implementation.cpp:2500-2526),
+the loop with fuel, over `R` (`convert_utf16_to_utf8_with_replacement`):
+`read_len = min(units left, bytes left / 3)` (:2506-2507); below 16, the
+scalar `convert_with_replacement_safe` (`crs`) does the rest (:2508-2510,
+:2519-2525); else back off one unit before a high surrogate that is not the
+last unit (:2511-2514), and convert `read_len` units, which take at most
+3 bytes each (:2515-2517). -/
 def tLoop : Nat → Nat → Nat → Nat → FR
   | 0, ic, oc, hi => ⟨3, ic, oc, hi⟩
   | f + 1, ic, oc, hi =>
-    if ic < xs.length then
-      let r := D (xs.drop ic) (cap - oc)
-      let ic1 := ic + r.inp
-      let oc1 := oc + r.outp
-      let hi1 := max hi (oc + r.hi)
-      if r.err = 0 then ⟨0, ic1, oc1, hi1⟩
-      else if r.err = 2 then
-        let t := R (xs.drop ic1) (cap - oc1)
-        ⟨t.err, ic1 + t.inp, oc1 + t.outp, max hi1 (oc1 + t.hi)⟩
-      else if r.err ≠ 1 then ⟨r.err, ic1, oc1, hi1⟩
-      else if cap - oc1 < 3 then ⟨2, ic1, oc1, hi1⟩
-      else tLoop f (ic1 + 1) (oc1 + 3) (max hi1 (oc1 + 3))
-    else ⟨0, ic, oc, hi⟩
+    let rl0 := min (xs.length - ic) ((cap - oc) / 3)
+    if rl0 < 16 then
+      let t := crs probe (xs.drop ic) (cap - oc)
+      ⟨t.err, ic + t.inp, oc + t.outp, max hi (oc + t.hi)⟩
+    else
+      let rl := if ic + rl0 < xs.length ∧ isHigh (g xs (ic + rl0 - 1)) = true then rl0 - 1 else rl0
+      let r := R ((xs.drop ic).take rl)
+      tLoop f (ic + rl) (oc + r.1) (max hi (oc + r.2))
+
+/-- The whole call. Each iteration consumes 15 units at least, so
+`length + 1` is enough fuel (`tLoop_safe`: never the error 3). -/
+def replSafe : FR := tLoop R probe xs cap (xs.length + 1) 0 0 0
 end
 
-theorem tLoop_safe (D R : List Nat → Nat → FR) (hD : FSpec D) (hR : FSpec R) (xs : List Nat)
-    (hu : U16 xs) (cap : Nat) : ∀ f ic oc hi, oc ≤ cap → hi ≤ cap → ic ≤ xs.length →
-      (tLoop D R xs cap f ic oc hi).hi ≤ cap ∧ (tLoop D R xs cap f ic oc hi).outp ≤ cap ∧
-      (tLoop D R xs cap f ic oc hi).inp ≤ xs.length := by
+theorem tLoop_safe (R : List Nat → Nat × Nat) (hR : RSpec R) (probe : List Nat → Nat → Bool)
+    (xs : List Nat) (hu : U16 xs) (cap : Nat) :
+    ∀ f ic oc hi, oc ≤ cap → hi ≤ cap → ic ≤ xs.length → xs.length - ic < f →
+      (tLoop R probe xs cap f ic oc hi).hi ≤ cap ∧ (tLoop R probe xs cap f ic oc hi).outp ≤ cap ∧
+      (((tLoop R probe xs cap f ic oc hi).err = 0 ∧
+          (tLoop R probe xs cap f ic oc hi).inp = xs.length) ∨
+        ((tLoop R probe xs cap f ic oc hi).err = 2 ∧
+          (tLoop R probe xs cap f ic oc hi).inp < xs.length)) := by
   intro f
   induction f with
-  | zero => intro ic oc hi h1 h2 h3; simp [tLoop]; omega
+  | zero => intro ic oc hi _ _ _ h; omega
   | succ f ih =>
-    intro ic oc hi h1 h2 h3
+    intro ic oc hi h1 h2 h3 h4
     unfold tLoop
-    by_cases hic' : xs.length ≤ ic
-    · rw [ite_eq_right (by omega)]; simp only; omega
-    rw [ite_eq_left (by omega)]
-    obtain ⟨s1, s2, s3, s4⟩ := hD (xs.drop ic) (cap - oc) (U16_drop hu ic)
-    simp only [List.length_drop] at s3 s4
-    generalize D (xs.drop ic) (cap - oc) = r at *
     simp only
     split
-    · simp only; omega
-    split
-    · rename_i _ h
-      obtain ⟨t1, t2, t3, -⟩ := hR (xs.drop (ic + r.inp)) (cap - (oc + r.outp))
-        (U16_drop hu _)
-      simp only [List.length_drop] at t3
+    · obtain ⟨t1, t2, t3, t4⟩ := crs_total probe (xs.drop ic) (cap - oc)
+      simp only [List.length_drop] at t3 t4
       simp only; omega
-    split
-    · simp only; omega
-    split
-    · simp only; omega
-    rename_i _ _ h1' _
-    have := s4 (Or.inl (by omega))
-    apply ih <;> omega
+    · generalize hrl : (if ic + min (xs.length - ic) ((cap - oc) / 3) < xs.length ∧
+          isHigh (g xs (ic + min (xs.length - ic) ((cap - oc) / 3) - 1)) = true
+        then min (xs.length - ic) ((cap - oc) / 3) - 1
+        else min (xs.length - ic) ((cap - oc) / 3)) = rl
+      have hrl1 : rl ≤ xs.length - ic ∧ 3 * rl ≤ cap - oc ∧ 15 ≤ rl := by
+        rw [← hrl]; split <;> omega
+      obtain ⟨r1, r2⟩ := hR ((xs.drop ic).take rl) (U16_take (U16_drop hu ic) rl)
+      have hlen : ((xs.drop ic).take rl).length = rl := by simp; omega
+      rw [hlen] at r1 r2
+      apply ih <;> omega
 
 /-- **(c) `convert_utf16_to_utf8_with_replacement_safe` never writes past
-`utf8_len`**, and its `output_count` is at most `utf8_len`: with `dSafe` over
-the vector kernel and the scalar tail `cwe`, and `crs` over `cwe`, every store
-of every path ends inside the buffer. Assumed: `VKSpec` of the vector
-`_with_errors` kernel and `SLSpec` of the vector standard length. -/
-theorem replSafe_safe (VK : List Nat → KR) (SL : List Nat → Nat) (hVK : VKSpec VK)
-    (hSL : SLSpec SL) (probe : List Nat → Nat → Bool) (xs : List Nat) (hu : U16 xs) (cap : Nat) :
-    (tLoop (dSafe VK SL (cwe probe)) (crs (cwe probe)) xs cap (xs.length + 1) 0 0 0).hi ≤ cap ∧
-    (tLoop (dSafe VK SL (cwe probe)) (crs (cwe probe)) xs cap (xs.length + 1) 0 0 0).outp ≤ cap :=
-  let h := tLoop_safe _ _ (dSafe_spec VK SL _ hVK hSL (cwe_spec probe))
-    (crs_spec _ (cwe_spec probe)) xs hu cap (xs.length + 1) 0 0 0 (by omega) (by omega) (by omega)
-  ⟨h.1, h.2.1⟩
+`utf8_len`**, its `output_count` is at most `utf8_len`, and it returns
+`SUCCESS` exactly when it consumed the whole input, else
+`OUTPUT_BUFFER_TOO_SMALL`. The only contract left on the vector code is
+`RSpec`, which `replKernel_spec` reduces to `DSpec` of its `_with_details`
+kernel. -/
+theorem replSafe_safe (R : List Nat → Nat × Nat) (hR : RSpec R) (probe : List Nat → Nat → Bool)
+    (xs : List Nat) (hu : U16 xs) (cap : Nat) :
+    (replSafe R probe xs cap).hi ≤ cap ∧ (replSafe R probe xs cap).outp ≤ cap ∧
+    (((replSafe R probe xs cap).err = 0 ∧ (replSafe R probe xs cap).inp = xs.length) ∨
+      ((replSafe R probe xs cap).err = 2 ∧ (replSafe R probe xs cap).inp < xs.length)) :=
+  tLoop_safe R hR probe xs hu cap (xs.length + 1) 0 0 0 (by omega) (by omega) (by omega) (by omega)
 
 /-- **(c) The scalar counterpart** (`scalar::utf16_to_utf8::convert_with_replacement_safe`,
 used by the `consteval` branch of include/simdutf/implementation.h:2874-2890)
 never writes past `utf8_len`. -/
-theorem crs_safe (probe : List Nat → Nat → Bool) (xs : List Nat) (hu : U16 xs) (cap : Nat) :
-    (crs (cwe probe) xs cap).hi ≤ cap ∧ (crs (cwe probe) xs cap).outp ≤ cap :=
-  let h := crs_spec _ (cwe_spec probe) xs cap hu
-  ⟨h.1, h.2.1⟩
+theorem crs_safe (probe : List Nat → Nat → Bool) (xs : List Nat) (cap : Nat) :
+    (crs probe xs cap).hi ≤ cap ∧ (crs probe xs cap).outp ≤ cap :=
+  ⟨(crs_total probe xs cap).1, (crs_total probe xs cap).2.1⟩
+
+/-- 9 units with a lone surrogate at the end, in a buffer of 10 bytes: 8
+bytes, then the 3 bytes of U+FFFD do not fit. With 11 bytes they do. -/
+example :
+    let xs := (List.replicate 8 0x41) ++ [0xD800]
+    let R := replKernel true okMask (fun _ _ => false) (fun _ => ⟨0, 0, 0, 0⟩)
+    ((replSafe R (fun _ _ => false) xs 10).err, (replSafe R (fun _ _ => false) xs 10).outp) = (2, 8) ∧
+    ((replSafe R (fun _ _ => false) xs 11).err, (replSafe R (fun _ _ => false) xs 11).outp) = (0, 11) ∧
+    shortRepl okMask (scRepl (fun _ _ => false)) xs = (11, 11) := by decide
 
 /-! # Examples -/
 

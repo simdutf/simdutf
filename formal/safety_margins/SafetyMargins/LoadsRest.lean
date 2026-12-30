@@ -734,29 +734,31 @@ theorem chunk_in (len cap rl cnt : Nat) (h16 : 16 < min len (cap / 3))
 theorem chunk_latin1_in (len cap : Nat) : min len (cap / 2) ≤ len := Nat.min_le_left _ _
 
 /-- **`convert_with_replacement_safe`**
-(include/simdutf/scalar/utf16_to_utf8/utf16_to_utf8.h@00cb6c7b:314-359) reads
-`data[input_count]` on `OUTPUT_BUFFER_TOO_SMALL` (:330-332) and
-`data[input_count + 1]` only when `input_count + 1 != len` (:335-340). The
-kernel `convert_with_errors<…, true>` reports that error at a unit of its
-input (`ReplacementRest.FSpec`, met by `cwe_spec`), so both reads are inside. -/
-theorem crs_read_in (SK : List Nat → Nat → ReplacementRest.FR) (hSK : ReplacementRest.FSpec SK)
-    (xs : List Nat) (hu : ReplacementMore.U16 xs) (ic cap : Nat) (hic : ic < xs.length)
-    (h2 : (SK (xs.drop ic) cap).err = 2) :
-    ic + (SK (xs.drop ic) cap).inp < xs.length ∧
-      (ic + (SK (xs.drop ic) cap).inp + 1 ≠ xs.length →
-        ic + (SK (xs.drop ic) cap).inp + 1 < xs.length) := by
-  obtain ⟨-, -, -, h4⟩ := hSK (xs.drop ic) cap (ReplacementRest.U16_drop hu ic)
-  have := h4 (Or.inr h2)
-  simp only [List.length_drop] at this
+(include/simdutf/scalar/utf16_to_utf8/utf16_to_utf8.h:302-383) reads
+`data[pos]` under `pos < len` (:304-306), 4 units when `len - pos >= 4`
+(:312-314), and `data[pos + 1]` when `len - pos >= 2` (:354-357). -/
+theorem crs_read_in (pos len k : Nat) (hp : pos < len) :
+    pos < len ∧ (4 ≤ len - pos → k < 4 → pos + k < len) ∧ (2 ≤ len - pos → pos + 1 < len) := by omega
+
+/-- One iteration of the `_with_replacement_safe` driver
+(src/implementation.cpp:2505-2518) at `ic ≤ len`, with
+`rl0 = min(len - ic, room / 3) ≥ 16`: it reads `input[ic + rl0 - 1]`, gives the
+kernel `(input + ic, rl)` with `rl ≤ rl0`, and goes on at `ic + rl ≤ len`; the
+scalar end reads `(input + ic, len - ic)`. -/
+theorem repl_safe_step (len ic room rl : Nat) (hic : ic ≤ len)
+    (h16 : 16 ≤ min (len - ic) (room / 3)) (hrl : rl ≤ min (len - ic) (room / 3)) :
+    ic + min (len - ic) (room / 3) - 1 < len ∧ ic + rl ≤ len ∧ ic + (len - ic) = len := by
+  have := Nat.min_le_left (len - ic) (room / 3)
   omega
 
-/-- The `_with_replacement_safe` driver (src/implementation.cpp@00cb6c7b:2505-2542) and the
-scalar one advance `input_count` by `r.input_count ≤` the length handed in
-(`FSpec`), then by one past a `SURROGATE` reported at a unit `< len`; each call
-gets `(input + input_count, length - input_count)` with
-`input_count ≤ length`. -/
-theorem repl_safe_step (len ic r : Nat) (hr : r ≤ len - ic) (hic : ic ≤ len) :
-    ic + r ≤ len ∧ (ic + r < len → ic + r + 1 ≤ len) := by omega
+/-- **`to_utf8_with_replacement`** (src/utf16_short_conversions.h:75-103)
+loads 4 units at `position k len` for `4 ≤ len` (`Scalar.position_fits`), and
+restarts the scalar conversion on `(in + p, len - p)`. -/
+theorem short_repl_in (k len : Nat) (h : 4 ≤ len) :
+    Scalar.position k len + 4 ≤ len ∧
+      Scalar.position k len + (len - Scalar.position k len) = len := by
+  have := Scalar.position_fits k len h
+  omega
 
 /-- `scalar::latin1_to_utf8::convert_safe`
 (include/simdutf/scalar/latin1_to_utf8/latin1_to_utf8.h:117-163): the 16-byte probe

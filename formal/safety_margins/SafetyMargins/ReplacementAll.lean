@@ -25,27 +25,14 @@ with any misalignment chosen as a function of the remaining input; its
 contract holds pointwise (`iceVA_spec2`), so the theorems below hold for
 every buffer address.
 
-Here the end-to-end theorems are stated with the C++ probe, so that no
-hypothesis on the vector code is left for the `_safe` UTF-16 → UTF-8 entry
-points on icelake and rvv.
+Here `dSafe_icelake` is stated with the C++ probe, so that no hypothesis on
+the vector code is left for the `_safe` UTF-16 → UTF-8 entry points on icelake
+and rvv (`IcelakeReplacement16.replSafe_icelake` and the rvv theorems have
+none).
 -/
 namespace SafetyMargins.ReplacementAll
 open SafetyMargins SafetyMargins.Replacement SafetyMargins.ReplacementMore
   SafetyMargins.ReplacementLengths SafetyMargins.ReplacementProbe
-
-/-- **`convert_utf16_to_utf8_with_replacement_safe` on icelake**
-(src/implementation.cpp@00cb6c7b:2500-2545), both byte orders: every store and the
-returned count inside `utf8_len`, for every input of 16-bit units. -/
-theorem replSafe_icelake_real (be be' : Bool) (xs : List Nat) (hu : U16 xs) (cap : Nat) :
-    (ReplacementRest.tLoop (ReplacementRest.dSafe (IcelakeReplacement16.iceVK (realProbe be))
-        LengthsIcelake.ice8of16 (ReplacementRest.cwe (realProbe be')))
-        (ReplacementRest.crs (ReplacementRest.cwe (realProbe be')))
-        xs cap (xs.length + 1) 0 0 0).hi ≤ cap ∧
-    (ReplacementRest.tLoop (ReplacementRest.dSafe (IcelakeReplacement16.iceVK (realProbe be))
-        LengthsIcelake.ice8of16 (ReplacementRest.cwe (realProbe be')))
-        (ReplacementRest.crs (ReplacementRest.cwe (realProbe be')))
-        xs cap (xs.length + 1) 0 0 0).outp ≤ cap :=
-  IcelakeReplacement16.replSafe_icelake _ (probeOK_real be) _ xs hu cap
 
 /-- **`convert_utf16_to_utf8_safe_with_details` on icelake**
 (src/implementation.cpp:2034-2097). -/

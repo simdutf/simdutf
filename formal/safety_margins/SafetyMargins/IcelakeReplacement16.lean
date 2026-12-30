@@ -37,8 +37,9 @@ byte order enters).
 
 Results: `loop_spec` (exact output count `2·carry + out = L` of the consumed
 units; on a stop, the consumed units pass the surrogate check and do not end
-high); `iceVK_spec : VKSpec' (iceVK probe)`; end to end `replSafe_icelake`,
-`dSafe_icelake` with the icelake length function `LengthsIcelake.ice8of16`.
+high); `iceVK_spec : VKSpec' (iceVK probe)`, `iceFull_dspec`; end to end
+`replSafe_icelake`, and `dSafe_icelake` with the icelake length function
+`LengthsIcelake.ice8of16`.
 -/
 namespace SafetyMargins.IcelakeReplacement16
 open SafetyMargins SafetyMargins.Replacement SafetyMargins.ReplacementMore
@@ -507,27 +508,67 @@ theorem iceVK_spec (probe : List Nat → Nat → Bool) (hpr : ProbeOK probe) :
 
 /-! ## End to end -/
 
+/-- **`convert_utf16_to_utf8_with_details`** (src/icelake/implementation.cpp:1381-1394)
+as the `full_result` that `convert_with_replacement_via` reads: `iceVK` with
+both counts (`iceVK_full`). -/
+def iceFull (probe : List Nat → Nat → Bool) (ys : List Nat) : ReplacementRest.FR :=
+  let r := loop false ys
+  if r.1 ≠ ys.length then
+    let t := cwf (probe (ys.drop r.1)) (ys.drop r.1)
+    ⟨t.err, r.1 + t.inp, r.2.1 + t.outp, max r.2.2.1 (r.2.1 + t.hi)⟩
+  else ⟨0, ys.length, r.2.1, r.2.2.1⟩
+
+theorem iceVK_full (probe : List Nat → Nat → Bool) (ys : List Nat) :
+    iceVK probe ys = toKR (iceFull probe ys) := by
+  unfold iceVK iceFull toKR
+  simp only
+  repeat' split
+  all_goals simp_all
+
+/-- **The icelake kernel with details meets `DSpec`**, for every scalar probe. -/
+theorem iceFull_dspec (probe : List Nat → Nat → Bool) : ReplacementRest.DSpec (iceFull probe) := by
+  intro ys hu
+  obtain ⟨l1, l2, -, -⟩ := loop_spec ys.length false ys (Nat.le_refl _) hu (by simp)
+  have hhi := IcelakeReal.safe_utf16to8_kernel (ys.length + 1) ys hu
+  rw [← loop_hi_run8 _ _ _ (by omega)] at hhi
+  have l2' : (loop false ys).2.1 = L ((ys.take (loop false ys).1).map w8) := by simpa [cb] using l2
+  have hL := ReplacementRest.L_w8_le ys
+  unfold iceFull
+  generalize loop false ys = r at l1 l2' hhi
+  have hP := ReplacementRest.L_w8_le (ys.take r.1)
+  rw [List.length_take] at hP
+  have hhi' : r.2.2.1 ≤ L (ys.map w8) := hhi
+  simp only
+  split
+  · obtain ⟨t1, t2, t3⟩ := cwf_spec (ys.drop r.1) (ReplacementRest.U16_drop hu r.1)
+      (probe (ys.drop r.1))
+    have t4 : (cwf (probe (ys.drop r.1)) (ys.drop r.1)).outp ≤
+        3 * (cwf (probe (ys.drop r.1)) (ys.drop r.1)).inp :=
+      cwfLoop_le3 _ _ _ 0 0 0 0 (by omega)
+    have hR := ReplacementRest.L_w8_le (ys.drop r.1)
+    simp only [List.length_drop] at t3 hR
+    generalize cwf (probe (ys.drop r.1)) (ys.drop r.1) = t at t1 t2 t3 t4
+    simp only
+    refine ⟨by omega, fun _ => by omega, fun h => ?_⟩
+    omega
+  · simp only; exact ⟨by omega, fun _ => by omega, fun h => by simp at h⟩
+
 /-- **`convert_utf16_to_utf8_with_replacement_safe`**
-(src/implementation.cpp@00cb6c7b:2500-2545) on icelake, from the entry point, on every
+(src/implementation.cpp:2500-2526) on icelake, from the entry point, on every
 input of 16-bit units and every `utf8_len`: every store ends inside
-`utf8_len` and so does `output_count`. The kernel is `iceVK` (with the scalar
-probe `kprobe` of its tail, sound on 16-bit units), the length function is
-icelake's `utf8_length_from_utf16` (`LengthsIcelake.ice8of16`); the driver's
-own scalar pieces (`convert_with_errors<…, true>`, `convert_with_replacement_safe`)
-are `ReplacementRest.cwe`/`crs` with any probe. No hypothesis but `ProbeOK`. -/
-theorem replSafe_icelake (kprobe : List Nat → Nat → Bool) (hpr : ProbeOK kprobe)
-    (probe : List Nat → Nat → Bool) (xs : List Nat) (hu : U16 xs) (cap : Nat) :
-    (ReplacementRest.tLoop (ReplacementRest.dSafe (iceVK kprobe) LengthsIcelake.ice8of16
-        (ReplacementRest.cwe probe)) (ReplacementRest.crs (ReplacementRest.cwe probe))
-        xs cap (xs.length + 1) 0 0 0).hi ≤ cap ∧
-    (ReplacementRest.tLoop (ReplacementRest.dSafe (iceVK kprobe) LengthsIcelake.ice8of16
-        (ReplacementRest.cwe probe)) (ReplacementRest.crs (ReplacementRest.cwe probe))
-        xs cap (xs.length + 1) 0 0 0).outp ≤ cap := by
-  have h := ReplacementRest.tLoop_safe _ _
-    (dSafe_spec' _ _ _ (iceVK_spec kprobe hpr) SLSpec'_icelake (ReplacementRest.cwe_spec probe))
-    (ReplacementRest.crs_spec _ (ReplacementRest.cwe_spec probe)) xs hu cap (xs.length + 1) 0 0 0
-    (by omega) (by omega) (by omega)
-  exact ⟨h.1, h.2.1⟩
+`utf8_len` and so does `output_count`; the error is `SUCCESS` when the whole
+input is consumed, else `OUTPUT_BUFFER_TOO_SMALL`. The kernel is `iceFull`
+under `convert_with_replacement_via` (src/icelake/implementation.cpp:2019-2037),
+the scalar end `ReplacementRest.crs`; both ASCII tests are arbitrary. No
+hypothesis. -/
+theorem replSafe_icelake (kprobe probe : List Nat → Nat → Bool)
+    (xs : List Nat) (hu : U16 xs) (cap : Nat) :
+    let r := ReplacementRest.replSafe (ReplacementRest.replKernel false (fun _ => false) kprobe
+      (iceFull kprobe)) probe xs cap
+    r.hi ≤ cap ∧ r.outp ≤ cap ∧
+      ((r.err = 0 ∧ r.inp = xs.length) ∨ (r.err = 2 ∧ r.inp < xs.length)) :=
+  ReplacementRest.replSafe_safe _ (ReplacementRest.replKernel_spec _ _ _ _ (iceFull_dspec kprobe))
+    probe xs hu cap
 
 /-- **`convert_utf16_to_utf8_safe_with_details`** (src/implementation.cpp:2034-2097)
 on icelake: stores and `output_count` within `utf8_len`. No hypothesis but

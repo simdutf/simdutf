@@ -392,29 +392,24 @@ theorem kernels16_ok : ∀ k ∈ kernels16, TableOK (need 16 12 false) k.1 ∧ S
   · exact ⟨t6, SLSpec'_bytemask 16 (by decide) (by decide)⟩
 
 /-- **`convert_utf16_to_utf8_with_replacement_safe`
-(src/implementation.cpp@00cb6c7b:2500-2545) on westmere, haswell, arm64, ppc64, lsx and
-lasx, with each kernel's own `utf8_length_from_utf16`, from the entry point,
-on every input of 16-bit units and every `utf8_len`**: every store ends inside
-`utf8_len` and so does `output_count`. No length hypothesis; the model
-hypotheses are those of `vk` (`choose` into the table, `CleanChoice`, `ek`
-inside the input, a sound probe). -/
+(src/implementation.cpp:2500-2526) on westmere, haswell, arm64, ppc64, lsx and
+lasx, from the entry point, on every input of 16-bit units and every
+`utf8_len`**: every store ends inside `utf8_len` and so does `output_count`;
+the error is `SUCCESS` when the whole input is consumed, else
+`OUTPUT_BUFFER_TOO_SMALL`. The driver does not call `utf8_length_from_utf16`,
+so its contract is not used, nor are `CleanChoice` and `ProbeOK`; the model
+hypotheses are `choose` into the table and `ek` inside the input. -/
 theorem replSafe_kernels (k : List Iter × (List Nat → Nat)) (hk : k ∈ kernels16)
     (choose : List Nat → Iter) (hc : ∀ us, need 16 12 false ≤ us.length → choose us ∈ k.1)
-    (ek : List Nat → Nat) (hek : ∀ us, ek us < 23) (hcl : CleanChoice (need 16 12 false) choose ek)
-    (probe : List Nat → Nat → Bool) (hpr : ProbeOK probe) (fuel : Nat)
+    (ek : List Nat → Nat) (hek : ∀ us, ek us < 23)
+    (short : Bool) (ok : List Nat → Bool) (probe : List Nat → Nat → Bool) (fuel : Nat)
     (xs : List Nat) (hu : U16 xs) (cap : Nat) :
-    (ReplacementRest.tLoop (ReplacementRest.dSafe (vk (need 16 12 false) choose ek probe fuel) k.2
-        (ReplacementRest.cwe probe)) (ReplacementRest.crs (ReplacementRest.cwe probe))
-        xs cap (xs.length + 1) 0 0 0).hi ≤ cap ∧
-    (ReplacementRest.tLoop (ReplacementRest.dSafe (vk (need 16 12 false) choose ek probe fuel) k.2
-        (ReplacementRest.cwe probe)) (ReplacementRest.crs (ReplacementRest.cwe probe))
-        xs cap (xs.length + 1) 0 0 0).outp ≤ cap := by
-  obtain ⟨hT, hSL⟩ := kernels16_ok k hk
-  have hVK := vkspec'_of_model _ _ hT choose hc ek (ek_inside ek hek) hcl probe hpr fuel
-  have h := ReplacementRest.tLoop_safe _ _ (dSafe_spec' _ k.2 _ hVK hSL (ReplacementRest.cwe_spec probe))
-    (ReplacementRest.crs_spec _ (ReplacementRest.cwe_spec probe)) xs hu cap (xs.length + 1) 0 0 0
-    (by omega) (by omega) (by omega)
-  exact ⟨h.1, h.2.1⟩
+    let r := ReplacementRest.replSafe (ReplacementRest.replKernel short ok probe
+      (vkFull (need 16 12 false) choose ek probe fuel)) probe xs cap
+    r.hi ≤ cap ∧ r.outp ≤ cap ∧
+      ((r.err = 0 ∧ r.inp = xs.length) ∨ (r.err = 2 ∧ r.inp < xs.length)) :=
+  replSafe_generic _ _ (kernels16_ok k hk).1 choose hc ek (ek_inside ek hek) short ok probe fuel
+    xs hu cap
 
 /-- **`convert_utf16_to_utf8_safe_with_details`** (src/implementation.cpp:2034-2097),
 same kernels and length functions: stores and `output_count` within

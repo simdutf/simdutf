@@ -29,7 +29,7 @@ differ only in how the loaded lanes and `src[0]`, `src[1]` are swapped
   (src/rvv/rvv_length_from.inl.cpp@0c96a1cb:86-103), `LengthsRvv.rvvSum`;
   `SLSpec'_rvv` (indeed `SLSpec`, `LengthsRvv.rvv_lengths`).
 * End to end: `replSafe_rvv` (`convert_utf16_to_utf8_with_replacement_safe`,
-  src/implementation.cpp@00cb6c7b:2500-2545) and `dSafe_rvv`
+  src/implementation.cpp:2500-2526) and `dSafe_rvv`
   (`convert_utf16_to_utf8_safe_with_details`, src/implementation.cpp:2034-2097),
   for every `pick` of the kernel, every `pickL` of the length function, and
   every ASCII probe of the scalar tail (`cwe`, `crs` meet `FSpec` for any
@@ -420,26 +420,32 @@ theorem SLSpec_rvv (pickL : Nat → Nat) : ReplacementRest.SLSpec (rvvLen pickL)
 theorem SLSpec'_rvv (pickL : Nat → Nat) : ReplacementLengths.SLSpec' (rvvLen pickL) :=
   ReplacementLengths.SLSpec'_of _ (SLSpec_rvv pickL)
 
+/-- The rvv kernel meets `DSpec`, for every `vl`. -/
+theorem rvvFull_dspec (pick : Nat → Nat) : ReplacementRest.DSpec (rvvFull pick) := by
+  intro ys hu
+  obtain ⟨h1, h2, h3, h4⟩ := rvvFull_spec pick ys hu
+  have hL := ReplacementRest.L_w8_le ys
+  refine ⟨by omega, fun h => ?_, fun h => ?_⟩
+  · have := (h3 (by omega)).2.1; omega
+  · obtain ⟨a, -, -, b⟩ := h4 (by omega)
+    have hP := ReplacementRest.L_w8_le (ys.take (rvvFull pick ys).inp)
+    rw [List.length_take] at hP
+    exact ⟨a, by omega⟩
+
 /-- **`convert_utf16_to_utf8_with_replacement_safe`
-(src/implementation.cpp@00cb6c7b:2500-2545) on rvv, from the entry point, on every
-input of 16-bit units, every `utf8_len`, every `vl` of the kernel (`pick`)
-and of the length function (`pickL`), every ASCII probe of the scalar
-tail**: every store ends inside `utf8_len` and so does `output_count`. No
-hypothesis. -/
-theorem replSafe_rvv (pick pickL : Nat → Nat) (probe : List Nat → Nat → Bool)
+(src/implementation.cpp:2500-2526) on rvv, from the entry point, on every
+input of 16-bit units, every `utf8_len`, every `vl` of the kernel (`pick`),
+every ASCII probe of the scalar end**: every store ends inside `utf8_len` and
+so does `output_count`; the error is `SUCCESS` when the whole input is
+consumed, else `OUTPUT_BUFFER_TOO_SMALL`. No hypothesis. -/
+theorem replSafe_rvv (pick : Nat → Nat) (probe : List Nat → Nat → Bool)
     (xs : List Nat) (hu : U16 xs) (cap : Nat) :
-    (ReplacementRest.tLoop (ReplacementRest.dSafe (rvvVK pick) (rvvLen pickL)
-        (ReplacementRest.cwe probe)) (ReplacementRest.crs (ReplacementRest.cwe probe))
-        xs cap (xs.length + 1) 0 0 0).hi ≤ cap ∧
-    (ReplacementRest.tLoop (ReplacementRest.dSafe (rvvVK pick) (rvvLen pickL)
-        (ReplacementRest.cwe probe)) (ReplacementRest.crs (ReplacementRest.cwe probe))
-        xs cap (xs.length + 1) 0 0 0).outp ≤ cap := by
-  have h := ReplacementRest.tLoop_safe _ _
-    (ReplacementLengths.dSafe_spec' _ _ _ (rvvVK_spec pick) (SLSpec'_rvv pickL)
-      (ReplacementRest.cwe_spec probe))
-    (ReplacementRest.crs_spec _ (ReplacementRest.cwe_spec probe)) xs hu cap (xs.length + 1) 0 0 0
-    (by omega) (by omega) (by omega)
-  exact ⟨h.1, h.2.1⟩
+    let r := ReplacementRest.replSafe (ReplacementRest.replKernel false (fun _ => false) probe
+      (rvvFull pick)) probe xs cap
+    r.hi ≤ cap ∧ r.outp ≤ cap ∧
+      ((r.err = 0 ∧ r.inp = xs.length) ∨ (r.err = 2 ∧ r.inp < xs.length)) :=
+  ReplacementRest.replSafe_safe _ (ReplacementRest.replKernel_spec _ _ _ _ (rvvFull_dspec pick))
+    probe xs hu cap
 
 /-- **`convert_utf16_to_utf8_safe_with_details`** (src/implementation.cpp:2034-2097)
 on rvv: stores and `output_count` within `utf8_len`, and the full `FSpec`. No
@@ -452,26 +458,7 @@ theorem dSafe_rvv (pick pickL : Nat → Nat) (probe : List Nat → Nat → Bool)
 
 /-! ## `convert_with_replacement_via` over the rvv kernel -/
 
-section
-variable (K : List Nat → ReplacementRest.FR) (xs : List Nat)
-
-/-- **`convert_with_replacement_via`**
-(src/generic/utf16_to_utf8/utf16_to_utf8_with_replacement.h:13-31), the
-loop at :18 (`while (pos < len)`) with fuel, over a `full_result`
-kernel `K`: add `output_count` (:20), stop unless `SURROGATE` (:21-23),
-skip the unit (:24), write U+FFFD (3 bytes, :25-28), return the bytes
-written (:30). `(returned, end of stores)`. -/
-def viaLoop : Nat → Nat → Nat → Nat → Nat × Nat
-  | 0, _, out, hi => (out, hi)
-  | f + 1, pos, out, hi =>
-    if pos < xs.length then
-      let r := K (xs.drop pos)
-      let out1 := out + r.outp
-      let hi1 := max hi (out + r.hi)
-      if r.err ≠ 1 then (out1, hi1)
-      else viaLoop f (pos + r.inp + 1) (out1 + 3) (max hi1 (out1 + 3))
-    else (out, hi)
-end
+open SafetyMargins.ReplacementRest (viaLoop)
 
 theorem viaLoop_spec (pick : Nat → Nat) (xs : List Nat) (hu : U16 xs) :
     ∀ f pos out hi, Via xs pos out → hi ≤ L (wR xs) → pos ≤ xs.length →
