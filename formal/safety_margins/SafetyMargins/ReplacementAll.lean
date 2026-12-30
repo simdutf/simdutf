@@ -55,7 +55,7 @@ theorem iceVA_spec2 (addr : List Nat → Nat) : ReplacementRest.VSpec2 (iceVA ad
   exact ⟨fun h => ⟨(g1 h).1, (g1 h).2.1⟩, g2⟩
 
 /-- **`convert_utf8_to_utf16*_with_replacement` on icelake**
-(src/utf8_to_utf16_with_replacement.inl.h@00cb6c7b:332-377), sized by
+(src/utf8_to_utf16_with_replacement.inl.h:328-370), sized by
 `utf16_length_from_utf8_with_replacement`: the returned count is that
 length and every store is inside it, on every byte input, for every buffer
 address. -/
@@ -68,8 +68,8 @@ theorem convertRepl_icelake (addr : List Nat → Nat) (xs : List Nat) (hb : Byte
   exact ReplacementRest.convertRepl_safe _ _ _ _ _ IcelakeReplacement.iceK_bspec (iceVA_spec2 addr) ValidateUtf8.iceVB_spec
     IcelakeReplacement.iceCV_cvspec LengthsSpec.ULSpec_icelake xs hb
 
-/-- **`transcode_utf8_to_utf16_with_replacement<endian, true>` on icelake**
-(src/utf8_to_utf16_with_replacement.inl.h@00cb6c7b:110-214). -/
+/-- **`transcode_utf8_to_utf16_with_replacement<endian>` on icelake**
+(src/utf8_to_utf16_with_replacement.inl.h:125-196). -/
 theorem trRun_icelake (addr : List Nat → Nat) (xs : List Nat) (hb : Bytes xs) :
     ∃ w h, ReplacementRest.trRun IcelakeReplacement.iceK (iceVA addr) ShortValidate.iceVB IcelakeReplacement.iceCV
       LengthsIcelake.ice16of8 xs = some (w, h) ∧ w = count xs ∧ h ≤ count xs :=

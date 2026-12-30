@@ -3,9 +3,9 @@ import SafetyMargins.ReplacementRest
 The vector `utf8_length_from_utf16_with_replacement` of the generic code
 (westmere and haswell) and of arm64.
 
-* `bytemask`: src/generic/utf16/utf8_length_from_utf16_bytemask.h:163-251,
+* `bytemask`: src/generic/utf16/utf8_length_from_utf16_bytemask.h:149-231,
   over `N` lanes of 16 bits, with the two-load path of 8 to 15 units when
-  `N = 16` (`ends`, :134-161).
+  `N = 16` (`ends`, :121-147).
 * `arm`: src/arm64/arm_convert_utf16_to_utf8.cpp:741-804, over 16 lanes of 8
   bits, with the two-load path (`armEnds`, :722-739).
 
@@ -90,8 +90,8 @@ Lanes `t`, of which the first `N - rem` are cleared and the others are the last
 
 /-- The lanes after `& keep_last(rem)`: the load at `in + size - N`, its first
 `N - rem` lanes cleared
-(src/generic/utf16/utf8_length_from_utf16_bytemask.h:8-24,
-src/arm64/arm_convert_utf16_to_utf8.cpp:796-800). -/
+(src/generic/utf16/utf8_length_from_utf16_bytemask.h:8-21,
+src/arm64/arm_convert_utf16_to_utf8.cpp:594-600). -/
 def lastLanes (N : Nat) (xs : List Nat) (rem i : Nat) : Nat :=
   if N - rem ≤ i then g xs (xs.length - N + i) else 0
 
@@ -202,7 +202,7 @@ structure Loop where
   any : Bool
   iter : Nat
 
-/-- One iteration of the loop (:190-226) at `pos`, `N` lanes: the two 16-bit
+/-- One iteration of the loop (src/generic/utf16/utf8_length_from_utf16_bytemask.h:176-210) at `pos`, `N` lanes: the two 16-bit
 additions into `v_count`; when the block has a surrogate, the lanes
 `(is_high & next_is_low) & 0xfffe`, with `input_next` loaded at `pos + 1`; the
 flush every `max_iterations` (`sum()` widens:
@@ -223,13 +223,13 @@ def loop (N : Nat) (xs : List Nat) : Nat → Loop
 /-- `count_ones` of a bit mask of `n` bits. -/
 def pop (n : Nat) (m : Nat → Bool) : Nat := sumTo (fun b => ind (m b)) n
 
-/-- `count_ones(is_high & (is_low >> 2))` (:245-248) for lanes `t`:
+/-- `count_ones(is_high & (is_low >> 2))` (src/generic/utf16/utf8_length_from_utf16_bytemask.h:227-228) for lanes `t`:
 `to_bitmask()` has two bits per lane. -/
 def pairPop (N : Nat) (t : Nat → Nat) : Nat :=
   pop (2 * N) fun b => (t (b / 2) &&& 0xfc00 == 0xd800) &&
     (decide (b + 2 < 2 * N) && (t ((b + 2) / 2) &&& 0xfc00 == 0xdc00))
 
-/-- After the loop (:227-250), at `pos`: `v_count.sum()`, then the last register. -/
+/-- After the loop (:211-230), at `pos`: `v_count.sum()`, then the last register. -/
 def tail (N : Nat) (xs : List Nat) (st : Loop) (pos : Nat) : Bool × Nat :=
   let count := st.count + sumTo st.vc N
   let t := lastLanes N xs (xs.length - pos)
@@ -243,12 +243,12 @@ def tail (N : Nat) (xs : List Nat) (st : Loop) (pos : Nat) : Bool × Nat :=
 def endLanes (xs : List Nat) (i : Nat) : Nat :=
   if i < 8 then g xs i else g xs (xs.length - 8 + (i - 8))
 
-/-- `join_ends(bitmask, size)` (:113-116), bit `b`: the low 16 bits stay, and
+/-- `join_ends(bitmask, size)` (:116-119), bit `b`: the low 16 bits stay, and
 the high ones move down by `32 - 2 * size`. -/
 def joinEnds (size : Nat) (m : Nat → Bool) (b : Nat) : Bool :=
   if b < 16 then m b else decide (b + (32 - 2 * size) < 32) && m (b + (32 - 2 * size))
 
-/-- **`utf8_length_from_utf16_with_replacement_ends`** (:118-148). -/
+/-- **`utf8_length_from_utf16_with_replacement_ends`** (:121-147). -/
 def ends (xs : List Nat) : Bool × Nat :=
   let bit := fun (f : Nat → Bool) => joinEnds xs.length fun b => f (endLanes xs (b / 2))
   let c0 := bit fun u => !(u &&& 0xff80 == 0)
@@ -260,7 +260,7 @@ def ends (xs : List Nat) : Bool × Nat :=
     let lo := bit fun u => u &&& 0xfc00 == 0xdc00
     (true, count - pop 32 fun b => hi b && (decide (b + 2 < 32) && lo (b + 2)))
 
-/-- **The generic `utf8_length_from_utf16_with_replacement`** (:150-251;
+/-- **The generic `utf8_length_from_utf16_with_replacement`** (:149-231;
 westmere `N = 8`, haswell `N = 16`): `(error == SURROGATE, count)`. Below `N`
 units the scalar function, or `ends`; else the loop, whose test
 `pos + N < size` passes `(size - 1) / N` times (`arm_iters`), and `tail`. -/
@@ -491,12 +491,12 @@ theorem bytemask_eq (N : Nat) (hN : 0 < N) (xs : List Nat) (hu : U16 xs) :
 /-! ## arm64 -/
 
 /-- `c1 + c0` in an 8-bit lane, on the deinterleaved bytes `u / 256` and
-`u % 256` (src/arm64/arm_convert_utf16_to_utf8.cpp:706-709). -/
+`u % 256` (src/arm64/arm_convert_utf16_to_utf8.cpp:707-709). -/
 def armCC (u : Nat) : Nat :=
   min ((u % 256 &&& 0x80) ||| u / 256) 1 + min (u / 256 &&& 0xF8) 1
-/-- `vcleq_u8(vsubq_u8(high, 0xd8), 7)` (:704-705). -/
+/-- `vcleq_u8(vsubq_u8(high, 0xd8), 7)` (:705-706). -/
 def armS (u : Nat) : Bool := decide ((u / 256 + 256 - 0xD8) % 256 ≤ 7)
-/-- The lane `is_high & next_is_low & 2` (:712-716), `v` the next unit. -/
+/-- The lane `is_high & next_is_low & 2` (:713-717), `v` the next unit. -/
 def armPair (u v : Nat) : Nat :=
   ((if u / 256 &&& 0xFC == 0xD8 then 0xFF else 0) &&&
     (if v / 256 &&& 0xFC == 0xDC then 0xFF else 0)) &&& 2
@@ -528,7 +528,7 @@ def armV (t : Nat → Nat) (i : Nat) : Nat :=
   if (List.range 16).any (fun i => armS (t i)) = true
   then (armCC (t i) + 256 - armPair (t i) (t (i + 1))) % 256 else armCC (t i)
 
-/-- The 8 lanes of `acc` after `b` blocks from `pos` (:767-794): `vpadalq_u8`
+/-- The 8 lanes of `acc` after `b` blocks from `pos` (:764-793): `vpadalq_u8`
 adds two neighbours to each 16-bit lane. -/
 def armAcc (xs : List Nat) (pos : Nat) : Nat → Nat → Nat
   | 0, _ => 0
@@ -540,7 +540,7 @@ def armAny (xs : List Nat) (pos : Nat) : Nat → Bool
   | 0 => false
   | b + 1 => armAny xs pos b || (List.range 16).any fun i => armS (g xs (pos + b * 16 + i))
 
-/-- The outer loop (:761-796) with fuel: at most 8192 blocks between two sums.
+/-- The outer loop (:763-795) with fuel: at most 8192 blocks between two sums.
 `(pos, count, any_surrogates)`. -/
 def armLoop (xs : List Nat) : Nat → Nat → Nat → Bool → Nat × Nat × Bool
   | 0, pos, count, any => (pos, count, any)
@@ -561,7 +561,7 @@ def armEnds (xs : List Nat) (i : Nat) : Nat :=
   let index := if i < 8 then i else i + (16 - xs.length)
   if index < 16 then endLanes xs index else 0
 
-/-- **`arm64_utf8_length_from_utf16_with_replacement`** (:741-806). -/
+/-- **`arm64_utf8_length_from_utf16_with_replacement`** (:741-804). -/
 def arm (xs : List Nat) : Bool × Nat :=
   if 8 ≤ xs.length ∧ xs.length < 16 then armFinish (armEnds xs) xs.length false
   else if xs.length < 16 then (xs.any isSur, countRepl xs)
@@ -711,7 +711,7 @@ theorem arm_eq (xs : List Nat) (hu : U16 xs) : arm xs = (xs.any isSur, countRepl
 /-! ## The loads -/
 
 /-- Every load of both functions is inside the input: the blocks at `pos` and
-their `input_next` at `pos + 1` (generic, :191, :211) and `in[pos + N]` (arm64)
+their `input_next` at `pos + 1` (generic, src/generic/utf16/utf8_length_from_utf16_bytemask.h:193-194, :213-214) and `in[pos + N]` (arm64)
 when `pos + N < size`; the last register at `size - N`; the two halves of a
 short input (`in` and `in + size - 8`, 8 units each). -/
 theorem loads_in (size N pos i : Nat) (hi : i < N) :

@@ -7,7 +7,8 @@ set_option linter.unusedSimpArgs false
 
 /-! # 6. The checker with a carried block
 
-`utf8_checker` and the icelake `block_checker`: an ASCII block only ORs
+`utf8_checker` and the icelake `block_checker`
+(src/icelake/icelake_utf8_validation.inl.cpp:163-199): an ASCII block only ORs
 `prev_incomplete` into the error, and leaves the carried bytes stale. -/
 
 /-- The byte `k` before lane `j` of the block at `p`: carried bytes for the

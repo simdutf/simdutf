@@ -5,11 +5,11 @@ Ice Lake `utf8_length_from_utf16_with_replacement`, the whole `result`.
 `ReplacementMore.icelake_identity` proves `L (xs.map iw) = countRepl xs +
 2 * prs xs` and says that the three loops of
 `icelake_utf8_length_from_utf16_with_replacement`
-(src/icelake/icelake_utf8_length_from_utf16.inl.cpp@00cb6c7b:111-266) count each unit
+(src/icelake/icelake_utf8_length_from_utf16.inl.cpp:139-278) count each unit
 once and each adjacent (high, low) pair once "is read from the C++, not
 proved". That statement is stale: `ReplacementRest` transcribes the function
-(`iceLen`, with `iceLoop1`, `iceStepN`, `iceTail` for the three loops, the
-straddle words and the masked tail) and proves `iceLen_eq` from the loop
+(`iceLen`, with `iceLoop1`, `iceStepN`, `iceTail` for the two loops and the
+masked tail, with the straddle words) and proves `iceLen_eq` from the loop
 invariants `loop1_inv`, `stepN_inv`, `tail_inv`; `icelake_identity` is used
 only there (ReplacementRest.lean, in `iceLen_eq`), as a lemma about lists, not
 as a hypothesis. This file
@@ -19,7 +19,7 @@ as a hypothesis. This file
   `matches` is `prs`, for every input of 33 units or more, both
   endiannesses;
 * transcribes the other field of the `result`, `any_surrogates ? SURROGATE :
-  SUCCESS` (:139, :175, :216, :251, :265), which `iceLen` drops, and the
+  SUCCESS` (:126, :136, :175, :211, :252), which `iceLen` drops, and the
   flag of the scalar function (include/simdutf/scalar/utf16.h:270-298,
   `scAny`), and proves that the Ice Lake function returns exactly the
   scalar `result` (error and count) on every input (`iceRes_eq`), so the
@@ -36,7 +36,7 @@ set_option linter.unusedSimpArgs false
 
 /-! ## The tiling -/
 
-/-- The state after the three loops (src/icelake/icelake_utf8_length_from_utf16.inl.cpp@00cb6c7b:144-260), for an input of 33 units or
+/-- The state after the three loops (src/icelake/icelake_utf8_length_from_utf16.inl.cpp:180-277), for an input of 33 units or
 more. -/
 def iceFinal (sw : Bool) (rs : List Nat) : IceSt :=
   iceTail sw rs rs.length (iceStepN sw rs rs.length (iceLoop1 sw rs ((rs.length - 1) / 64)))
@@ -57,10 +57,10 @@ theorem iceFinal_inv (sw : Bool) (rs : List Nat) (hu : U16 rs) (hlen : 33 ≤ rs
 
 /-- **The tiling, proved.** The three loops of
 `icelake_utf8_length_from_utf16_with_replacement` count every unit once
-(`count + pos` is the sum of `iw`, :170-173, :213-214, :248-249, :262) and
+(`count + pos` is the sum of `iw`, :123-124, :206-209, :249-250, :277) and
 every adjacent (high, low) pair once (`matches` is `prs`: the pairs inside a
-vector, :188-191, :223-224, :258-259, and across vectors through the straddle
-words, :193-196, :226-227), on every input of 33 units or more, both
+vector, :133-134, :224-227, :259-260, and across vectors through the straddle
+words, :229-232, :262-263), on every input of 33 units or more, both
 endiannesses (`unitOf sw`). This is the claim the docstring of
 `ReplacementMore.icelake_identity` leaves to the C++. -/
 theorem icelake_tiling (sw : Bool) (rs : List Nat) (hu : U16 rs) (hlen : 33 ≤ rs.length) :
@@ -83,7 +83,7 @@ theorem AS_add (sw : Bool) (rs : List Nat) (p m : Nat) :
   rw [List.range_add, List.any_append, List.any_map]
   rfl
 
-/-- `is_surrogate` tested as a condition (:174, :215, :250): some lane is a
+/-- `is_surrogate` tested as a condition (:125, :210, :251): some lane is a
 surrogate. -/
 theorem anyM_surM (v : Nat → Nat) (hv : ∀ i, i < 32 → v i < 65536) :
     anyM (surM v) = (List.range 32).any (fun i => isSur (v i)) := by
@@ -250,7 +250,7 @@ on the flipped units: `countRepl` (transcribed in `Replacement`) and `scAny`. -/
 def scRes (xs : List Nat) : Res := (scAny false xs, countRepl xs)
 
 /-- **`icelake_utf8_length_from_utf16_with_replacement`**
-(src/icelake/icelake_utf8_length_from_utf16.inl.cpp:145-289), the whole `result`. -/
+(src/icelake/icelake_utf8_length_from_utf16.inl.cpp:139-278), the whole `result`. -/
 def iceRes (sw : Bool) (rs : List Nat) : Res := iceFull sw rs
 
 theorem iceRes_count (sw : Bool) (rs : List Nat) : (iceRes sw rs).2 = iceLen sw rs := rfl

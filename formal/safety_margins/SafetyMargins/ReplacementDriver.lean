@@ -496,7 +496,7 @@ def locF : Nat → Nat → Nat × Nat → Nat → List Nat × Bool
       let rest := locF f (q + s) (addPrefix d (V (xs.drop pos)).p (V (xs.drop pos)).u) (n + 1 + s)
       (err :: (List.range' q s ++ rest.1), rest.2)
 
-/-- **`convert_using_locations`** (:202-245), from the loop over the recorded
+/-- **`convert_using_locations`** (src/utf8_to_utf16_with_replacement.inl.h:202-245), from the loop over the recorded
 offsets on: the guard `err < pos || err >= length` (:219-222) hands the rest
 to `transcode`; the gap before `err` goes to `convert_valid_prefix`
 (:223-226); one U+FFFD (:227-228); skip the `maximal_subpart` (:229-231).
@@ -525,7 +525,7 @@ def cul : List Nat → Bool → Nat → Nat → Nat → Nat × Nat
       cul es more (err + msub (xs.drop err)) (w1 + 1) (max hi1 (w1 + 1))
 
 /-- `convert_utf8_to_utf16{le,be,}_with_replacement(input, length, out)`
-(:328-373): the locations of `utf16_length_from_utf8_with_replacement`, capped
+(src/utf8_to_utf16_with_replacement.inl.h:328-370): the locations of `utf16_length_from_utf8_with_replacement`, capped
 at 16 offsets, then `convert_using_locations`: with no error it is one
 `convert_valid_prefix` (:206-208). The cap of :211-214 does not fire
 (`error_count ≤ 16`). -/
@@ -660,7 +660,7 @@ theorem locF_clean (V : List Nat → VRes) (hV : VSpec2 V) (xs : List Nat) (hb :
 on (at most `16 - m` of them after the first `m`, `more_errors` set when some
 are left out):
 it returns `count xs` and every store ends inside it. Along the way the
-guards of :219 and :233 never fire (`err ≥ pos`, `err < length`,
+guards of src/utf8_to_utf16_with_replacement.inl.h:219 and :233 never fire (`err ≥ pos`, `err < length`,
 `pos ≤ length`). -/
 theorem cul_inv (K : List Nat → BRes) (V : List Nat → VRes) (VB : List Nat → Bool)
     (CV : List Nat → Nat × Nat) (UL : List Nat → Nat) (hK : BSpec K) (hV : VSpec2 V) (hVB : VBSpec VB)

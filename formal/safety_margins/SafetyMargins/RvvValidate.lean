@@ -9,9 +9,9 @@ set_option linter.unusedSimpArgs false
 
 open SafetyMargins.ReplacementMore (scalarV scalarV_spec)
 
-/-! # 10. rvv (src/rvv/rvv_validate.inl.cpp:69-156) -/
+/-! # 10. rvv (src/rvv/rvv_validate.inl.cpp:69-154) -/
 
-/-- The error mask of one byte (:127-143): `err1 & err2 & err3` is `sc` with
+/-- The error mask of one byte (:127-139): `err1 & err2 & err3` is `sc` with
 the tables of the lookup algorithm; an error is a positive byte, or a sign bit
 that differs from `is_34`. -/
 def rvvE (p3 p2 p1 c : Nat) : Bool :=
@@ -42,7 +42,7 @@ theorem vlOf_ge (pick : Nat → Nat) (n : Nat) (h : 1 ≤ n) : 1 ≤ RvvExact.vl
 section
 variable (pick : Nat → Nat) (bs : List Nat)
 
-/-- The loop (:98-147): `src` at its end. Lane `i` of `v0`, `v1`, `v2` and `v3` is the byte
+/-- The loop (:100-142): `src` at its end. Lane `i` of `v0`, `v1`, `v2` and `v3` is the byte
 `i`, `i + 1`, `i + 2`, `i + 3` after `src` (`vslide1down` with `next0`, `next1`,
 `next2`). `vl = vlOf pick n`, for any `vl` the hardware returns. -/
 def rvvLoop : Nat → Nat → Nat
@@ -56,18 +56,18 @@ def rvvLoop : Nat → Nat → Nat
       else rvvLoop f (p + vl)
     else p
 
-/-- `while (tail < len && (src[0] >> 6) == 0b10) --src, ++tail` (:150-151). -/
+/-- `while (tail < len && (src[0] >> 6) == 0b10) --src, ++tail` (:145-146). -/
 def rvvBack : Nat → Nat → Nat → Nat
   | 0, p, _ => p
   | f + 1, p, tail =>
     if tail < bs.length ∧ isCont (bs.getD p 0) = true then rvvBack f (p - 1) (tail + 1) else p
 
-/-- `idx` after the first three bytes (:77-79). -/
+/-- `idx` after the first three bytes (:77-81). -/
 def rvvHead : Nat → Nat → Nat
   | 0, i => i
   | f + 1, i => if i < bs.length ∧ isCont (bs.getD i 0) = true then rvvHead f (i + 1) else i
 
-/-- `rvv_count_valid_utf8` (:71-153). -/
+/-- `rvv_count_valid_utf8` (:71-148). -/
 def rvvCount : Nat :=
   if bs.length < 32 then 0
   else
@@ -75,7 +75,7 @@ def rvvCount : Nat :=
     if 6 < idx ∨ (scalarV (bs.take idx)).ok = false then 0
     else rvvBack bs (bs.length + 1) (rvvLoop pick bs (bs.length + 1) 0) 3
 
-/-- **`validate_utf8` of rvv** (:155-159). -/
+/-- **`validate_utf8` of rvv** (:150-154). -/
 def rvvVB : Bool := (scalarV (bs.drop (rvvCount pick bs))).ok
 end
 

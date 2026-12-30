@@ -7,7 +7,7 @@ src/icelake/icelake_utf8_length_from_utf16.inl.cpp).
 |---|---|---|
 | `iceCount16` | `count_utf16le/be` = `utf32_length_from_utf16le/be` (src/icelake/implementation.cpp@0c96a1cb:1629-1700, :1793-1801) | `iceCount16_eq` |
 | `iceCount8` | `count_utf8` = `latin1_length_from_utf8` = `utf32_length_from_utf8` (src/icelake/implementation.cpp:1704-1772, :1776-1779, :2087-2090) | `iceCount8_eq` |
-| `ice8of16` | `icelake_utf8_length_from_utf16` (src/icelake/icelake_utf8_length_from_utf16.inl.cpp:1-113), for `utf8_length_from_utf16le/be` (src/icelake/implementation.cpp@0c96a1cb:1781-1789) | `ice8of16_eq` |
+| `ice8of16` | `icelake_utf8_length_from_utf16` (src/icelake/icelake_utf8_length_from_utf16.inl.cpp:1-111), for `utf8_length_from_utf16le/be` (src/icelake/implementation.cpp@0c96a1cb:1781-1789) | `ice8of16_eq` |
 | `ice16of8` | `utf16_length_from_utf8` (src/icelake/implementation.cpp:1909-1983) | `ice16of8_eq` |
 | `iceLatin1` | `utf8_length_from_latin1` (src/icelake/implementation.cpp@0c96a1cb:1805-1886) | `iceLatin1_eq` |
 | `ice16of32` | `utf16_length_from_utf32` (src/icelake/implementation.cpp@0c96a1cb:2006-2037) | `ice16of32_eq` |
@@ -184,14 +184,14 @@ theorem iceVec_eq' (count : Nat) (f : Nat → Nat) (hf : ∀ i, f i < 65536) :
     iceVec count f = count + sumTo (fun i => w8 (f i) - 1) 32 := iceVec_eq count f hf 32
 
 /-- **`icelake_utf8_length_from_utf16`**
-(src/icelake/icelake_utf8_length_from_utf16.inl.cpp:17-113), on the units after
+(src/icelake/icelake_utf8_length_from_utf16.inl.cpp:15-111), on the units after
 the byte flip. At most 32 units: one masked load, `short_mask = 0xFFFFFFFF >>
-(N - size)`, and `icelake_finish_utf8_length` from `size` (:29-39; 0 for an
+(N - size)`, and `icelake_finish_utf8_length` from `size` (:26-36; 0 for an
 empty input). Otherwise the loop
-`for (; pos < size / (2 * N) * (2 * N); pos += 2 * N)` (:43-78) over two
-vectors; one more vector if `pos + N <= size` (:79-101); the masked tail of
+`for (; pos < size / (2 * N) * (2 * N); pos += 2 * N)` (:40-76) over two
+vectors; one more vector if `pos + N <= size` (:77-100); the masked tail of
 `size - pos` lanes, `remaining_mask = 0xFFFFFFFF >> (32 - (size - pos))`,
-through the same `icelake_finish_utf8_length` from `size + count` (:102-112). -/
+through the same `icelake_finish_utf8_length` from `size + count` (:103-110). -/
 def ice8of16 (xs : List Nat) : Nat :=
   if xs.length ≤ 32 then
     if xs.length = 0 then 0

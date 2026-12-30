@@ -15,23 +15,21 @@ The hypotheses of `Replacement.lean` read from the C++, as theorems.
   (`ValidExact.Valid8`) is a `ValidRun` with `L` of its `w16` units; the gaps
   `convert_using_locations` hands to `convert_valid_prefix` are valid UTF-8,
   and its states are `RReach` states.
-* **A3** (`bytemask_eq`, `armLen_eq`): the generic (westmere, haswell) and
-  arm64 vector `utf8_length_from_utf16_with_replacement`, transcribed at the
-  level of lanes (16-bit lanes with wraparound and the flush every 32767
-  iterations; arm64's 8-bit lanes), equal `countRepl` on every input. Ice
-  Lake: the identity its algorithm relies on (`icelake_identity`).
+* **A3** (`lane`, `arm_lane`): the per-unit lanes of the vector UTF-8 lengths,
+  16 bits (westmere, haswell) and 8 bits (arm64). The functions
+  `utf8_length_from_utf16_with_replacement` built on them are in `ReplLength16`.
+  Ice Lake: the identity its algorithm relies on (`icelake_identity`).
 * **A1** (`sc8_spec`, `via_scalar`, `compose_tail`): the scalar
   `convert_with_errors` reports the first unpaired surrogate with the
   standard length of the prefix; a vector part followed by it does too, given
   what the vector part converted.
 
-Still read from the C++: that the vector `validate_utf8_with_counts` meets
+Left as hypotheses of this file, and proved in `ValidatorSound`, `ValidateUtf8`,
+`ReplacementClose`, `ReplacementRest` and the icelake and rvv files: that the vector `validate_utf8_with_counts` meets
 `VSpec` (B1, and B2 for `convert_using_locations`); that the bulk
 `_with_errors` kernel of `transcode_utf8_to_utf16_with_replacement` commits,
 on success or before an error, a valid prefix with `L` of its `w16` units, and
-reports its error where `dchar` fails (B2, B3 for that path; the
-validator's completeness is `ValidExact.checkedAt_of_valid`, its soundness is
-not proved); the Ice Lake tiling of units and pairs (A3); what the vector
+reports its error where `dchar` fails (B2, B3 for that path); the Ice Lake tiling of units and pairs (A3); what the vector
 UTF-16 → UTF-8 parts convert before they stop (A1, hypotheses of
 `compose_tail`).
 
@@ -1204,20 +1202,20 @@ theorem lreach_tail (V : List Nat → VRes) (hV : VSpec V) (xs : List Nat) (hb :
   rw [List.append_nil] at hc
   rw [hu]; rw [count_nil] at hc; omega
 
-/-! # A3: the vector `utf8_length_from_utf16_with_replacement`
+/-! # A3: the lanes of the vector `utf8_length_from_utf16*`
 
 All quantities are on the units after the byte swap of the non-native
 endianness (applied to the loaded vectors and to the scalar reads alike).
 `size_t` sums are `Nat`. -/
 
 /-- Lane `min(input & 0xff80, 1)`,
-src/generic/utf16/utf8_length_from_utf16_bytemask.h@00cb6c7b:151. -/
+src/generic/utf16/utf8_length_from_utf16_bytemask.h:184. -/
 def c0 (u : Nat) : Nat := min (u &&& 0xff80) 1
-/-- Lane `min(input & 0xf800, 1)` (:154). -/
+/-- Lane `min(input & 0xf800, 1)` (:187). -/
 def c1 (u : Nat) : Nat := min (u &&& 0xf800) 1
-/-- Lane `(input & 0xf800) == 0xd800` (:148). -/
+/-- Lane `(input & 0xf800) == 0xd800` (:181). -/
 def surM (u : Nat) : Bool := u &&& 0xf800 == 0xd800
-/-- `vector_u16(is_surrogate)`: 0xFFFF on a surrogate (:158). -/
+/-- `vector_u16(is_surrogate)`: 0xFFFF on a surrogate (:84). -/
 def vsur (u : Nat) : Nat := if surM u then 0xFFFF else 0
 
 /-- The lane facts, per 16-bit value. -/
@@ -1236,7 +1234,7 @@ theorem lane (u : Nat) (h : u < 65536) :
   simp only [laneOK, Bool.and_eq_true, beq_iff_eq] at this
   exact ⟨this.1.1.1, this.1.1.2, this.1.2, this.2⟩
 
-/-! ## The telescoping identity -/
+/-! ## Sums over lanes -/
 
 /-- `sumTo f k = f 0 + ... + f (k - 1)`. -/
 def sumTo (f : Nat → Nat) : Nat → Nat
@@ -1295,7 +1293,7 @@ theorem g_past (xs : List Nat) (k : Nat) (hk : xs.length ≤ k) : g xs k = 0 := 
 def addw (a b : Nat) : Nat := (a + b) % 65536
 def hiM (u : Nat) : Nat := if u &&& 0xfc00 == 0xd800 then 0xFFFF else 0
 def loM (v : Nat) : Nat := if v &&& 0xfc00 == 0xdc00 then 0xFFFF else 0
-/-- `max_iterations = 65535 / 2` (:133). -/
+/-- `max_iterations = 65535 / 2` (:173). -/
 def maxIt : Nat := 65535 / 2
 
 /-- Every unit is a 16-bit value. -/
@@ -1314,12 +1312,11 @@ theorem addw3 (a x y z : Nat) : addw (addw (addw a x) y) z = (a + (x + y + z)) %
 /-! ## arm64 -/
 
 /-- The arm64 lane count on the deinterleaved bytes `msb = u / 256`,
-`lsb = u % 256` (src/arm64/arm_convert_utf16_to_utf8.cpp@0c96a1cb:693-694,
-:730-737): `c0 + c1 + is_surrogate` in 8-bit lanes. -/
+`lsb = u % 256` (src/arm64/arm_convert_utf16_to_utf8.cpp:671-680): `c0 + c1 + is_surrogate` in 8-bit lanes. -/
 def armLane (u : Nat) : Nat :=
   (min ((u % 256 &&& 0x80) ||| u / 256) 1 + min (u / 256 &&& 0xF8) 1 +
     (if (u / 256 + 256 - 0xD8) % 256 ≤ 7 then 0xFF else 0)) % 256
-/-- `vcleq_u8(vsubq_u8(msb, 0xd8), 7)` (:693-694). -/
+/-- `vcleq_u8(vsubq_u8(msb, 0xd8), 7)` (:676-677). -/
 def armSur (u : Nat) : Bool := decide ((u / 256 + 256 - 0xD8) % 256 ≤ 7)
 /-- The arm64 lane facts, per 16-bit value. -/
 def armOK (u : Nat) : Bool :=
@@ -1355,12 +1352,12 @@ theorem blocks_sum (f : Nat → Nat) (N : Nat) : ∀ B,
 /-! ## Ice Lake -/
 
 /-- Ice Lake per-unit count: `1 + c0 + c1` (`_mm512_test_epi16_mask` with
-0xff80 and 0xf800, src/icelake/icelake_utf8_length_from_utf16.inl.cpp@00cb6c7b:162-169,
-:209-212, :243-246, and `count += pos` :262); a surrogate counts 3. -/
+0xff80 and 0xf800, src/icelake/icelake_utf8_length_from_utf16.inl.cpp:118-121,
+:198-205, :245-248, and `size + count` :277); a surrogate counts 3. -/
 def iw (u : Nat) : Nat := 1 + (if u > 0x7F then 1 else 0) + (if u > 0x7FF then 1 else 0)
 
-/-- Adjacent (high, low) pairs: Ice Lake's `matches` (:174-196, :215-227,
-:250-259). -/
+/-- Adjacent (high, low) pairs: Ice Lake's `matches` (:210-233, :251-264,
+:125-135). -/
 def prs : List Nat → Nat
   | u :: v :: r => (if isHigh u && isLow v then 1 else 0) + prs (v :: r)
   | _ => 0
@@ -1379,8 +1376,8 @@ theorem prs_low (v : Nat) (r : List Nat) (h : isLow v = true) : prs (v :: r) = p
 
 /-- **A3, Ice Lake, the identity.** `count - 2 * matches`, with `count` the sum
 of `iw` and `matches` the adjacent (high, low) pairs, is `countRepl`. That
-the three loops of `icelake_utf8_length_from_utf16_with_replacement`
-(:112-266: unrolled `2N` blocks with two straddle words, one `N` block with
+the two loops and the tail of `icelake_utf8_length_from_utf16_with_replacement`
+(:139-278: unrolled `2N` blocks with two straddle words, one `N` block with
 one straddle word, a masked tail whose low lanes are zero) count each unit
 once and each adjacent pair once is proved on their transcription:
 `ReplacementRest.iceLen_eq`, and `IcelakeReplLength.icelake_tiling`,

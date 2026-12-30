@@ -107,7 +107,7 @@ theorem rvvVB_spec (pick : Nat → Nat) : VBSpec (rvvVB pick) := fun _ hb _ _ h 
 
 /-! ## `validate_utf8_with_counts` on short inputs -/
 
-/-- `count_short` (src/generic/utf8/validate_utf8_with_counts.h:14-43) for one
+/-- `count_short` (src/generic/utf8/validate_utf8_with_counts.h:13-40) for one
 register or more: the bytes with `q`, a register at a time, the last register
 overlapping, with the bytes before `pos` shifted out of its mask. -/
 def cntF (q : Nat → Bool) (w : Nat) (bs : List Nat) : Nat → Nat → Nat
@@ -129,7 +129,7 @@ theorem cntF_eq (q : Nat → Bool) {w : Nat} (h1 : 1 ≤ w) {bs : List Nat} (hw 
     · rw [List.drop_drop, show bs.length - w + (pos + w - bs.length) = pos by omega]
 
 /-- `count_short`; below one register, `swar_tail` counts the same two kinds of
-bytes with 64-bit words (:17-22, read from the C++). -/
+bytes with 64-bit words (:16-21, read from the C++). -/
 def countShort (q : Nat → Bool) (w : Nat) (bs : List Nat) : Nat :=
   if bs.length < w then bs.countP q else cntF q w bs (bs.length + 1) 0
 
@@ -140,8 +140,8 @@ theorem countShort_eq (q : Nat → Bool) {w : Nat} (h1 : 1 ≤ w) (bs : List Nat
   · rfl
   · rw [cntF_eq q h1 (by omega) _ _ (by omega) (by omega), List.drop_zero]
 
-/-- **`generic_validate_utf8_with_counts`** (:95-112) and
-`arm_validate_utf8_with_counts` (src/arm64/arm_validate_utf8_with_counts.cpp:110-124):
+/-- **`generic_validate_utf8_with_counts`** (:91-107) and
+`arm_validate_utf8_with_counts` (src/arm64/arm_validate_utf8_with_counts.cpp:112-125):
 up to `ms = max_short_length` bytes, `validate_short` and `count_short`; if it
 rejects, the scalar validator up to 64 bytes (on arm64 always, as `ms = 63`);
 otherwise the long path, `ValidatorSound.vecV`. -/

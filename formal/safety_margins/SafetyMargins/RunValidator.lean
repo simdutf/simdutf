@@ -16,8 +16,8 @@ Blocks of four 16-byte registers, no alignment, no single pass
 /-- `saturating_add_signed(v, 0x40)` on one byte. -/
 def addS (c : Nat) : Nat := if c < 0x40 then c + 0x40 else if c < 0x80 then 0x7F else (c + 0x40) % 256
 
-/-- `narrow_mismatch<2>` (:84-99), and the bounds that `narrow_run<2>`
-(:149-177) tests on the maximum and the minimum of the run: the sign bits, byte
+/-- `narrow_mismatch<2>` (src/generic/utf8_validation/utf8_run_validator.h:86-98), and the bounds that `narrow_run<2>`
+(:139-164) tests on the maximum and the minimum of the run: the sign bits, byte
 by byte. `max` and `min` over the run pass the test exactly when every byte
 does. -/
 def nar2 (p1 c : Nat) : Bool :=
@@ -102,7 +102,7 @@ theorem nar3_facts {p2 p1 c : Nat} (h2 : p2 < 256) (h1 : p1 < 256) (hc : c < 256
   · have : ¬ addS c < 0x80 := fun hh => by rw [f2.mp hh] at e; cases e
     simp; omega
 
-/-- `narrow_can_start<2>` and `<3>` (:182-190) at `p`: `two` is `bytes == 2`. -/
+/-- `narrow_can_start<2>` and `<3>` (src/generic/utf8_validation/utf8_run_validator.h:168-177) at `p`: `two` is `bytes == 2`. -/
 def canStart (two : Bool) (bs : List Nat) (p : Nat) : Bool :=
   let a := bs.getD (p - 1) 0
   let b := bs.getD (p - 2) 0
@@ -193,11 +193,11 @@ theorem narRun_spec {two : Bool} {bs : List Nat} (hb : Bytes bs) {p : Nat} (hp :
 section
 variable (E : Nat → Nat → Nat → Nat → Bool) (streakTo firstRun maxRun : Nat) (bs : List Nat)
 
-/-- `next_run` (:192-198): the number of blocks, and the next `run`. -/
+/-- `next_run` (src/generic/utf8_validation/utf8_run_validator.h:179-185): the number of blocks, and the next `run`. -/
 def nextRun (run p : Nat) : Nat × Nat :=
   (min run ((bs.length - p) / 64), if maxRun < run * 2 then maxRun else run * 2)
 
-/-- `narrow_runs` (:201-216): `(valid, p, run)`. -/
+/-- `narrow_runs` (:188-203): `(valid, p, run)`. -/
 def narRuns (two : Bool) : Nat → Nat → Nat → Bool → Bool × Nat × Nat
   | 0, p, run, _ => (false, p, run)
   | f + 1, p, run, ascii =>
@@ -208,7 +208,7 @@ def narRuns (two : Bool) : Nat → Nat → Nat → Bool → Bool × Nat × Nat
       else (false, p, r.2)
     else (true, p, if ascii then 1 else run)
 
-/-- `while (blocks > 1 && ascii(last block)) blocks /= 2` (:371-374). -/
+/-- `while (blocks > 1 && ascii(last block)) blocks /= 2` (:332-335). -/
 def shrink (p : Nat) : Nat → Nat → Nat
   | 0, b => b
   | f + 1, b => if 1 < b ∧ asc bs (p + (b - 1) * 64) (p + (b - 1) * 64 + 64) = true then shrink p f (b / 2) else b
@@ -216,7 +216,7 @@ def shrink (p : Nat) : Nat → Nat → Nat
 /-- `block_errors` of the blocks `0..b` from `p`. -/
 def blocksBad (p b : Nat) : Bool := anyIn 0 b fun k => reg E bs (p + k * 64) false 0 64
 
-/-- The loop of `find_error_from` (:310-386) and its end (:387-395): `true` for
+/-- The loop of `find_error_from` (:275-346) and its end (:347-354): `true` for
 `nullptr`. -/
 def runF : Nat → Nat → Bool → Nat → Nat → Nat → Nat → Bool
   | 0, _, _, _, _, _, _ => false
@@ -253,7 +253,7 @@ def runF : Nat → Nat → Bool → Nat → Nat → Nat → Nat → Bool
         !(stepAll (fun i => !reg E bs i false 0 16) 16 n (n + 1) p && !reg E bs (n - 16) false 0 16))
       !errs && lastOk bs n
 
-/-- `find_error(...) == nullptr` (:399-420, :286-296): the ASCII skips, then
+/-- `find_error(...) == nullptr` (:358-378, :252-260): the ASCII skips, then
 `find_error_from`, whose first block at the start of the input has zeros before
 it. -/
 def runVB : Bool :=

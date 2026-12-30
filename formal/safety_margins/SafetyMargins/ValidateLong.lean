@@ -7,12 +7,12 @@ set_option linter.unusedSimpArgs false
 
 /-! # 7. `validate_long` (src/generic/utf8_validation/utf8_validator.h) -/
 
-/-- `while (block_index + 128 < length)`: two ASCII blocks at a time (:85-93). -/
+/-- `while (block_index + 128 < length)`: two ASCII blocks at a time (src/generic/utf8_validation/utf8_validator.h:59-67). -/
 def pairSkip (bs : List Nat) : Nat → Nat → Nat
   | 0, j => j
   | f + 1, j => if j + 128 < bs.length ∧ asc bs j (j + 128) = true then pairSkip bs f (j + 128) else j
 
-/-- The ASCII loop (:80-94): the block it stops at. -/
+/-- The ASCII loop (:54-68): the block it stops at. -/
 def asciiSkip (bs : List Nat) : Nat → Nat → Nat
   | 0, j => j
   | f + 1, j => if j + 64 < bs.length ∧ asc bs j (j + 64) = true then
@@ -55,7 +55,7 @@ theorem asciiSkip_spec (bs : List Nat) : ∀ f j, j < bs.length → j ≤ asciiS
       · exact c i (by omega) i2
     · exact ⟨Nat.le_refl _, h, fun i a b => by omega⟩
 
-/-- `check_remainder` (:18-49) and `!c.errors()`: the last 64 bytes of the
+/-- `check_remainder` (:14-40) and `!c.errors()`: the last 64 bytes of the
 input in place, unless no byte from `idx` on is non-ASCII; the zero-padded
 copy for shorter inputs (bytes past the end read as 0, `getD_pad`). -/
 def remainder (E : Nat → Nat → Nat → Nat → Bool) (w : Nat) (bs : List Nat) (idx : Nat) (s : CS) : Bool :=
@@ -95,7 +95,7 @@ theorem remainder_sound {E : Nat → Nat → Nat → Nat → Bool} (hE : Sound E
   · exact pi_end hb (pi_nx hE hS hb h) (by omega) hr
   · omega
 
-/-- `validate_long` (:71-107). `next` is `next_check`: from time to time the
+/-- `validate_long` (:46-83). `next` is `next_check`: from time to time the
 errors found so far end the loop. -/
 def longF (E : Nat → Nat → Nat → Nat → Bool) (w : Nat) (bs : List Nat) : Nat → Nat → Nat → CS → Bool
   | 0, _, _, _ => false
@@ -150,7 +150,7 @@ theorem longF_sound {E : Nat → Nat → Nat → Nat → Bool} (hE : Sound E) (h
       · exact remainder_sound hE hS hw hb key.1 key.2 (by omega) hr
     · exact remainder_sound hE hS hw hb h hi (by omega) hr
 
-/-- **`generic_validate_utf8`** (:109-115) with the `validate_short` of the
+/-- **`generic_validate_utf8`** (:85-91) with the `validate_short` of the
 kernel up to `ms = max_short_length` bytes. -/
 def genVB (E : Nat → Nat → Nat → Nat → Bool) (w ms : Nat) (short : List Nat → Bool) (bs : List Nat) : Bool :=
   if bs.length ≤ ms then decide (bs.length = 0) || short bs

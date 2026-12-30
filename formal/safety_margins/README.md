@@ -47,8 +47,12 @@ of the replacement files) use `decide +kernel`, checked by the Lean kernel.
 | `SafetyMargins/LoadsAll.lean` | the input loads of every other fixed-margin loop (§7) |
 | `SafetyMargins/ReplacementMore.lean` | `maximal_subpart`, the replacement length functions, the scalar validator (§7) |
 | `SafetyMargins/SawError.lean` | a run of the replacement decoder that saw no error read valid UTF-8 (§7) |
-| `SafetyMargins/ReplacementRest.lean` | the Ice Lake replacement length, the window boundary, the whole UTF-8 → UTF-16 driver, the `_safe` UTF-16 → UTF-8 entry points (§7) |
-| `SafetyMargins/ValidatorSound.lean` | the SIMD UTF-8 validator accepts exactly valid UTF-8; the replacement driver end to end (§7) |
+| `SafetyMargins/ReplacementRest.lean` | the Ice Lake replacement length, the `_safe` UTF-16 → UTF-8 entry points (§7) |
+| `SafetyMargins/ReplacementDriver.lean` | the whole UTF-8 → UTF-16 driver with replacement: the window boundary, the dense stretches, the short inputs, the recorded errors (§7) |
+| `SafetyMargins/ReplLength16.lean` | the generic and arm64 `utf8_length_from_utf16_with_replacement` return the scalar result, error flag included (§7) |
+| `SafetyMargins/ValidatorSound.lean` | the SIMD UTF-8 validator accepts exactly valid UTF-8; the bulk kernel's results and errors (§7) |
+| `SafetyMargins/ShortValidate.lean`, `CarriedChecker.lean`, `ValidateLong.lean`, `RunValidator.lean`, `IcelakeShortValidate.lean`, `RvvValidate.lean` | the parts of `validate_utf8` that run on fewer than 256 bytes accept only valid UTF-8 (§8) |
+| `SafetyMargins/ValidateUtf8.lean` | `validate_utf8` on fewer than 256 bytes and `validate_utf8_with_counts` with its short path, per kernel (§8) |
 | `SafetyMargins/RvvExact.lean` | every rvv kernel, on its lane values (§7) |
 | `SafetyMargins/ValidMargin.lean` | `convert_valid` as the headers run it, on a fixed margin: stores and loads end to end on valid input, and valid inputs on which one less fails (§4) |
 | `check_citations.py` | checks that every C++ `file:line` cited in the Lean files exists, and that every cited loop test is a loop; `file@commit:line` cites an older version (§6) |
@@ -57,7 +61,7 @@ of the replacement files) use `decide +kernel`, checked by the Lean kernel.
 | `SafetyMargins/ReplacementClose.lean` | the contracts of the conversions with replacement discharged for the generic kernels; the `_safe` entry points `convert_utf16_to_utf8_safe` and `convert_latin1_to_utf8_safe` (§8) |
 | `SafetyMargins/LoadsRest.lean` | the loads of the rvv kernels, the validators, the backward scans and the replacement drivers (§8) |
 | `SafetyMargins/IcelakeMask.lean`, `IcelakeUtf8.lean`, `IcelakeUtf8Fixed.lean` | the icelake UTF-8 → UTF-16 / UTF-32 / Latin-1 decoders at the level of 64-byte blocks and masks: every store within the length function, every load within the input (§8) |
-| `SafetyMargins/Lengths*.lean` | every ordinary length function, scalar and on every kernel, returns the per-unit sum on every input, except two over-estimates of `utf8_length_from_utf16` on ill-formed input; several model an older version of the C++ (§6, §8) |
+| `SafetyMargins/Lengths*.lean` | every ordinary length function, scalar and on every kernel, returns the per-unit sum on every input, except an over-estimate of the modelled arm64 `utf8_length_from_utf16` on ill-formed input; several model an older version of the C++ (§6, §8) |
 | `SafetyMargins/ReplacementLengths.lean` | the replacement and `_safe` entry points of the generic kernels with each kernel's own length function: no length hypothesis left (§8) |
 | `SafetyMargins/GenericUtf8.lean` | the generic validating UTF-8 decoders (UTF-16, UTF-32, Latin-1; plain and `_with_errors`) end to end: loop, error exits, rewind and tails, every store and load, on every input and every generic target (§9) |
 | `SafetyMargins/ReplacementProbe.lean` | the ASCII probe of the scalar UTF-16 → UTF-8 tail is sound (`ProbeOK`); the generic `_safe` theorems without that hypothesis (§9) |
@@ -448,15 +452,14 @@ Every loop now uses its optimal margin, for each target.
 ## 6. What is assumed
 
 - **What the proofs describe.** The models transcribe the C++ of this
-  repository after the merge of v9.6.0, except the length functions listed
-  next. Nothing checks this automatically when the C++ changes: see
+  repository after the merge of v9.6.0, and of #1229, #1230 and #1231 for the
+  conversions with replacement, except the length functions listed next. Nothing checks this automatically when the C++ changes: see
   `AGENTS.md` at the root of the repository.
 - **Length functions not re-transcribed.** Several length functions were
   rewritten after their models were made: in src/arm64/implementation.cpp,
   src/arm64/arm_convert_utf16_to_utf8.cpp, src/generic/utf8.h,
   src/rvv/rvv_length_from.inl.cpp,
-  src/icelake/icelake_utf8_length_from_utf16.inl.cpp, and the icelake, haswell
-  and westmere implementation.cpp. `Lengths*.lean` (and the parts of `ReplacementMore`,
+  and the icelake, haswell and westmere implementation.cpp. `Lengths*.lean` (and the parts of `ReplacementMore`,
   `RvvExact` and `RvvReplacement16` about these functions) then cite the version
   they model as `file@0c96a1cb:line`. The lsx and lasx
   `utf16_length_from_utf32` were rewritten later (#1143) and are cited as
@@ -530,7 +533,7 @@ Every loop now uses its optimal margin, for each target.
   held-back bytes give at least 11 (`count_ge_11`, attained by
   `tight32_count`), and `bulk_store` bounds every store of the vector part.
   The hypotheses of this file are discharged below
-  (`ReplacementMore`, `ReplacementRest`, `ValidatorSound`).
+  (`ReplacementMore`, `ReplacementDriver`, `ValidatorSound`).
 - **`convert_valid` (`ValidExact.lean`).** Valid UTF-8 is the automaton of
   Unicode Table 3-7. A 64-byte block of valid UTF-8 that starts on a
   character boundary passes `check_utf8_bytes` (`checkedAt_of_valid`, through
@@ -557,11 +560,13 @@ Every loop now uses its optimal margin, for each target.
 - **The rest of the replacement conversions.** `ReplacementMore`:
   `maximal_subpart` (`subpart_of_none`), the scalar and vector length
   functions with replacement equal the models (`lenRepl_eq`,
-  `bytemask_eq`, `armLen_eq`), the scalar kernel reports the first unpaired
+  `ReplLength16.bytemask_eq`, `ReplLength16.arm_eq`), the scalar kernel reports the first unpaired
   surrogate (`sc8_spec`). `ReplacementRest`: the icelake length function
-  (`iceLen_eq`), the window of the UTF-8 → UTF-16 driver ends before a
+  (`iceLen_eq`). `ReplacementDriver`: the window of the UTF-8 → UTF-16 driver ends before a
   leading byte, so an error inside it is an error of the whole input
-  (`window_error`; `utf8_boundary_before` looks back at most 3 bytes), the runs
+  (`window_error`; `utf8_boundary_before` looks back at most 3 bytes), a
+  stretch given to the scalar decoder when the errors are dense splits no
+  maximal subpart (`stretch_spec`, `RReach.stretch`), the runs
   of stray continuation bytes after an error count one unit each
   (`count_stray`), the length function may stop early on a dense tail of
   errors (`cul_inv`), and then a pass that saw no error read valid UTF-8
@@ -571,8 +576,8 @@ Every loop now uses its optimal margin, for each target.
   `ValidatorSound`: the SIMD validator, over whole inputs with the carry
   between blocks and `check_eof`, flags nothing exactly on valid UTF-8
   (`flag_iff`); the vector `validate_utf8_with_counts` meets the
-  specification the driver needs (`vecV_spec`), and the UTF-8 → UTF-16
-  driver with replacement is exact end to end (`transcode_exact`).
+  specification the driver needs (`vecV_spec`), and an error of the bulk
+  kernel is an error of the whole input (`kout_spec`, `dchar_lift`).
 - **rvv (`RvvExact.lean`).** Every rvv kernel (base64 excluded), on the lane
   values and any `vl` with `1 ≤ vl ≤ n`: no store ends past the length its
   function gives (`*_safe`). The reparse step of the UTF-8 decoders needs
@@ -631,12 +636,27 @@ drivers on the generic kernels, and the remaining loads.
   `replSafe_generic`, `dSafe_generic`, and the two entry points not modelled
   before, `pSafe_generic` (`convert_utf16_to_utf8_safe`) and `latin1Safe`
   (`convert_latin1_to_utf8_safe`). Icelake and rvv: §9.
+- **The validators on short inputs (`ValidateUtf8.lean`).** Below 256 bytes
+  the UTF-8 → UTF-16 driver converts what `validate_utf8` accepts as valid
+  UTF-8. Its contract, `ReplacementRest.VBSpec`, is that `validate_utf8`
+  accepts only valid UTF-8 there. It is proved for the code that each kernel
+  runs at these lengths (`armVB_spec`, `westmereVB_spec`, `haswellVB_spec`,
+  `genericVB_spec` for ppc64, lsx and lasx, `iceVB_spec`, `rvvVB_spec`):
+  whatever the order and the overlaps of the loads, an input is valid when
+  every byte passes the check against the three bytes before it and nothing
+  is pending at the end (`cover`). `cntV_spec2`: `validate_utf8_with_counts`
+  with its short path (`validate_short`, `count_short`) meets `VSpec2`. Only
+  soundness is proved for `validate_utf8`, not that it accepts all valid
+  input, and nothing is said about it from 256 bytes on, except for
+  `validate_long` and, on arm64 and westmere, `utf8_run_validator`
+  (`longF_sound`, `runVB_sound`, any length).
 - **Loads (`LoadsRest.lean`).** The rvv loops (`rvv_all`, with the
   look-ahead of the UTF-8 loops tight, `rvv_utf8_tight`), the backward scans
   (`walk_errors`, `walk_counts`, `rewind_convert_in`), the validators
   (`validators_fit`, `utf16_blocks_cursors`, `arm_last_block`, the AVX-512 masked
   heads and tails, `ice_fast`, `ice_fast_back`) and the replacement
-  drivers (`culCalls_in` for every list of offsets, `tr_calls_in`,
+  drivers (`culCalls_in` for every list of offsets, `rec_in`, `tr_calls_in`,
+  `count_short_in`, `repl_len_in`,
   `chunk_in`, `latin1_safe_in`) read only inside the input.
 - **Length functions (`Lengths.lean`, `LengthsGeneric.lean`,
   `LengthsArch.lean`, `LengthsIcelake.lean`, `LengthsRvv.lean`,
@@ -648,21 +668,19 @@ drivers on the generic kernels, and the remaining loads.
   per-unit sum `L (xs.map w)` on every input (`LengthsSpec.lengths_all`,
   `Lengths.scalar_lengths`, `LengthsRvv.rvv_lengths`), with the lane counters
   at their real widths and their flushes (no overflow), and arm64's
-  `neon_counter` sums the generic counts (`LengthsNeon.neon_counts`). Two
-  exceptions, both over-estimates on ill-formed input (`exceptions_ge`): the
+  `neon_counter` sums the generic counts (`LengthsNeon.neon_counts`). One
+  exception, an over-estimate on ill-formed input (`exception_ge`): the
   modelled arm64 `utf8_length_from_utf16` (since rewritten) adds 2 when the length is a multiple of 16,
   at least 32, and the last unit is a high surrogate (`arm8of16_eq`,
-  src/arm64/arm_convert_utf16_to_utf8.cpp at 0c96a1cb, :635-637); icelake below 33 units
-  counts an unpaired surrogate as 3 (`ice8of16_eq`,
-  src/icelake/icelake_utf8_length_from_utf16.inl.cpp:7-12). A larger buffer is
-  safe, so the store theorems hold for buffers sized by any of them.
+  src/arm64/arm_convert_utf16_to_utf8.cpp at 0c96a1cb, :635-637). A larger
+  buffer is safe, so the store theorems hold for buffers sized by any of them.
 - **No length hypothesis (`ReplacementLengths.lean`).** `SLSpec` is false
-  for arm64 and icelake; the drivers need it only on prefixes with no
+  for the modelled arm64 function; the drivers need it only on prefixes with no
   unpaired surrogate (`SLSpec'`), which holds for every kernel, since the
   vector kernels report the first unpaired surrogate (`VKSpec'`).
   `replSafe_kernels`, `dSafe_kernels`, `convertRepl_kernels` and
   `trRun_kernels` instantiate each generic kernel with its own length
-  function.
+  function and, for UTF-8 → UTF-16, its own validators.
 - **Ice Lake UTF-8 decoders (`IcelakeMask.lean`, `IcelakeUtf8.lean`,
   `IcelakeUtf8Fixed.lean`).** `process_block_utf8_to_utf16`, the fixed-length
   UTF-32 decoders and both Latin-1 kernels transcribed on 64-byte blocks and
@@ -701,7 +719,7 @@ drivers on the generic kernels, and the remaining loads.
 - **The ASCII probe (`ReplacementProbe.lean`).** `ProbeOK` now takes `U16`
   input (a unit of 65536 or more could pass the 64-bit mask);
   `probeOK_real` proves it for `Scalar.probeU16` in both byte orders, and
-  `replSafe_kernels_real`, `dSafe_kernels_real` drop the hypothesis.
+  `replSafe_kernels`, `dSafe_kernels_real` drop the hypothesis.
 - **Icelake (`IcelakeReplacementBlock`, `IcelakeReplacement`,
   `IcelakeReplacement16`, `ReplacementAll`).** `iceK_bspec`,
   `iceCV_cvspec`: the range checks `fail3`/`fail4` reject exactly overlong
@@ -710,7 +728,7 @@ drivers on the generic kernels, and the remaining loads.
   (`pot_exact`), and an error is reported at the first failing byte, stores
   ending at `L` of the valid prefix. `iceVK_spec`: the UTF-16 → UTF-8 kernel
   reports the first unpaired surrogate with an exact output count;
-  `replSafe_icelake_real`, `dSafe_icelake_real`. `IcelakeValidator.iceV_spec2`:
+  `replSafe_icelake`, `dSafe_icelake_real`. `IcelakeValidator.iceV_spec2`:
   the AVX-512 checker is the generic per-byte check (`next_proj`), the zero
   lanes of the misaligned head and the ASCII skip change nothing, and the
   rewind is proved at offsets that are not multiples of 64 (1, 2 or 3 after
@@ -721,7 +739,7 @@ drivers on the generic kernels, and the remaining loads.
   `validate_utf8_with_counts` is the scalar one), `rvvK_bspec`,
   `rvvCV_cvspec` (the lane check is `Validator.err`, `laneErr_eq`; stores
   end at most 2 units past `L` of a valid prefix), `convertRepl_rvv`,
-  `trRun_rvv`; `rvvVK_spec`, `replSafe_rvv`, `dSafe_rvv`, `via_rvvRepl`.
+  `trRun_rvv` (with `rvvVB`); `rvvVK_spec`, `replSafe_rvv`, `dSafe_rvv`, `via_rvvRepl`.
   Every theorem holds for every `vl`.
 - **Icelake UTF-16 → UTF-32 (`IcelakeUtf32Tail.lean`).** The masked tail,
   the loop and the scalar tail transcribed; `safe_utf16to32_full`: every

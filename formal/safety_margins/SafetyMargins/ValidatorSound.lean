@@ -16,10 +16,10 @@ and both directions are proved for it.
   the first ones taken from the carried block, and sets `prev_incomplete`
   (`isInc`, `is_incomplete`, :115-154) and `prev_input_block` from its last
   bytes. `loop` is the loop over full blocks of
-  `generic_validate_utf8_with_counts` (utf8_validator.h@00cb6c7b:158-174,
+  `generic_validate_utf8_with_counts` (src/generic/utf8/validate_utf8_with_counts.h:52-68,
   `has_full_block` is `idx + 64 < len`, src/generic/buf_block_reader.h:45);
   `checkAll` adds the padded last block
-  (src/generic/utf8_validation/utf8_validator.h@00cb6c7b:175-180, `get_remainder` pads with
+  (:69-74, `get_remainder` pads with
   0x20, buf_block_reader.h:57-66) and `check_eof` (src/generic/utf8_validation/utf8_lookup4_algorithm.h:207-211).
 * **Soundness (`flag_sound`).** If the checker flags nothing, the input is
   `Valid8` (Unicode Table 3-7: no overlong form, no surrogate, nothing above
@@ -267,10 +267,10 @@ ASCII block (src/generic/utf8_validation/utf8_lookup4_algorithm.h:290-292). -/
 def bc (blk : List Nat) : Nat := if allAscii blk then 0 else conts blk
 def bf (blk : List Nat) : Nat := if allAscii blk then 0 else fours blk
 
-/-- The loop over full blocks of `generic_validate_utf8_with_counts`
-(utf8_validator.h@00cb6c7b:158-174). Returns whether a block was flagged, the offset
+/-- The loop over full blocks of `validate_long_with_counts`
+(src/generic/utf8/validate_utf8_with_counts.h:52-68). Returns whether a block was flagged, the offset
 `count` of the last block read, the checker state before it, and the counters
-before it (`c.continuation_count() - last_counts.continuations`, :167-169).
+before it (`c.continuation_count() - last_counts.continuations`, :61-63).
 On an error the C++ goes on with these only. -/
 def loop (xm : Bool) (bs : List Nat) (idx : Nat) (s : CS) (C F : Nat) :
     Bool × Nat × CS × Nat × Nat :=
@@ -282,16 +282,16 @@ def loop (xm : Bool) (bs : List Nat) (idx : Nat) (s : CS) (C F : Nat) :
 termination_by bs.length - idx
 
 /-- `reader.get_remainder(block)` into `uint8_t block[64]{}`
-(utf8_validator.h@00cb6c7b:175-176, buf_block_reader.h:57-66): nothing is copied when
+(src/generic/utf8/validate_utf8_with_counts.h:69-70, buf_block_reader.h:57-66): nothing is copied when
 `len == idx` (the block stays zero), otherwise 0x20 padding. -/
 def remBlock (bs : List Nat) (idx : Nat) : List Nat :=
   if bs.length ≤ idx then List.replicate 64 0
   else bs.drop idx ++ List.replicate (64 - (bs.length - idx)) 0x20
 
-/-- The whole check of `generic_validate_utf8_with_counts`: the full blocks,
+/-- The whole check of `validate_long_with_counts`: the full blocks,
 then the padded last block and `check_eof`
-(src/generic/utf8_validation/utf8_validator.h@00cb6c7b:175-181). Returns whether the
-checker flags an error (the C++ then rewinds, :161 or :181), the offset
+(src/generic/utf8/validate_utf8_with_counts.h:69-75). Returns whether the
+checker flags an error (the C++ then rewinds, :57 or :77), the offset
 `count`, and the counters (before the flagged block, or in total). -/
 def checkAll (xm : Bool) (bs : List Nat) : Bool × Nat × Nat × Nat :=
   let r := loop xm bs 0 cs0 0 0
@@ -729,7 +729,7 @@ def ext (bs : List Nat) (idx : Nat) : Nat :=
 
 /-- `rewind_and_validate_with_counts(input, input + count, length - count)`
 (include/simdutf/scalar/utf8.h:405-455) followed by the caller's additions
-(utf8_validator.h@00cb6c7b:163-170, :182-190): `C` and `F` are the counters of the
+(src/generic/utf8/validate_utf8_with_counts.h:57-64, :77-84): `C` and `F` are the counters of the
 blocks before `count`. A first byte that is a continuation byte gives
 `TOO_LONG` at 0 (include/simdutf/scalar/utf8.h:408-410); at `count = 0` the scalar validator runs on the
 whole input (:413-415); otherwise it runs from `count - ext`, and the counts
@@ -752,16 +752,17 @@ def rewindV (bs : List Nat) (count C F : Nat) : VRes :=
     let fc : Int := (r.2.2.2 : Int) - fours rb + F
     ⟨r.1, !r.1, ic.toNat, (ic - cc + fc).toNat⟩
 
-/-- **`generic_validate_utf8_with_counts`** (src/generic/utf8_validation/utf8_validator.h@00cb6c7b:152-201;
+/-- **`validate_long_with_counts`** (src/generic/utf8/validate_utf8_with_counts.h:46-89;
 westmere, haswell, ppc64 with `xm = false`, lsx and lasx with `xm = true`),
 as `ReplacementMore.VRes`: `ok`, `verr`, `input_count`, `utf16_length()`. On
 success `utf16_length()` is `length - continuations + four_byte` over all
-blocks (:192-193, error.h:144-146). `arm_validate_utf8_with_counts`
-(src/arm64/arm_validate_utf8_with_counts.cpp@00cb6c7b:54-107) runs the same
+blocks (:86-87, include/simdutf/error.h:143-146). `arm_validate_long_with_counts`
+(src/arm64/arm_validate_utf8_with_counts.cpp:53-110) runs the same
 `utf8_checker` (`xm = true`) over the same blocks and adds the same counts
 (its `neon_counter` sums the same two masks of the non-ASCII blocks, reduced
 every 124 chunks, before an int8 lane can overflow; the failing block is not
-counted, :62-73, :95-102), so it is the same function. -/
+counted, :62-74, :97-106), so it is the same function. Both run on the inputs longer than
+`max_short_length`; `ValidateUtf8.cntV` adds the short ones. -/
 def vecV (xm : Bool) (bs : List Nat) : VRes :=
   let r := checkAll xm bs
   if r.1 then rewindV bs r.2.1 r.2.2.1 r.2.2.2
@@ -1057,7 +1058,7 @@ theorem vecV_spec (xm : Bool) : VSpec (vecV xm) := by
 /-! ### Consequences in `ReplacementMore` -/
 
 /-- **B1 for the vector validator**: `utf16_length_from_utf8_with_replacement`
-(src/utf8_to_utf16_with_replacement.inl.h@00cb6c7b:264-330) with the vector
+(src/utf8_to_utf16_with_replacement.inl.h:317-326) with the vector
 `validate_utf8_with_counts` computes `count` of the input. -/
 theorem lenRepl_vec (xm : Bool) (ys : List Nat) (hb : Bytes ys) :
     ReplacementMore.lenRepl (vecV xm) ys = Replacement.count ys :=
@@ -1083,8 +1084,7 @@ theorem lreach_tail_vec (xm : Bool) (xs : List Nat) (hb : Bytes xs) (pos acc : N
 (src/generic/utf8_to_utf16/utf8_to_utf16.h:508-616), the `_with_errors`
 kernel of westmere, haswell, ppc64, arm64, lsx and lasx
 (their implementation.cpp, `convert_utf8_to_utf16{le,be}_with_errors`), which
-`transcode_utf8_to_utf16_with_replacement` calls on a window of at least 64
-bytes (src/utf8_to_utf16_with_replacement.inl.h@00cb6c7b:132-137). Each non-ASCII
+`transcode_utf8_to_utf16_with_replacement` calls on a window of the rest (src/utf8_to_utf16_with_replacement.inl.h:147-151). Each non-ASCII
 block is checked with `prev_input = 0`
 (src/generic/utf8_to_utf16/utf8_to_utf16.h:548-557): that is
 `Exact.CheckedAt`. -/
@@ -1460,14 +1460,14 @@ theorem kout_spec (xm : Bool) (bs : List Nat) (hb : Bytes bs) (ok : Bool) (n : N
       rw [hl, i1, take_map_w16, ← L_append, ← List.map_append, List.take_append_drop]
     · rw [hok]; simp only [Bool.false_eq_true, ↓reduceIte]; exact s2 hok
 
-/-! ## `transcode_utf8_to_utf16_with_replacement`, end to end
+/-! ## An error inside the window of the bulk call
 
-The driver (src/utf8_to_utf16_with_replacement.inl.h@00cb6c7b:110-213) with the bulk
-kernel (`KOut`) and the vector validator (`vecV`) in place of the hypotheses
-of `Replacement.RReach`. The bulk kernel runs on a window that ends just
-where no character straddles it (`utf8_boundary_before`,
-:55-70); so an error the kernel reports inside the window is an error of
-the whole input (`dchar_lift`): a character cannot straddle the window's end. -/
+The bulk kernel runs on a window that ends just where no character straddles it
+(`utf8_boundary_before`, src/utf8_to_utf16_with_replacement.inl.h:52-67); so an error the kernel reports
+inside the window is an error of the whole input (`dchar_lift`). The driver
+itself, `transcode_utf8_to_utf16_with_replacement`, is
+`ReplacementRest.tr`, proved with these kernels in
+`ReplacementLengths.trRun_kernels`. -/
 
 /-- `dchar` reads at most four bytes. -/
 theorem dchar_take4 (ys : List Nat) : dchar ys = dchar (ys.take 4) := by
@@ -1537,114 +1537,6 @@ theorem dchar_lift (R : List Nat) (w n : Nat) (hn : n < w)
           rw [List.drop_eq_getElem_cons (by omega : n < R.length), List.getD_eq_getElem?_getD,
             List.getElem?_eq_getElem (by omega : n < R.length)]; rfl
         rw [hx, (ReplacementMore.cont_head _ _ h5).1] at hd; cases hd
-
-/-- The window of the bulk call (:131-134). -/
-def win (xs : List Nat) (pos : Nat) : Nat :=
-  Replacement.boundaryBefore (xs.drop pos) (xs.length - pos - 32)
-
-/-- States `(pos, written)` of `transcode_utf8_to_utf16_with_replacement<true>`
-(:110-213), with the kernels as they run:
-* `bulkOk`: the bulk kernel converts its window (:135-143);
-* `bulkErr`: it reports a validation error at `n < window` (:144-167); the
-  valid prefix counts `utf16_length_from_utf8` units (:147, `L` of its `w16`
-  weights), then one U+FFFD and `maximal_subpart` (`msub`);
-* `valErr`: the vector `validate_utf8_with_counts` reports a validation error
-  at `p` inside the rest (:174-209); `convert_valid_prefix` writes its
-  `utf16_length()` units (exact on valid input, `ValidExact`).
-* `stray`: `replace_stray_continuations` after an error (:72-87).
-The exits are `finish_with_scalar` (`count` of the rest, :89-108), the
-validator's success (:190-193) and `pos ≥ length`. `short_prefixes` only
-chooses between paths and is left free. -/
-inductive DR (xm : Bool) (xs : List Nat) : Nat → Nat → Prop
-  | start : DR xm xs 0 0
-  | bulkOk (pos written n : Nat) (h : DR xm xs pos written) (hr : 32 + 64 < xs.length - pos)
-      (hw : 64 ≤ win xs pos) (hk : KOut xm ((xs.drop pos).take (win xs pos)) true n) :
-      DR xm xs (pos + win xs pos) (written + n)
-  | bulkErr (pos written n : Nat) (h : DR xm xs pos written) (hr : 32 + 64 < xs.length - pos)
-      (hw : 64 ≤ win xs pos) (hk : KOut xm ((xs.drop pos).take (win xs pos)) false n)
-      (hn : n < win xs pos) :
-      DR xm xs (pos + n + ReplacementMore.msub (xs.drop (pos + n)))
-        (written + L (((xs.drop pos).take n).map w16) + 1)
-  | stray (pos written : Nat) (h : DR xm xs pos written) :
-      DR xm xs (pos + ReplacementMore.stray (xs.drop pos))
-        (written + ReplacementMore.stray (xs.drop pos))
-  | valErr (pos written : Nat) (h : DR xm xs pos written) (hne : xs.drop pos ≠ [])
-      (hok : (vecV xm (xs.drop pos)).ok = false) (hv : (vecV xm (xs.drop pos)).verr = true)
-      (hp : (vecV xm (xs.drop pos)).p < (xs.drop pos).length) :
-      DR xm xs (pos + (vecV xm (xs.drop pos)).p +
-          ReplacementMore.msub (xs.drop (pos + (vecV xm (xs.drop pos)).p)))
-        (written + (vecV xm (xs.drop pos)).u + 1)
-
-theorem win_le (xs : List Nat) (pos : Nat) (hr : 32 + 64 < xs.length - pos) :
-    pos + win xs pos + 32 ≤ xs.length := Replacement.held_back xs pos hr
-
-/-- **Every state of the driver is a `Replacement.RReach` state**, with no
-hypothesis on the validator or the bulk kernel. -/
-theorem dr_rreach (xm : Bool) (xs : List Nat) (hb : Bytes xs) :
-    ∀ pos written, DR xm xs pos written → Replacement.RReach xs pos written := by
-  intro pos written h
-  induction h with
-  | start => exact Replacement.RReach.start
-  | bulkOk pos written n h hr _hw hk ih =>
-    have hwl := win_le xs pos hr
-    have hbw : Bytes ((xs.drop pos).take (win xs pos)) :=
-      ReplacementMore.bytes_take (ReplacementMore.bytes_drop hb pos) _
-    have hn' := (kout_spec xm _ hbw true n hk).1 rfl
-    rw [hn'.2]
-    exact ReplacementMore.rreach_valid8 ih hn'.1
-  | bulkErr pos written n h hr hw hk hn ih =>
-    have hwl := win_le xs pos hr
-    have hbw : Bytes ((xs.drop pos).take (win xs pos)) :=
-      ReplacementMore.bytes_take (ReplacementMore.bytes_drop hb pos) _
-    obtain ⟨hlt, hv, hd⟩ := (kout_spec xm _ hbw false n hk).2 rfl
-    rw [List.take_take, Nat.min_eq_left (by omega)] at hv
-    have hnext := (Replacement.boundary_spec (xs.drop pos) (xs.length - pos - 32)).2
-    have hd' := dchar_lift (xs.drop pos) (win xs pos) n hn hnext hd
-    rw [List.drop_drop] at hd'
-    exact ReplacementMore.rreach_error8 hb ih hv (by omega) hd'
-  | stray pos written h ih => exact ReplacementMore.rreach_stray hb _ _ _ rfl ih
-  | valErr pos written h hne hok hv hp ih =>
-    obtain ⟨g1, g2, g3⟩ := ReplacementMore.lreach_gap (vecV xm) (vecV_spec xm) xs hb pos hne hok hv hp
-    rw [g2]
-    exact ReplacementMore.rreach_error8 hb ih g1 (by simp at hp ⊢; omega) g3
-
-/-- **`transcode_utf8_to_utf16_with_replacement`, end to end.** At every state,
-the units written plus `count` of the rest is the buffer size that
-`utf16_length_from_utf8_with_replacement` computes with the vector validator
-(`lenRepl_vec`); so `finish_with_scalar` (:89-108) and the validator's
-success exit (:190-193) both return exactly that size, and every store of the
-bulk kernel, at any state of `KR` on its window and ending at most 5 units
-past its committed output (`Replacement.gap_all`, `Block12.overshoot`), ends 6 units inside the
-buffer (`Replacement.bulk_store`). No hypothesis on the validator or on the
-kernel's error reporting is left. -/
-theorem transcode_exact (xm : Bool) (xs : List Nat) (hb : Bytes xs) (pos written : Nat)
-    (h : DR xm xs pos written) :
-    written + Replacement.count (xs.drop pos) = ReplacementMore.lenRepl (vecV xm) xs ∧
-    (xs.drop pos ≠ [] → (vecV xm (xs.drop pos)).ok = true →
-      written + (vecV xm (xs.drop pos)).u = ReplacementMore.lenRepl (vecV xm) xs) ∧
-    (32 + 64 < xs.length - pos → ∀ (b : Bool) (p t o se : Nat),
-      KR xm ((xs.drop pos).take (win xs pos)) b p t o → se ≤ o + 5 →
-      written + se + 6 ≤ ReplacementMore.lenRepl (vecV xm) xs) := by
-  have hr := dr_rreach xm xs hb pos written h
-  have hi := Replacement.rreach_inv xs pos written hr
-  rw [lenRepl_vec xm xs hb]
-  refine ⟨hi, fun hne hok => ?_, fun hr' b p t o se hk hse => ?_⟩
-  · obtain ⟨hv, hu⟩ := ((vecV_spec xm) _ (ReplacementMore.bytes_drop hb pos) hne).1 hok
-    have hc := Replacement.count_valid_append (xs.drop pos) [] _
-      (ReplacementMore.validRun_of_valid8 _ hv)
-    rw [List.append_nil, ReplacementMore.count_nil] at hc
-    rw [hu]; omega
-  · have hwl := win_le xs pos hr'
-    have hbw : Bytes ((xs.drop pos).take (win xs pos)) :=
-      ReplacementMore.bytes_take (ReplacementMore.bytes_drop hb pos) _
-    obtain ⟨i1, i2, i3, -⟩ := kr_inv xm _ hbw _ _ _ _ hk
-    have hlen : ((xs.drop pos).take (win xs pos)).length = win xs pos := by simp; omega
-    rw [hlen] at i3
-    rw [List.take_take, Nat.min_eq_left i3] at i2
-    have hv := ReplacementMore.validRun_of_valid8 _ (show Valid8 ((xs.drop pos).take t) from i2)
-    rw [take_map_w16, List.take_take, Nat.min_eq_left i3] at i1
-    rw [← i1] at hv
-    exact Replacement.bulk_store xs pos written (win xs pos) t o se hr hwl i3 hv hse
 
 /-! ## Examples -/
 

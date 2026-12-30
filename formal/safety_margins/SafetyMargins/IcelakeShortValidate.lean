@@ -7,7 +7,7 @@ set_option linter.unusedSimpArgs false
 
 /-! # 8. icelake, fewer than 256 bytes
 
-`find_error_block` (src/icelake/icelake_utf8_validation.inl.cpp:259-312) below
+`find_error_block` (src/icelake/icelake_utf8_validation.inl.cpp:215-276) below
 `run_validator::min_length = 192`, and `run_validator` with
 `max_single_pass = 1024` from there. The steps that need 256 bytes (the
 alignment of `find_error_block` and of `find_error`, and the ASCII skip of
@@ -16,7 +16,7 @@ alignment of `find_error_block` and of `find_error`, and the ASCII skip of
 /-- `block_checker::valid()`. -/
 def okS (s : CS) : Bool := !(s.err || s.inc)
 
-/-- `find_error_short` (:242-257). -/
+/-- `find_error_short` (:201-213). -/
 def iceShortF (bs : List Nat) : Nat → Nat → CS → Bool
   | 0, _, _ => false
   | f + 1, i, s =>
@@ -82,7 +82,8 @@ theorem iceBlock_sound {bs : List Nat} (hb : Bytes bs) (h256 : bs.length < 256)
     · exact pi_end hb s1 (by omega) h
   · exact iceShortF_sound hb _ _ _ (pi_start bs) h
 
-/-- `is_cut(end)` (src/generic/utf8_validation/utf8_run_validator.h:77-79), clear, is `lastOk`. -/
+/-- `is_cut(end)` (src/generic/utf8_validation/utf8_run_validator.h:78-81), clear, is `lastOk`; the loop
+of `single_pass` (:229-237). -/
 def singleF (bs : List Nat) : Nat → Nat → CS → Bool
   | 0, _, _ => false
   | f + 1, p, s =>
@@ -132,8 +133,8 @@ theorem blockSkip_spec (bs : List Nat) (m : Nat) : ∀ f p, p ≤ bs.length → 
     · exact ⟨Nat.le_refl _, h, Or.inl rfl, fun i a b => by omega⟩
 
 /-- `run_validator::validate` of icelake for `192 <= len < 256`: `find_error`
-(src/generic/utf8_validation/utf8_run_validator.h:399-420) with blocks of 128 bytes, then
-`single_pass` (:263-279) from the first block that is not ASCII, with zeros as
+(src/generic/utf8_validation/utf8_run_validator.h:358-378) with blocks of 128 bytes, then
+`single_pass` (:223-238) from the first block that is not ASCII, with zeros as
 the register before it. -/
 def iceRun (bs : List Nat) : Bool :=
   let n := bs.length

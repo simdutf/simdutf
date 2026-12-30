@@ -9,7 +9,8 @@ models, and the two `_safe` entry points not modelled before.
 `ReplacementRest` proves the drivers safe under contracts on the vector code:
 `BSpec` (bulk UTF-8 → UTF-16 `_with_errors` call), `VSpec2` (vector
 `validate_utf8_with_counts`), `CVSpec` (`convert_valid_prefix`), `VKSpec`
-(vector UTF-16 → UTF-8 `_with_errors`), `ULSpec`/`SLSpec` (length functions).
+(vector UTF-16 → UTF-8 `_with_errors`), `ULSpec`/`SLSpec` (length functions), `VBSpec` (`validate_utf8` on fewer than
+256 bytes).
 Here, for the kernels built from src/generic (westmere, haswell, arm64, ppc64,
 lsx, lasx), each of the first four is proved for every function whose
 results are results of a loop model, composing the existing models:
@@ -58,13 +59,14 @@ of the UTF-16 → UTF-8 vector loop is less than 23 units past the iteration
 (`ek`); that the scalar tails write one character at a time; the ASCII
 probes are oracles. The theorems hold for every fuel.
 
-Not discharged: icelake and rvv for `BSpec`, `CVSpec`, `VKSpec`, and the
+Not discharged here: icelake and rvv for `BSpec`, `CVSpec`, `VKSpec`, and the
 icelake/rvv validators for `VSpec2`. Their store bounds exist
 (`Icelake.safe_utf8`, `IcelakeReal.safe_utf16to8_kernel`,
 `RvvExact.utf16to8_safe`, `RvvExact.utf8_loop_safe`), but their validation
 (error position and valid prefix) and their returned counts are not
-modelled, and `BSpec`/`VSpec2`/`VKSpec` need both. `ULSpec`/`SLSpec` are left
-to the length-function proofs.
+modelled in those files; `IcelakeReplacement*`, `RvvReplacement*` and
+`ReplacementAll` do it. `ULSpec`/`SLSpec` are discharged in
+`ReplacementLengths`.
 -/
 namespace SafetyMargins.ReplacementClose
 open SafetyMargins SafetyMargins.Replacement SafetyMargins.ReplacementMore
@@ -340,7 +342,7 @@ theorem cvspec_of_model (d m : Nat) (hdm : CVMargin d m) (CV : List Nat → Nat 
 /-! # 4. UTF-8 → UTF-16 with replacement, end to end (generic kernels) -/
 
 /-- **`convert_utf8_to_utf16{le,be,}_with_replacement`
-(src/utf8_to_utf16_with_replacement.inl.h:328-373) on westmere, haswell,
+(src/utf8_to_utf16_with_replacement.inl.h:328-370) on westmere, haswell,
 arm64, ppc64, lsx and lasx, from the entry point, on every input.** With a
 `validate_utf8_with_counts` `V` (which also computes the buffer size) and a
 `validate_utf8` `VB` that meet their contracts (`ValidateUtf8` proves them for

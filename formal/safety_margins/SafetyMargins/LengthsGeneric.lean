@@ -16,7 +16,7 @@ every input of the unit type.
 | `genU16of8` | `utf8::utf16_length_from_utf8`, src/generic/utf8.h:91-106 | arm64, ppc64 (64) | `genU16of8_eq` |
 | `bmCount8` | `utf8::count_code_points_bytemask`, src/generic/utf8.h@0c96a1cb:19-69 | westmere (16), haswell (32) | `bmCount8_eq` |
 | `bmU16of8` | src/generic/utf8/utf16_length_from_utf8_bytemask.h:8-62 | westmere, lsx (16), haswell, lasx (32) | `bmU16of8_eq` |
-| `bmU8of16` | src/generic/utf16/utf8_length_from_utf16_bytemask.h@00cb6c7b:8-109 | westmere, lsx (8), haswell, lasx (16) | `bmU8of16_eq` |
+| `bmU8of16` | src/generic/utf16/utf8_length_from_utf16_bytemask.h:23-114 | westmere, lsx (8), haswell, lasx (16) | `bmU8of16_eq` |
 | `bmCount16` | src/generic/utf16/count_code_points_bytemask.h:8-53 | lsx (8), lasx (16) | `bmCount16_eq` |
 | `genU8of32` | `utf32::utf8_length_from_utf32`, src/generic/utf32.h:10-155 | westmere (4), haswell (8), icelake (16), ppc64 (4); lsx (4), lasx (8) with unsigned compares | `genU8of32_eq` |
 
@@ -413,9 +413,9 @@ theorem bmU16of8_eq (N : Nat) (xs : List Nat) (hb : Bytes xs) : bmU16of8 N xs = 
     (fun _ _ => rfl)
 
 /-! ## `utf8_length_from_utf16_bytemask`
-(src/generic/utf16/utf8_length_from_utf16_bytemask.h@00cb6c7b:8-109) -/
+(src/generic/utf16/utf8_length_from_utf16_bytemask.h:23-114) -/
 
-/-- `v_count += c0; v_count += c1; v_count += vector_u16(is_surrogate)` (:67-69)
+/-- `v_count += c0; v_count += c1; v_count += vector_u16(is_surrogate)` (:82-84)
 on one 16-bit lane: the increment is `(c0 + c1 + vsur) % 65536`. -/
 theorem lane3_eq (x u : Nat) :
     addw (addw (addw x (c0 u)) (c1 u)) (vsur u) = (x + (c0 u + c1 u + vsur u) % 65536) % 65536 := by
@@ -424,7 +424,7 @@ theorem lane3_eq (x u : Nat) :
 def incU8of16 (N : Nat) (xs : List Nat) (b i : Nat) : Nat :=
   (c0 (g xs (b * N + i)) + c1 (g xs (b * N + i)) + vsur (g xs (b * N + i))) % 65536
 
-/-- The units left at `i` (src/generic/utf16/utf8_length_from_utf16_bytemask.h@00cb6c7b:83-108):
+/-- The units left at `i` (src/generic/utf16/utf8_length_from_utf16_bytemask.h:98-113):
 the last `N` units, those already counted set to zero, and the three terms of the
 loop in 16-bit lanes. -/
 def tailU8of16 (N : Nat) (xs : List Nat) (i : Nat) : Nat :=
@@ -452,7 +452,7 @@ theorem tailU8of16_eq (N : Nat) (hN : N ≤ 32) (xs : List Nat) (hu : U16 xs) (i
       rw [lane_at _ _ _ _ h.2 hi hr]; exact (lane16 _ (g_u16 hu _)).2.2.2)
   · rfl
 
-/-- `count = size / N * N` (:21); the loop `for (; pos < size / N * N; pos += N)`
+/-- `count = size / N * N` (:36); the loop `for (; pos < size / N * N; pos += N)`
 (src/generic/utf16/utf8_length_from_utf16_bytemask.h:43) with the count-down
 flush (:40-41, :86-91); `if (iteration > 0) count += v_count.sum()` (:94-96);
 then `tailU8of16`. -/

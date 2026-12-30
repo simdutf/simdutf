@@ -271,8 +271,8 @@ theorem lp_err (xm : Bool) {p3 p2 p1 c : Nat} (h : Validator.err xm p3 p2 p1 c =
       · simp [a]
   rw [this]
 
-/-- `arm_utf8_errors` (src/arm64/arm_utf8_vector_ops.h:65-76): the same tables
-with the bits of `TOO_SHORT` and `TWO_CONTS` exchanged (:11-63), and
+/-- `arm_utf8_errors` (src/arm64/arm_utf8_vector_ops.h:72-82): the same tables
+with the bits of `TOO_SHORT` and `TWO_CONTS` exchanged (:11-68), and
 `vaddq_u8` of the pair bits and of `0xFF` where a third or fourth byte is due. -/
 def armHi : List Nat := [2, 2, 2, 2, 2, 2, 2, 2, 1, 1, 1, 1, 0xA0, 0x80, 0x94, 0xC8]
 def armLo : List Nat := [0xE7, 0xA3, 0x83, 0x83, 0x8B, 0xCB, 0xCB, 0xCB, 0xCB, 0xCB, 0xCB, 0xCB,
@@ -311,14 +311,14 @@ theorem lp_arm {p3 p2 p1 c : Nat} (h1 : p1 < 256) (hc : c < 256) (h : armErr p3 
     rw [ite_eq_right (by simpa using hd)]
     exact k2.resolve_left (fun hh => hh this)
 
-/-- `second_bounds` (src/icelake/icelake_utf8_validation.inl.cpp:149-155). -/
+/-- `second_bounds` (src/icelake/icelake_utf8_validation.inl.cpp:124-130). -/
 def bounds : List Nat :=
   [0xc0, 0xc0] ++ List.replicate 30 0x80 ++ [0xa0] ++ List.replicate 12 0x80 ++ [0x20] ++
     [0x80, 0x80, 0x90, 0x80, 0x80, 0x80, 0x10] ++ List.replicate 11 0xc0
 
 /-- The sign bit of the error byte of icelake (`block_checker::check_next_input`,
-src/icelake/icelake_utf8_validation.inl.cpp:197-229; `utf8_vector_ops::errors`,
-src/icelake/icelake_utf8_vector_ops.h:70-82), bit 7 of each byte operation:
+src/icelake/icelake_utf8_validation.inl.cpp:168-193; `utf8_vector_ops::errors`,
+src/icelake/icelake_utf8_vector_ops.h:64-74), bit 7 of each byte operation:
 `_mm512_ternarylogic_epi32` with `0xfe` is `a | b | c`, with `0x6a`
 `(a & b) ^ c`, with `0xea` `(a & b) | c`; `_mm512_permutexvar_epi8` reads the
 low 6 bits of the index. -/
@@ -513,7 +513,7 @@ def Sound (E : Nat → Nat → Nat → Nat → Bool) : Prop :=
   ∀ p3 p2 p1 c, p3 < 256 → p2 < 256 → p1 < 256 → c < 256 → E p3 p2 p1 c = false → LP p3 p2 p1 c
 
 /-- `check_multibyte_lengths` (src/generic/utf8_validation/utf8_lookup4_algorithm.h),
-and `sse_errors`, `errors_at` (src/generic/utf8_validation/utf8_short_x86.h:49-90, :117-125),
+and `sse_errors`, `errors_at` (src/generic/utf8_validation/utf8_short_x86.h:45-86, :112-119),
 which are the same check with `xm = false`. -/
 def genE (xm : Bool) (p3 p2 p1 c : Nat) : Bool := Validator.err xm p3 p2 p1 c != 0
 def armE (p3 p2 p1 c : Nat) : Bool := armErr p3 p2 p1 c != 0
@@ -590,7 +590,7 @@ theorem valid_of_pad {bs : List Nat} {m : Nat} (h : Valid8 (bs ++ List.replicate
 
 /-! # 4. `validate_short` (src/generic/utf8_validation/utf8_short.h) -/
 
-/-- The ASCII test (:47-78); between 33 bytes and one register there is none
+/-- The ASCII test (src/generic/utf8_validation/utf8_short.h:47-76); between 33 bytes and one register there is none
 (:57). -/
 def asciiShort (w : Nat) (bs : List Nat) : Bool :=
   let n := bs.length
@@ -639,17 +639,17 @@ theorem asciiShort_sound (w : Nat) (bs : List Nat) (h1 : 1 ≤ bs.length)
     · exact asc_lt h.2 i (by omega) hi
     · exact asc_lt h.1.2 i (by omega) (by omega)
 
-/-- `copy_short` (:21-40): the bytes it writes. -/
+/-- `copy_short` (:20-40): the bytes it writes. -/
 def copyCov (w n j : Nat) : Bool :=
   let two := fun k => decide (j < k) || (decide (n - k ≤ j) && decide (j < n))
   if w ≤ n then two w else if 16 ≤ n then two 16 else if 8 ≤ n then two 8 else if 4 ≤ n then two 4
   else decide (j = 0) || decide (j = n / 2) || decide (j = n - 1)
 
-/-- **`validate_short`** (:44-113) with registers of `w` bytes: the ASCII test;
-two registers or more, the last one overlapping (:80-87); one register and at
+/-- **`validate_short`** (:44-114) with registers of `w` bytes: the ASCII test;
+two registers or more, the last one overlapping (:78-85); one register and at
 least three bytes less than two, the second register checked with zeros before
-it and its first `2w - n` lanes masked off (:88-105, `after_first`); else the
-zero-padded copy (:106-114). -/
+it and its first `2w - n` lanes masked off (:86-102, `after_first`); else the
+zero-padded copy (:103-111). -/
 def shortG (E : Nat → Nat → Nat → Nat → Bool) (w : Nat) (bs : List Nat) : Bool :=
   let n := bs.length
   asciiShort w bs ||
@@ -722,7 +722,7 @@ theorem shortG_sound {E : Nat → Nat → Nat → Nat → Bool} (hE : Sound E) (
 
 /-! # 5. The x86 `validate_short` (src/generic/utf8_validation/utf8_short_x86.h) -/
 
-/-- `is_ascii_under_64` (:22-47). -/
+/-- `is_ascii_under_64` (:22-43). -/
 def asciiUnder64 (bs : List Nat) : Bool :=
   let n := bs.length
   if 32 ≤ n then asc bs 0 32 && asc bs (n - 32) n
@@ -731,12 +731,12 @@ def asciiUnder64 (bs : List Nat) : Bool :=
   else if 4 ≤ n then asc bs 0 4 && asc bs (n - 4) n
   else asc bs 0 1 && asc bs (n / 2) (n / 2 + 1) && asc bs (n - 1) n
 
-/-- `is_ascii_from_64` (:127-133). -/
+/-- `is_ascii_from_64` (:121-127). -/
 def asciiFrom64 (bs : List Nat) : Bool :=
   let n := bs.length
   asc bs (n - 64) n && stepAll (fun i => asc bs i (i + 64)) 64 n (n + 1) 0
 
-/-- The bytes of the register that `validate_under_16` (:135-149) builds from
+/-- The bytes of the register that `validate_under_16` (:129-143) builds from
 two overlapping words: for more than 8 bytes, `load64(p + n - 8)` is shifted
 down to start at byte 8. -/
 def under16Cov (n j : Nat) : Bool :=
@@ -744,7 +744,7 @@ def under16Cov (n j : Nat) : Bool :=
   else if 4 ≤ n then decide (j < 4) || (decide (n - 4 ≤ j) && decide (j < n))
   else decide (j = 0) || decide (j = n / 2) || decide (j = n - 1)
 
-/-- `validate_short_non_ascii` (:151-181): the zero-padded register, which holds
+/-- `validate_short_non_ascii` (:145-171): the zero-padded register, which holds
 at least one zero, so that no `is_incomplete` is needed; two 16-byte
 registers, the errors of the first 3 lanes of the last one shifted out, and a
 third at 14 from 30 bytes on; or registers of `w` bytes. -/
@@ -759,7 +759,7 @@ def nonAsciiX (w : Nat) (bs : List Nat) : Bool :=
     !reg E bs 0 true 0 w && stepAll (fun i => !reg E bs i false 0 w) w n (n + 1) w &&
       !reg E bs (n - w) false 0 w && lastOk bs n
 
-/-- `validate_short` (:183-186) and `validate_under_64` (:188-191), which is the
+/-- `validate_short` (:173-176) and `validate_under_64` (:178-181), which is the
 same function on 1 to 63 bytes. -/
 def shortX (w : Nat) (bs : List Nat) : Bool :=
   (if bs.length < 64 then asciiUnder64 bs else asciiFrom64 bs) || nonAsciiX w bs

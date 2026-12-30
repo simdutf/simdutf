@@ -4,22 +4,25 @@ import SafetyMargins.Scalar
 The remaining pieces of the conversions "with replacement".
 
 * **(a)** Ice Lake `utf8_length_from_utf16_with_replacement`
-  (src/icelake/icelake_utf8_length_from_utf16.inl.cpp@00cb6c7b:111-266), its three
+  (src/icelake/icelake_utf8_length_from_utf16.inl.cpp:139-278), its two
   loops transcribed at the level of 16-bit lanes and 32-lane masks (the byte
   flip of the non-native endianness, the 32-bit straddle words read with
-  `memcpy`, the masked tail load): `iceLen_eq` proves it equals `countRepl`
+  `memcpy`, the masked loads of the tail and of at most 32 units): `iceLen_eq` proves it equals `countRepl`
   on every input; `ice_loads` puts its loads inside the input.
 * **(b)** `utf8_boundary_before` (`boundaryCpp_eq`, `boundary_spec`): the
   window ends before a non-continuation byte, so an error the bulk kernel
   finds in the window is an error of the input at the same place
   (`window_error`, `bulk_window`). The whole driver
-  `transcode_utf8_to_utf16_with_replacement<endian, true>` is transcribed
-  (`tr`), and from any `RReach` state it returns `count xs` with every store
+  `transcode_utf8_to_utf16_with_replacement<endian>` is transcribed
+  (`tr`, in `ReplacementDriver`), with the scalar decoder on a stretch when the
+  errors are dense, and from any `RReach` state it returns `count xs` with every store
   inside it (`tr_safe`); it terminates (`tr_some`).
-* **(d)** `short_prefixes` and `dense_prefix_limit` (`shortUpd`) are in `tr`:
-  `tr_safe` holds for every value of the counter. `convert_using_locations`
-  (`cul`) with its guards (:205, :220) and the recording loop of
-  `utf16_length_from_utf8_with_replacement` (`locF`, 16 offsets,
+* **(d)** `error_density` (`addPrefix`, `nextDens`, `stretchLen`) is in `tr`:
+  `tr_safe` holds for every value of `short_prefixes` and every `stretch` of at
+  least 4 bytes (it is 1024 to 16384). `convert_using_locations`
+  (`cul`) with its guards
+  (src/utf8_to_utf16_with_replacement.inl.h:219, :233) and the recording loop of
+  `locate_utf8_errors` (`locF`, 16 offsets,
   `more_errors`): `convertRepl_safe`, the guards never fire, the result is
   `count xs`, stores inside. `count_le_length`: the documented buffer of
   `length` units suffices.
@@ -38,6 +41,7 @@ Assumed (contracts of vector code, as in `Replacement` and
 valid window on success, valid prefix and `dchar` failure at its error, stores
 within 4 units past a valid prefix), `VSpec2` (the vector
 `validate_utf8_with_counts`; the scalar one meets it, `scalarV_spec2`),
+`VBSpec` (`validate_utf8` accepts only valid UTF-8 on fewer than 256 bytes),
 `CVSpec`/`ULSpec` (`convert_valid_prefix` and `utf16_length_from_utf8` exact
 on valid input), `VKSpec`/`SLSpec` (the vector UTF-16 → UTF-8 `_with_errors`
 kernel stores within the standard length of its input; the vector standard
@@ -57,10 +61,10 @@ set_option linter.unusedSimpArgs false
 
 Raw 16-bit words `rs` as they are in memory. With the non-native endianness
 (`sw = true`) the loaded vectors go through `_mm512_shuffle_epi8(·, byteflip)`
-(:128-131, :145-154, :201-204, :236-238; the byte indices `01 00 03 02 ...` swap the two bytes of
+(src/icelake/icelake_utf8_length_from_utf16.inl.cpp:151-154, :162-164, :183-190, :238-240, :272-274; the byte indices `01 00 03 02 ...` swap the two bytes of
 every 16-bit lane), so every lane holds `bswap` of the word; the straddle
-words (:192-194, :225-226) are read raw from memory and use the swapped
-`straddle_mask`/`straddle_pair` (:133-136). x86 is little-endian, so the
+words (:228-230, :261-262) are read raw from memory and use the swapped
+`straddle_mask`/`straddle_pair` (:169-172). x86 is little-endian, so the
 `uint32_t` read at `in + k` is `word k = in[k] + 65536 * in[k + 1]`.
 
 A `__mmask32` is modelled as a predicate on lane indices (bit `i` = lane `i`,
@@ -110,34 +114,34 @@ def eqM (v : Nat → Nat) (a b : Nat) (i : Nat) : Bool := v i &&& a == b
 /-- A mask used as a condition (`if (mask)`): some lane set. -/
 def anyM (m : Nat → Bool) : Bool := (List.range 32).any m
 
-/-- `count_ones32(c0) + count_ones32(c1)` of a vector (:162-173, :209-214,
-:243-249). -/
+/-- `count_ones32(c0) + count_ones32(c1)` of a vector (:118-124, :198-209,
+:245-250). -/
 def blkCount (v : Nat → Nat) : Nat := popc (testM v 0xff80) + popc (testM v 0xf800)
-/-- `is_surrogate` (:156-161, :206-208, :240-242). -/
+/-- `is_surrogate` (:115-117, :192-197, :242-244). -/
 def surM (v : Nat → Nat) : Nat → Bool := eqM v 0xf800 0xd800
 /-- `count_ones32(_kand_mask32(_kshiftli_mask32(hi_surrogates, 1), lo_surrogates))`
-(:175-191, :216-224, :250-259). -/
+(:127-134, :212-227, :253-260). -/
 def inMatch (v : Nat → Nat) : Nat :=
   popc (fun i => shl1 (eqM v 0xfc00 0xd800) i && eqM v 0xfc00 0xdc00 i)
 
 /-- The 32-bit word read by `memcpy(&straddle, in + k, 4)`. -/
 def word (rs : List Nat) (k : Nat) : Nat := g rs k + 65536 * g rs (k + 1)
-/-- `straddle_mask` (:133-134); `sw` is `!match_system(big_endian)`. -/
+/-- `straddle_mask` (:169-170); `sw` is `!match_system(big_endian)`. -/
 def smask (sw : Bool) : Nat := if sw then 0x00fc00fc else 0xfc00fc00
-/-- `straddle_pair` (:135-136). -/
+/-- `straddle_pair` (:171-172). -/
 def spair (sw : Bool) : Nat := if sw then 0x00dc00d8 else 0xdc00d800
-/-- `(straddle & straddle_mask) == straddle_pair` as 0/1 (:195-196, :227). -/
+/-- `(straddle & straddle_mask) == straddle_pair` as 0/1 (:231-232, :263). -/
 def straddle (sw : Bool) (rs : List Nat) (k : Nat) : Nat :=
   ind (word rs k &&& smask sw == spair sw)
 
 /-- The 32 lanes of `_mm512_loadu_si512(in + p)` after the flip. -/
 def blk (sw : Bool) (rs : List Nat) (p : Nat) : Nat → Nat := fun i => unitOf sw (g rs (p + i))
 
-/-- `remaining_mask = uint32_t(0xFFFFFFFFULL << overshoot)` (:233), bit `i`. -/
+/-- `remaining_mask = uint32_t(0xFFFFFFFFULL << overshoot)` (:268-269), bit `i`. -/
 def remMask (ov i : Nat) : Bool := ((0xFFFFFFFF <<< ov) % 2 ^ 32).testBit i
 
 /-- The lanes of `_mm512_maskz_loadu_epi16(remaining_mask, in + pos - overshoot)`
-after the flip (:234-238): masked-off lanes are 0 (and stay 0 after the flip). -/
+after the flip (:270-274): masked-off lanes are 0 (and stay 0 after the flip). -/
 def tailLanes (sw : Bool) (rs : List Nat) (p ov : Nat) : Nat → Nat :=
   fun i => if remMask ov i then unitOf sw (g rs (p - ov + i)) else 0
 
@@ -150,7 +154,7 @@ structure IceSt where
 
 def iceInit : IceSt := ⟨0, 0, 0, false⟩
 
-/-- One iteration of the unrolled loop (:144-198) at `pos`: two vectors, the
+/-- One iteration of the unrolled loop (:180-234) at `pos`: two vectors, the
 counts, and, when either has a surrogate (`_kor_mask32`), the pairs inside each
 vector and the two straddle words at `pos + N - 1` and `pos + 2N - 1`. -/
 def iceStep2N (sw : Bool) (rs : List Nat) (st : IceSt) : IceSt :=
@@ -167,7 +171,7 @@ def iceLoop1 (sw : Bool) (rs : List Nat) : Nat → IceSt
   | 0 => iceInit
   | b + 1 => iceStep2N sw rs (iceLoop1 sw rs b)
 
-/-- The single `N` block (:199-230), taken when `pos + N + 1 <= size`. -/
+/-- The single `N` block (:235-266), taken when `pos + N + 1 <= size`. -/
 def iceStepN (sw : Bool) (rs : List Nat) (size : Nat) (st : IceSt) : IceSt :=
   if st.pos + 32 + 1 ≤ size then
     let v := blk sw rs st.pos
@@ -176,21 +180,21 @@ def iceStepN (sw : Bool) (rs : List Nat) (size : Nat) (st : IceSt) : IceSt :=
     else ⟨st.pos + 32, c, st.mt, st.anyS⟩
   else st
 
-/-- `icelake_finish_utf8_length_with_replacement` (:115-143): `(error ==
+/-- `icelake_finish_utf8_length_with_replacement` (:113-137): `(error ==
 SURROGATE, count)` from the lanes `v` of the last register. -/
 def iceFinish (v : Nat → Nat) (count : Nat) (any : Bool) : Bool × Nat :=
   let c := count + blkCount v
   if anyM (surM v) then (true, c - 2 * inMatch v) else (any, c)
 
 /-- The lanes of `_mm512_maskz_loadu_epi16(short_mask, in)` after the flip
-(:169-173), `short_mask = 0xFFFFFFFF >> (N - size)`. -/
+(:160-164), where `short_mask` is `0xFFFFFFFF >> (N - size)`. -/
 def shortLanes (sw : Bool) (rs : List Nat) : Nat → Nat :=
   fun i => if (0xFFFFFFFF >>> (32 - rs.length)).testBit i then unitOf sw (g rs i) else 0
 
-/-- **`icelake_utf8_length_from_utf16_with_replacement`** (:145-289), the whole
+/-- **`icelake_utf8_length_from_utf16_with_replacement`** (:139-278), the whole
 `result`: at most 32 units, one masked load (`{SUCCESS, 0}` when empty,
-:165-175); otherwise the two loops, then the masked tail with `overshoot = 32 -
-(size - pos)` (:278-288), from `size + count - 2 * matches`. -/
+:156-166); otherwise the two loops, then the masked tail with `overshoot = 32 -
+(size - pos)` (:268-277), from `size + count - 2 * matches`. -/
 def iceFull (sw : Bool) (rs : List Nat) : Bool × Nat :=
   if rs.length ≤ 32 then
     if rs.length = 0 then (false, 0) else iceFinish (shortLanes sw rs) rs.length false
@@ -1386,7 +1390,7 @@ theorem countRepl_ascii (xs : List Nat) : ∀ p, p ≤ xs.length → (∀ i, i <
     omega
 
 /-- The groups before group `k` cover the units before `position k`. -/
-theorem position_before (len k i : Nat) (h : 4 ≤ len) (hi : i < Scalar.position k len) :
+theorem position_before (len k i : Nat) (_h : 4 ≤ len) (hi : i < Scalar.position k len) :
     ∃ j, j < k ∧ Scalar.position j len ≤ i ∧ i < Scalar.position j len + 4 := by
   unfold Scalar.position at hi
   have : i < 4 * k ∧ i < len - 4 := by split at hi <;> omega
