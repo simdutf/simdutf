@@ -303,7 +303,7 @@ def closure():
         for p in sorted(glob.glob(os.path.join(ROOT, top, '**', '*'),
                                   recursive=True)):
             if p.endswith(('.h', '.cpp')):
-                path = os.path.relpath(p, ROOT)
+                path = check_citations.relative(p, ROOT)
                 by_file[path] = definitions(path)
     groups = collections.defaultdict(list)
     for path, defs in by_file.items():
@@ -395,7 +395,7 @@ def main():
         sys.exit('not in src/ or include/:\n' + '\n'.join(problems))
     now = {k: fingerprint(v) for k, v in groups.items()}
     if args:
-        with open(MANIFEST, 'w') as f:
+        with open(MANIFEST, 'w', encoding='utf-8', newline='\n') as f:
             f.write('# Written by check_transcription.py --update.\n')
             path = None
             for key in sorted(now):
@@ -406,7 +406,7 @@ def main():
         print('%d definitions recorded' % len(now))
         return
     then, path = {}, None
-    for line in open(MANIFEST):
+    for line in open(MANIFEST, encoding='utf-8'):
         if line.startswith('  '):
             value, name = line.split()
             then[path, name] = value
