@@ -386,6 +386,30 @@ TEST(error_cap_scalar_tail) {
   ASSERT_FALSE(one_length.more_errors);
 }
 
+// Dense errors, then valid text, then dense errors: the switches between the
+// scalar decoder and the kernels fall at every position in a character.
+TEST(dense_errors_then_valid_text) {
+  const std::string pattern = "a\xC2\xA9\xE2\x82\xAC\xF0\x9F\x98\x80";
+  for (const size_t dense : {size_t(500), size_t(3000), size_t(20000)}) {
+    for (size_t shift = 0; shift < 2 * pattern.size(); shift++) {
+      std::string input(shift, 'x');
+      while (input.size() < dense) {
+        input += pattern;
+        input += "\xE2\x82";
+        input += pattern;
+        input += "\x80\x80\x80\x80\xFF";
+      }
+      for (size_t i = 0; i < 1000; i++) {
+        input += pattern;
+      }
+      input += "\xF0\x9F\x98";
+      input += pattern;
+      input += "\xC2";
+      check(input);
+    }
+  }
+}
+
 // Each stray continuation byte is its own maximal subpart. Long runs of them
 // used to take time quadratic in the run length (seconds for 256 KiB).
 TEST(continuation_runs) {

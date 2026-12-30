@@ -184,7 +184,7 @@ writes `output[i]`, and, for `1 ≤ i`, may write `output[i - 1]` (line 316;
 `high_surrogate_prev` is false at `i = 0`); after the loop, `output[len - 1]`
 for `1 ≤ len` (line 329). Used for `n < 9` on westmere and haswell, `n < 17`
 on arm64, `n < N + 1` on lsx and lasx, and always on fallback and ppc64
-(src/ppc64/implementation.cpp:271-281). -/
+(src/ppc64/implementation.cpp@00cb6c7b:271-281). -/
 def scalarAcc (n : Nat) : List Acc :=
   (List.range n).flatMap (fun i =>
     [⟨.inp, i, 1⟩, ⟨.out, i, 1⟩] ++
@@ -550,9 +550,9 @@ theorem arm64_copy_inBounds (n : Nat) (ps rs qs : List Nat) (h : 1024 ≤ n)
 
 /-- `utf16::to_well_formed<N>`, src/generic/utf16/to_well_formed.h:53-88,
 with `N = vector_u16::ELEMENTS`: 8 on lsx (16-byte `__m128i`,
-src/simdutf/lsx/simd16-inl.h:4-6; used at src/lsx/implementation.cpp:380-388)
+src/simdutf/lsx/simd16-inl.h:4-6; used at src/lsx/implementation.cpp@00cb6c7b:380-388)
 and 16 on lasx (32-byte `__m256i`, src/simdutf/lasx/simd16-inl.h:15-18; used
-at src/lasx/implementation.cpp:384-392). In src/generic/utf16/to_well_formed.h:
+at src/lasx/implementation.cpp@00cb6c7b:384-392). In src/generic/utf16/to_well_formed.h:
 scalar for `n < N + 1` (line 58); otherwise `out[0]` (line 65), blocks of `N` at `i = 1, N + 1, ...` while
 `i + N < n` (lines 71, 78), the final block at `n - N` (lines 75, 82), and
 `out[n - 1]` (line 85). The block, lines 16-51, loads at `in - 1` and `in`

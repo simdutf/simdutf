@@ -184,6 +184,7 @@ convert_utf8_1_to_2_byte_to_utf16(uint8x16_t in, size_t shufutf8_idx) {
 #if SIMDUTF_FEATURE_UTF8
   // needs utf8_checker and buf_block_reader, hence included after the generic
   // validator
+  #include "generic/utf8/validate_utf8_with_counts.h"
   #include "arm64/arm_validate_utf8_with_counts.cpp"
 #endif // SIMDUTF_FEATURE_UTF8
 

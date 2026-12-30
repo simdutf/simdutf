@@ -49,7 +49,7 @@ is covered here, in `LoadsAll`, or is a scalar loop whose reads are guarded
 as `guarded_read` states); RVV semantics (`vsetvl` returns
 `1 ≤ vl ≤ AVL`; a unit-stride load of `vl` elements touches `vl` elements);
 AVX-512 masked loads suppress faults on masked-off lanes; the vector
-validators return `input_count = length` on success (src/generic/utf8_validation/utf8_validator.h:192).
+validators return `input_count = length` on success (src/generic/utf8_validation/utf8_validator.h@00cb6c7b:192).
 
 Skipped: the Ice Lake UTF-8 decoders (another file); the Ice Lake
 `validate_utf16be*` loops are listed with their LE twins (same tests, a byte
@@ -214,7 +214,7 @@ theorem rewind_validate_range (n c extra : Nat) (hc : c ≤ n) (he : extra ≤ c
     c - extra + ((n - c) + extra) = n := by omega
 
 /-- The callers of the rewinds pass `count < length` on an error
-(src/generic/utf8_validation/utf8_validator.h:107-113: `count` is the index of a full block, minus
+(src/generic/utf8_validation/utf8_validator.h@00cb6c7b:107-113: `count` is the index of a full block, minus
 one; :122-128: `count` is the index of the remainder, `< length`, minus one), so
 the first read `byte[count]` of `rewind_and_validate_with_errors` is inside. -/
 theorem rewind_caller (len idx : Nat) (h : idx < len) : idx - 1 < len := by omega
@@ -305,7 +305,7 @@ theorem remainder_in (len idx : Nat) (hidx : idx ≤ len) :
   refine ⟨fun h => by omega, fun p hp => ?_⟩
   have := tailLoads_in _ p hp; omega
 
-/-- `check_remainder` (src/generic/utf8_validation/utf8_validator.h:14-40), with the
+/-- `check_remainder` (src/generic/utf8_validation/utf8_validator.h@00cb6c7b:14-40), with the
 register width `W` (16 or 32 bytes): when `length ≥ 64 + W` it loads 64
 bytes at `length - 64` and `W` bytes at `length - 64 - W` (:22-30); otherwise,
 when `idx ≠ length`, it copies `[idx, length)` into a 64-byte buffer (:35-36),
@@ -317,8 +317,8 @@ theorem check_remainder_in (len idx W : Nat) (hidx : idx ≤ len) (hrem : len - 
 /-! ### Fixed-test validator loops, as `LoadsAll.Loop` -/
 
 /-- Full blocks of `generic_validate_utf8`, `_with_errors`, `_with_counts` and
-`generic_validate_ascii*` (src/generic/utf8_validation/utf8_validator.h:50-54, :103-104, :158-159;
-src/generic/ascii_validation.h:103-104, :132-133; src/arm64/arm_validate_utf8_with_counts.cpp:59,
+`generic_validate_ascii*` (src/generic/utf8_validation/utf8_validator.h@00cb6c7b:50-54, :103-104, :158-159;
+src/generic/ascii_validation.h:103-104, :132-133; src/arm64/arm_validate_utf8_with_counts.cpp@00cb6c7b:59,
 whose remainder is `get_remainder` at :84-85): `has_full_block` is
 `idx < len - 64` (src/generic/buf_block_reader.h:46), at least 65 bytes. -/
 def v_blocks : Loop := { B := 64, m := 0, strict := true, loads := [(0, 64)] }
@@ -330,7 +330,7 @@ def v_utf16_16 : Loop := { B := 16, m := 0, strict := false, loads := [(0, 8), (
 def v_utf16_32 : Loop := { B := 32, m := 0, strict := false, loads := [(0, 16), (16, 16)] }
 
 /-- The ASCII skip of `generic_validate_utf8`
-(src/generic/utf8_validation/utf8_validator.h:59-67, `block_index() + 128 < length`):
+(src/generic/utf8_validation/utf8_validator.h@00cb6c7b:59-67, `block_index() + 128 < length`):
 two blocks at once. -/
 def v_pairs : Loop := { B := 128, m := 0, strict := true, loads := [(0, 64), (64, 64)] }
 
@@ -342,8 +342,8 @@ def v_utf16_ascii : Loop := { B := 32, m := 0, strict := false, loads := [(0, 32
 theorem as_ascii_test (pos size : Nat) (hm : pos % 32 = 0) (h : pos < size / 32 * 32) :
     pos + 32 ≤ size := by omega
 
-/-- `validate_utf16_blocks`, haswell and westmere (src/haswell/implementation.cpp:294,
-src/westmere/implementation.cpp:284), src/generic/utf16/validate_utf16_blocks.h:148-233,
+/-- `validate_utf16_blocks`, haswell and westmere (src/haswell/implementation.cpp@00cb6c7b:294,
+src/westmere/implementation.cpp@00cb6c7b:284), src/generic/utf16/validate_utf16_blocks.h:148-233,
 with blocks of `4 N` units, `N` = 16 or 8 units per register. Screening loads two
 blocks (:213, :218, :191) or one (:224, :185) at the cursor. `utf16_unpaired_in_block`
 loads the same registers as the latter, at `size - B` (:152-156) and at 0 (:163). -/
@@ -624,7 +624,7 @@ theorem msubC_spec (g : Nat → Nat) (n : Nat) (hn : 1 ≤ n) :
 /-! ### `convert_using_locations`, for every list of offsets -/
 
 /-- The ranges `(start, length)` that `convert_using_locations`
-(src/utf8_to_utf16_with_replacement.inl.h:220-262) hands to its callees, for an
+(src/utf8_to_utf16_with_replacement.inl.h@00cb6c7b:220-262) hands to its callees, for an
 arbitrary list of offsets `es` (the C++ caps it at 16, :226-229; the cap does
 not matter here) and `sk e`, the result of `maximal_subpart(input + e, length - e)`:
 * `err < pos || err >= length` (:234): `transcode(input + pos, length - pos)` (:235-237);
@@ -672,7 +672,7 @@ theorem culCalls_in (len : Nat) (sk : Nat → Nat) (hsk : ∀ e, e < len → sk 
 /-! ### The recording loop and `transcode_utf8_to_utf16_with_replacement` -/
 
 /-- The recording loop of `utf16_length_from_utf8_with_replacement`
-(src/utf8_to_utf16_with_replacement.inl.h:270-315), one iteration at `pos < length`: the
+(src/utf8_to_utf16_with_replacement.inl.h@00cb6c7b:270-315), one iteration at `pos < length`: the
 validator on `(pos, length - pos)` (:281-282); `count_with_replacement` on the
 same range (:289-290); unless it returned, `input_count < length - pos`
 (:287-288), and `maximal_subpart(input + err, length - err)` with
@@ -682,7 +682,7 @@ theorem rec_in (len pos ic sk : Nat) (hp : pos < len) (hic : ic < len - pos)
     pos + (len - pos) = len ∧ pos + ic < len ∧ pos + ic + (len - (pos + ic)) = len ∧
       pos + ic + sk ≤ len := by omega
 
-/-- `utf8_boundary_before(input + pos, limit)` (src/utf8_to_utf16_with_replacement.inl.h:55-70)
+/-- `utf8_boundary_before(input + pos, limit)` (src/utf8_to_utf16_with_replacement.inl.h@00cb6c7b:55-70)
 reads `input[limit]`, then `input[i - 1]` for `i` from `limit` down to
 `limit - 2`, while `i > 0`. The caller passes
 `limit = remaining - 32` with `remaining > 96` (:131-134), so every read is
@@ -690,7 +690,7 @@ below `remaining`; the window it returns is at most `limit`
 (`Replacement.boundaryBefore_le`). -/
 theorem boundary_in (rem i : Nat) (hr : 32 + 64 < rem) (hi : i ≤ rem - 32) : i < rem := by omega
 
-/-- `replace_stray_continuations` (src/utf8_to_utf16_with_replacement.inl.h:72-87) and
+/-- `replace_stray_continuations` (src/utf8_to_utf16_with_replacement.inl.h@00cb6c7b:72-87) and
 the same loop in `utf16_length_from_utf8_with_replacement` (:318-327) read
 `input[pos]` under `pos < length`, and stop at `pos ≤ length`
 (`ReplacementMore.stray_le`). -/
@@ -707,7 +707,7 @@ success (:185-187); `maximal_subpart(input + pos + ic, rem - ic)` (:194-196).
 Each next `pos` is at most `length` (`skip ≤` its range, `msubC_spec`), and
 `finish_with_scalar` reads `(pos, length - pos)` (:89-108). That the validators
 return the length on success is read from them
-(src/generic/utf8_validation/utf8_validator.h:192). -/
+(src/generic/utf8_validation/utf8_validator.h@00cb6c7b:192). -/
 theorem tr_calls_in (len pos window vb ic sk : Nat) (hp : pos < len)
     (hw : window ≤ len - pos - 32) (hvb : vb < window) (hic : ic ≤ len - pos)
     (hsk1 : sk ≤ len - pos - vb) :

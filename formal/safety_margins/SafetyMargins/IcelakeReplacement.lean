@@ -145,7 +145,7 @@ units, to which line 79 adds `pos`, as `KOut.blockErr`) and
 `IcelakeUtf8.rewind` for its stores at the cursor. Every error code these
 paths return (`TOO_LONG`, `TOO_SHORT`, `OVERLONG`, `SURROGATE`, `TOO_LARGE`,
 `HEADER_BITS`, include/simdutf/scalar/utf8_to_utf16/utf8_to_utf16.h:185-273,
-:315, :335) is a validation error (src/utf8_to_utf16_with_replacement.inl.h:6-18),
+:315, :335) is a validation error (src/utf8_to_utf16_with_replacement.inl.h@00cb6c7b:6-18),
 so `verr` is `!ok`. `se` is the end of the stores. -/
 def iceKF (f : Nat) (win : List Nat) : ReplacementRest.BRes :=
   let r := run16 true win f 0 0
