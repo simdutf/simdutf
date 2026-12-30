@@ -302,62 +302,84 @@ template <endianness big_endian, typename InputPtr, typename OutputPtr>
 #endif
 simdutf_constexpr23 full_result convert_with_replacement_safe(
     InputPtr data, size_t len, OutputPtr utf8_output, size_t utf8_len) {
-  if (len == 0) {
-    return full_result(error_code::SUCCESS, 0, 0);
-  }
-  if (utf8_len == 0) {
-    return full_result(error_code::OUTPUT_BUFFER_TOO_SMALL, 0, 0);
-  }
-
-  size_t input_count = 0;
-  size_t output_count = 0;
-  while (input_count < len) {
-    full_result r = convert_with_errors<big_endian, true>(
-        data + input_count, len - input_count, utf8_output + output_count,
-        utf8_len - output_count);
-    input_count += r.input_count;
-    output_count += r.output_count;
-
-    if (r.error == error_code::SUCCESS) {
-      return full_result(error_code::SUCCESS, input_count, output_count);
-    }
-
-    if (r.error == error_code::OUTPUT_BUFFER_TOO_SMALL) {
-      if (utf8_len - output_count < 3) {
-        return full_result(r.error, input_count, output_count);
-      }
-
-      uint16_t word = !match_system(big_endian)
-                          ? u16_swap_bytes(data[input_count])
-                          : data[input_count];
-      bool unpaired = (word & 0xfc00) == 0xdc00;
-      if ((word & 0xfc00) == 0xd800) {
-        if (input_count + 1 == len) {
-          unpaired = true;
-        } else {
-          const uint16_t next_word = !match_system(big_endian)
-                                         ? u16_swap_bytes(data[input_count + 1])
-                                         : data[input_count + 1];
-          unpaired = (next_word & 0xfc00) != 0xdc00;
+  size_t pos = 0;
+  size_t written = 0;
+  while (pos < len && written < utf8_len) {
+    const uint16_t word =
+        !match_system(big_endian) ? u16_swap_bytes(data[pos]) : data[pos];
+    if (word < 0x80) {
+#if SIMDUTF_CPLUSPLUS23
+      if !consteval
+#endif
+      {
+        if (len - pos >= 4 && utf8_len - written >= 4) {
+          uint64_t v;
+          ::memcpy(&v, data + pos, sizeof(uint64_t));
+          if constexpr (!match_system(big_endian)) {
+            v = (v >> 8) | (v << (64 - 8));
+          }
+          if ((v & 0xFF80FF80FF80FF80) == 0) {
+            const size_t final_pos = pos + 4;
+            while (pos < final_pos) {
+              utf8_output[written++] = !match_system(big_endian)
+                                           ? char(u16_swap_bytes(data[pos]))
+                                           : char(data[pos]);
+              pos++;
+            }
+            continue;
+          }
         }
       }
-      if (!unpaired) {
-        return full_result(r.error, input_count, output_count);
+      utf8_output[written++] = char(word);
+      pos++;
+    } else if (word < 0x800) {
+      if (utf8_len - written < 2) {
+        break;
       }
-    } else if (r.error != error_code::SURROGATE) {
-      return full_result(r.error, input_count, output_count);
+      utf8_output[written++] = char((word >> 6) | 0b11000000);
+      utf8_output[written++] = char((word & 0b111111) | 0b10000000);
+      pos++;
+    } else if ((word & 0xF800) != 0xD800) {
+      if (utf8_len - written < 3) {
+        break;
+      }
+      utf8_output[written++] = char((word >> 12) | 0b11100000);
+      utf8_output[written++] = char(((word >> 6) & 0b111111) | 0b10000000);
+      utf8_output[written++] = char((word & 0b111111) | 0b10000000);
+      pos++;
+    } else {
+      const uint16_t diff = uint16_t(word - 0xD800);
+      if (diff <= 0x3FF && len - pos >= 2) {
+        const uint16_t next_word = !match_system(big_endian)
+                                       ? u16_swap_bytes(data[pos + 1])
+                                       : data[pos + 1];
+        const uint16_t diff2 = uint16_t(next_word - 0xDC00);
+        if (diff2 <= 0x3FF) {
+          if (utf8_len - written < 4) {
+            break;
+          }
+          const uint32_t value = (uint32_t(diff) << 10) + diff2 + 0x10000;
+          utf8_output[written++] = char((value >> 18) | 0b11110000);
+          utf8_output[written++] =
+              char(((value >> 12) & 0b111111) | 0b10000000);
+          utf8_output[written++] = char(((value >> 6) & 0b111111) | 0b10000000);
+          utf8_output[written++] = char((value & 0b111111) | 0b10000000);
+          pos += 2;
+          continue;
+        }
+      }
+      if (utf8_len - written < 3) {
+        break;
+      }
+      utf8_output[written++] = char(0xef);
+      utf8_output[written++] = char(0xbf);
+      utf8_output[written++] = char(0xbd);
+      pos++;
     }
-
-    if (utf8_len - output_count < 3) {
-      return full_result(error_code::OUTPUT_BUFFER_TOO_SMALL, input_count,
-                         output_count);
-    }
-    utf8_output[output_count++] = char(0xef);
-    utf8_output[output_count++] = char(0xbf);
-    utf8_output[output_count++] = char(0xbd);
-    input_count++;
   }
-  return full_result(error_code::SUCCESS, input_count, output_count);
+  return full_result(pos == len ? error_code::SUCCESS
+                                : error_code::OUTPUT_BUFFER_TOO_SMALL,
+                     pos, written);
 }
 
 } // namespace utf16_to_utf8

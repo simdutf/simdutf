@@ -508,7 +508,7 @@ theorem iceVK_spec (probe : List Nat → Nat → Bool) (hpr : ProbeOK probe) :
 /-! ## End to end -/
 
 /-- **`convert_utf16_to_utf8_with_replacement_safe`**
-(src/implementation.cpp:2500-2545) on icelake, from the entry point, on every
+(src/implementation.cpp@00cb6c7b:2500-2545) on icelake, from the entry point, on every
 input of 16-bit units and every `utf8_len`: every store ends inside
 `utf8_len` and so does `output_count`. The kernel is `iceVK` (with the scalar
 probe `kprobe` of its tail, sound on 16-bit units), the length function is

@@ -2502,46 +2502,27 @@ simdutf_warn_unused full_result convert_utf16_to_utf8_with_replacement_safe(
     size_t utf8_len) noexcept {
   size_t input_count = 0;
   size_t output_count = 0;
-  while (input_count < length) {
-    const full_result r = convert_utf16_to_utf8_safe_with_details(
-        input + input_count, length - input_count, utf8_output + output_count,
-        utf8_len - output_count);
-    input_count += r.input_count;
-    output_count += r.output_count;
-
-    if (r.error == error_code::SUCCESS) {
-      return full_result(error_code::SUCCESS, input_count, output_count);
+  while (true) {
+    size_t read_len =
+        detail::min(length - input_count, (utf8_len - output_count) / 3);
+    if (read_len < 16) {
+      break;
     }
-    if (r.error == error_code::OUTPUT_BUFFER_TOO_SMALL) {
-  #if SIMDUTF_IS_BIG_ENDIAN
-      full_result tail =
-          scalar::utf16_to_utf8::convert_with_replacement_safe<endianness::BIG>(
-              input + input_count, length - input_count,
-              utf8_output + output_count, utf8_len - output_count);
-  #else
-      full_result tail = scalar::utf16_to_utf8::convert_with_replacement_safe<
-          endianness::LITTLE>(input + input_count, length - input_count,
-                              utf8_output + output_count,
-                              utf8_len - output_count);
-  #endif
-      tail.input_count += input_count;
-      tail.output_count += output_count;
-      return tail;
+    if (input_count + read_len < length &&
+        scalar::utf16::high_surrogate(input[input_count + read_len - 1])) {
+      read_len--;
     }
-    if (r.error != error_code::SURROGATE) {
-      return full_result(r.error, input_count, output_count);
-    }
-
-    if (utf8_len - output_count < 3) {
-      return full_result(error_code::OUTPUT_BUFFER_TOO_SMALL, input_count,
-                         output_count);
-    }
-    utf8_output[output_count++] = char(0xef);
-    utf8_output[output_count++] = char(0xbf);
-    utf8_output[output_count++] = char(0xbd);
-    input_count++;
+    output_count += simdutf::convert_utf16_to_utf8_with_replacement(
+        input + input_count, read_len, utf8_output + output_count);
+    input_count += read_len;
   }
-  return full_result(error_code::SUCCESS, input_count, output_count);
+  full_result tail =
+      scalar::utf16_to_utf8::convert_with_replacement_safe<endianness::NATIVE>(
+          input + input_count, length - input_count, utf8_output + output_count,
+          utf8_len - output_count);
+  tail.input_count += input_count;
+  tail.output_count += output_count;
+  return tail;
 }
 
 simdutf_warn_unused size_t convert_utf16le_to_utf8_with_replacement(

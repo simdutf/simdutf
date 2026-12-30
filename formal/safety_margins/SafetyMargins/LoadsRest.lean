@@ -730,11 +730,11 @@ theorem chunk_in (len cap rl cnt : Nat) (h16 : 16 < min len (cap / 3))
   have := Nat.min_le_left len (cap / 3)
   omega
 
-/-- The same for Latin-1 (`utf8_len >> 1`, src/implementation.cpp:2705). -/
+/-- The same for Latin-1 (`utf8_len >> 1`, src/implementation.cpp@00cb6c7b:2705). -/
 theorem chunk_latin1_in (len cap : Nat) : min len (cap / 2) ≤ len := Nat.min_le_left _ _
 
 /-- **`convert_with_replacement_safe`**
-(include/simdutf/scalar/utf16_to_utf8/utf16_to_utf8.h:314-359) reads
+(include/simdutf/scalar/utf16_to_utf8/utf16_to_utf8.h@00cb6c7b:314-359) reads
 `data[input_count]` on `OUTPUT_BUFFER_TOO_SMALL` (:330-332) and
 `data[input_count + 1]` only when `input_count + 1 != len` (:335-340). The
 kernel `convert_with_errors<…, true>` reports that error at a unit of its
@@ -750,7 +750,7 @@ theorem crs_read_in (SK : List Nat → Nat → ReplacementRest.FR) (hSK : Replac
   simp only [List.length_drop] at this
   omega
 
-/-- The `_with_replacement_safe` driver (src/implementation.cpp:2505-2542) and the
+/-- The `_with_replacement_safe` driver (src/implementation.cpp@00cb6c7b:2505-2542) and the
 scalar one advance `input_count` by `r.input_count ≤` the length handed in
 (`FSpec`), then by one past a `SURROGATE` reported at a unit `< len`; each call
 gets `(input + input_count, length - input_count)` with

@@ -41,7 +41,7 @@ the documented buffer):
 * `pSafe_generic`: the plain `convert_utf16_to_utf8_safe`
   (src/implementation.cpp:1977-2024, new model `pLoop` over the plain kernel `pk`).
   No hypothesis.
-* `latin1Safe`: `convert_latin1_to_utf8_safe` (src/implementation.cpp:2699-2723,
+* `latin1Safe`: `convert_latin1_to_utf8_safe` (src/implementation.cpp@00cb6c7b:2699-2723,
   new model `l8Loop`, the kernel `lk` over the Latin-1 path tables, including
   icelake, and the scalar `convert_safe`, `csLoop`). No hypothesis.
 `kScalar`/`cvScalar` show the model hypotheses are satisfiable
@@ -715,7 +715,7 @@ theorem ek_inside (ek : List Nat → Nat) (h : ∀ us, ek us < 23) :
 /-! # 6. UTF-16 → UTF-8 `_safe` entry points, end to end -/
 
 /-- **`convert_utf16_to_utf8_with_replacement_safe`**
-(src/implementation.cpp:2500-2545) **on westmere, haswell, arm64, ppc64, lsx and
+(src/implementation.cpp@00cb6c7b:2500-2545) **on westmere, haswell, arm64, ppc64, lsx and
 lasx, from the entry point, on every input of 16-bit units**: with the vector
 kernel of the model (`vk` over any of the six tables, `tables_ok`), the
 scalar tails `cwe` and `crs`, every store ends inside `utf8_len` and the
@@ -1016,7 +1016,7 @@ theorem csLoop_safe : ∀ f pos skip upos hi, upos ≤ cap → hi ≤ cap →
     repeat' split
     all_goals first | exact ⟨h1, h2⟩ | (apply ih <;> omega)
 
-/-- The safe driver (src/implementation.cpp:2699-2723), with fuel:
+/-- The safe driver (src/implementation.cpp@00cb6c7b:2699-2723), with fuel:
 `read_len = min(len, utf8_len >> 1)` (:2705); stop at `read_len <= 16`
 (:2706-2708); the kernel on `read_len` bytes (:2710-2711); advance
 (:2713-2716); then `convert_safe` on the rest with the room left (:2719-2720).
@@ -1054,7 +1054,7 @@ theorem l8Loop_safe (LK : List Nat → Nat × Nat)
         simp; omega
       apply ih <;> omega
 
-/-- **`convert_latin1_to_utf8_safe` (src/implementation.cpp:2699-2723) on every
+/-- **`convert_latin1_to_utf8_safe` (src/implementation.cpp@00cb6c7b:2699-2723) on every
 kernel with a path table (westmere, haswell, icelake, arm64, ppc64, lsx,
 lasx), from the entry point, on every input and every `utf8_len`**: with the
 kernel `lk` over its loops (`latin1_tables_ok`) and the scalar
