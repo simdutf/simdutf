@@ -1,4 +1,4 @@
-import SafetyMargins.Lengths
+import SafetyMargins.LengthsTail
 /-
 The length functions of src/generic/, shared by several kernels.
 
@@ -12,20 +12,21 @@ every input of the unit type.
 |---|---|---|---|
 | `genCount16` | `utf16::count_code_points`, src/generic/utf16.h:6-30 | westmere, haswell, arm64, ppc64 (32) | `genCount16_eq` |
 | `genU8of16` | `utf16::utf8_length_from_utf16`, src/generic/utf16.h:32-56 | ppc64 (32) | `genU8of16_eq` |
-| `genCount8` | `utf8::count_code_points`, src/generic/utf8.h@0c96a1cb:8-17 | see below (64) | `genCount8_eq` |
-| `genU16of8` | `utf8::utf16_length_from_utf8`, src/generic/utf8.h:91-106 | arm64, ppc64 (64) | `genU16of8_eq` |
-| `bmCount8` | `utf8::count_code_points_bytemask`, src/generic/utf8.h@0c96a1cb:19-69 | westmere (16), haswell (32) | `bmCount8_eq` |
+| `genCount8` | `utf8::count_code_points`, src/generic/utf8.h:8-18 | see below (64) | `genCount8_eq` |
+| `genU16of8` | `utf8::utf16_length_from_utf8`, src/generic/utf8.h:91-106 | ppc64 (64) | `genU16of8_eq` |
+| `bmCount8` | `utf8::count_code_points_bytemask`, src/generic/utf8.h:20-89 | westmere (16), haswell (32) | `bmCount8_eq` |
 | `bmU16of8` | src/generic/utf8/utf16_length_from_utf8_bytemask.h:8-62 | westmere, lsx (16), haswell, lasx (32) | `bmU16of8_eq` |
 | `bmU8of16` | src/generic/utf16/utf8_length_from_utf16_bytemask.h:23-114 | westmere, lsx (8), haswell, lasx (16) | `bmU8of16_eq` |
 | `bmCount16` | src/generic/utf16/count_code_points_bytemask.h:8-53 | lsx (8), lasx (16) | `bmCount16_eq` |
-| `genU8of32` | `utf32::utf8_length_from_utf32`, src/generic/utf32.h:10-155 | westmere (4), haswell (8), icelake (16), ppc64 (4); lsx (4), lasx (8) with unsigned compares | `genU8of32_eq` |
+| `genU8of32` | `utf32::utf8_length_from_utf32`, src/generic/utf32.h:10-155 | westmere (4), haswell (8), icelake (16), arm64, ppc64 (4); lsx (4), lasx (8) with unsigned compares | `genU8of32_eq` |
 
-`genCount8` is `utf32_length_from_utf8` on westmere, haswell, arm64, ppc64,
-lsx and lasx, and `count_utf8`/`latin1_length_from_utf8` on arm64, ppc64 and
-lsx.
+`genCount8` is `utf32_length_from_utf8` on ppc64, lsx and lasx, and
+`count_utf8`/`latin1_length_from_utf8` on ppc64 and lsx. `bmCount8` is the
+three functions on westmere and haswell.
 
 Lane counters: `bmCount8` adds at most 4 per 8-bit lane per iteration and
-flushes every `255 / 4 = 63` iterations (252 < 256); `bmU16of8` at most 2,
+flushes every `255 / 4 = 63` iterations, so a lane holds at most `4 * 62 = 248`
+after its loop, and the at most three vectors that follow give 251; `bmU16of8` at most 2,
 every `255 / 2 = 127` (254); `bmU8of16` at most 2 into 16-bit lanes, every
 `65535 / 2 = 32767` (65534 < 65536); `bmCount16` at most 1, every 65535;
 `genU8of32` at most 12 into 32-bit lanes, every `(2^32 - 1) / 12`
@@ -39,6 +40,7 @@ values (`decide +kernel`); the 32-bit ones are `Lengths.min_and_hi`.
 -/
 namespace SafetyMargins.LengthsGeneric
 open SafetyMargins SafetyMargins.ReplacementMore SafetyMargins.RvvExact SafetyMargins.Lengths
+  SafetyMargins.LengthsTail
 set_option autoImplicit false
 
 /-! ## Lane facts -/
@@ -291,7 +293,7 @@ theorem genU8of16_eq (xs : List Nat) (hu : U16 xs) : genU8of16 xs = L (xs.map w8
   block_model w8 lane8 sc8of16 65536 (by decide) xs hu (fun u h => (lane16 u h).2.1)
     (fun u h => (u16_ok u h).1) 32 _ (div_mul_le _ _) _ (fun b _ => genU8blk_eq _)
 
-/-! ## `utf8::count_code_points` (src/generic/utf8.h@0c96a1cb:8-17) -/
+/-! ## `utf8::count_code_points` (src/generic/utf8.h:8-18) -/
 
 /-- The loop `for (; pos + 64 <= size; pos += 64)` (src/generic/utf8.h:12) runs `size / 64`
 times; each block adds `count_ones(input.gt(-65))` (:14-15); then the scalar
@@ -331,7 +333,7 @@ theorem genU16of8_eq (xs : List Nat) (hb : Bytes xs) : genU16of8 xs = L (xs.map 
     (fun u h => (lane8b u h).2.1) (fun u h => (byte_ok u h).2.1) 64 _ (div_mul_le _ _) _
     (fun b _ => genU16_blk _ 64)
 
-/-! ## `utf8::count_code_points_bytemask` (src/generic/utf8.h@0c96a1cb:19-69) -/
+/-! ## `utf8::count_code_points_bytemask` (src/generic/utf8.h:20-89) -/
 
 /-- The four `local -= vector_u8(mask_k)` of one iteration (src/generic/utf8.h:55-58)
 on one 8-bit lane. -/
@@ -351,29 +353,98 @@ at `pos + k N` (:42-53), `pos = b * 4 N`. -/
 def incCount8 (N : Nat) (xs : List Nat) (b i : Nat) : Nat :=
   sumTo (fun k => ind (gtm65 (g xs (b * (4 * N) + k * N + i)))) 4
 
-/-- The loop `for (; pos + 4 * N <= size; pos += 4 * N)` (src/generic/utf8.h:41) runs
-`size / (4 N)` times, with 8-bit lanes flushed into `counters` every
-`max_iterations = 255 / 4` iterations (:28, :60-65); then
-`if (iterations > 0) count += local.sum_bytes()`, `count += counters.sum()`
-(:75-79), and the scalar `count_code_points`
-(src/generic/utf8.h@4cbcc805:76). The current tail, `load_tail` or `swar_tail`, is
-not modelled. -/
-def bmCount8 (N : Nat) (xs : List Nat) : Nat :=
-  let B := xs.length / (4 * N)
-  let s := fLoop N 256 (255 / 4) (incCount8 N xs) B
-  (if s.it > 0 then sumTo s.loc N else 0) + s.tot + scal scCount8 (xs.drop (B * (4 * N)))
+/-- `tail -= vector_u8(input > int8_t(-65))` from zero (src/generic/utf8.h:83-84),
+on a lane of `load_tail`. -/
+def tailCount8 (b : Nat) : Nat := subW 256 0 (maskW 256 (gtm65 b))
 
-theorem bmCount8_eq (N : Nat) (xs : List Nat) (hb : Bytes xs) : bmCount8 N xs = L (xs.map w01) := by
+theorem tailCount8_eq (b : Nat) : tailCount8 b = scCount8 b := by
+  unfold tailCount8
+  have := ind_le (gtm65 b)
+  rw [subW_mask 256 _ _ (by decide), Nat.zero_add, Nat.mod_eq_of_lt (by omega)]; rfl
+
+/-- **`utf8::count_code_points_bytemask`.** Below one vector, `swar_tail`
+(src/generic/utf8.h:30-32; the kernels that use it are little-endian). The loop
+`for (; pos + 4 * N <= size; pos += 4 * N)` (src/generic/utf8.h:41) runs
+`size / (4 N)` times, with 8-bit lanes flushed into `counters` every
+`max_iterations = 255 / 4` iterations (:28, :60-65); the loop
+`for (; pos + N <= size; pos += N)` (src/generic/utf8.h:68) adds the at most
+three vectors left into the same lanes, without a flush (:69-72); then
+`if (iterations > 0) count += local.sum_bytes()`, `count += counters.sum()`
+(:75-79), and `load_tail` on the bytes left (:81-86). -/
+def bmCount8 (N : Nat) (xs : List Nat) : Nat :=
+  if xs.length < N then (if xs.length = 0 then 0 else swarTail false swarCount xs) else
+  let B := xs.length / (4 * N)
+  let P := B * (4 * N)
+  let s := fLoop N 256 (255 / 4) (incCount8 N xs) B
+  let B2 := (xs.length - P) / N
+  let loc := fun i => iter (fun x t => subW 256 x (maskW 256 (gtm65 (g xs (P + (t * N + i)))))) (s.loc i) B2
+  (if s.it + B2 > 0 then sumTo loc N else 0) + s.tot +
+    (if P + B2 * N ≠ xs.length then sumTo (fun l => tailCount8 (tailByte N xs (P + B2 * N) l)) N else 0)
+
+theorem bmCount8_eq (N : Nat) (h0 : 0 < N) (hN : N ≤ 32) (xs : List Nat) (hb : Bytes xs) :
+    bmCount8 N xs = L (xs.map w01) := by
+  have hsc := (scalar_lengths xs).2.1 hb |>.1
   unfold bmCount8
+  split
+  · split
+    · rename_i h; rw [List.eq_nil_of_length_eq_zero h]; rfl
+    · rw [swarTail_count false xs hb (by omega), hsc]
+  rename_i hlt
   simp only
   have hc : ∀ b i, i < N → incCount8 N xs b i ≤ 4 := fun b i _ =>
     Nat.le_trans (sumTo_le _ 1 4 (fun _ _ => ind_le _)) (by omega)
-  have := fLoop_final N 256 (255 / 4) 4 (incCount8 N xs) (by decide) (by decide) hc (xs.length / (4 * N))
-  rw [show ∀ a b c : Nat, a + b + c = (b + a) + c from fun a b c => by omega, this]
-  refine block_model w01 (fun b => ind (gtm65 b)) scCount8 256 (by decide) xs hb (fun u h => (lane8b u h).1)
-    (fun u h => (byte_ok u h).1) (4 * N) _ (div_mul_le _ _) _ (fun b _ => ?_)
-  unfold incCount8
-  exact sum_unrolled (fun j => ind (gtm65 (g xs j))) 4 N (b * (4 * N))
+  generalize hB : xs.length / (4 * N) = B
+  obtain ⟨i1, i2, i3⟩ := fLoop_inv N 256 (255 / 4) 4 (incCount8 N xs) (by decide) (by decide) hc B
+  generalize fLoop N 256 (255 / 4) (incCount8 N xs) B = s at *
+  have hP : B * (4 * N) ≤ xs.length := hB ▸ div_mul_le _ _
+  have hr1 : xs.length - B * (4 * N) < 4 * N := by
+    have h1 := Nat.div_add_mod xs.length (4 * N)
+    have h2 := Nat.mod_lt xs.length (show 0 < 4 * N by omega)
+    rw [hB, Nat.mul_comm] at h1; omega
+  generalize hPd : B * (4 * N) = P at *
+  generalize hB2 : (xs.length - P) / N = B2
+  have hP2 : B2 * N ≤ xs.length - P := hB2 ▸ div_mul_le _ _
+  have h3 : B2 ≤ 3 := by
+    have : B2 < 4 := by rw [← hB2]; exact (Nat.div_lt_iff_lt_mul h0).mpr hr1
+    omega
+  have hr2 : xs.length - (P + B2 * N) ≤ N := by have := rest_le (xs.length - P) N h0; rw [hB2] at this; omega
+  let f := fun j => ind (gtm65 (g xs j))
+  have hloc : ∀ i, i < N → iter (fun x t => subW 256 x (maskW 256 (gtm65 (g xs (P + (t * N + i)))))) (s.loc i) B2 =
+      s.loc i + sumTo (fun t => f (P + (t * N + i))) B2 := by
+    intro i hi
+    have hl := i2 i hi
+    have := sumTo_le (fun t => f (P + (t * N + i))) 1 B2 (fun _ _ => ind_le _)
+    rw [iter_mod 256 _ (fun t => f (P + (t * N + i))) (fun x t => subW_mask 256 _ _ (by decide)) _ (by omega) B2]
+    exact Nat.mod_eq_of_lt (by omega)
+  have hsum : (if s.it + B2 > 0 then sumTo (fun i => iter (fun x t =>
+      subW 256 x (maskW 256 (gtm65 (g xs (P + (t * N + i)))))) (s.loc i) B2) N else 0) =
+      sumTo s.loc N + sumTo (fun j => f (P + j)) (B2 * N) := by
+    have e := sum_blocks (fun j => f (P + j)) N B2
+    rw [← e, sumTo_comm (fun b i => f (P + (b * N + i))) B2 N, ← sumTo_plus]
+    split
+    · exact sumTo_congr _ _ N hloc
+    · symm
+      refine sumTo_eq_zero _ N (fun i hi => ?_)
+      have := i2 i hi
+      rw [show B2 = 0 by omega]; simp only [sumTo]; omega
+  have hvec : sumTo (fun b => sumTo (incCount8 N xs b) N) B = sumTo f P := by
+    rw [← hPd, ← sum_blocks f (4 * N) B]
+    exact sumTo_congr _ _ B (fun b _ => sum_unrolled f 4 N (b * (4 * N)))
+  have htail : (if P + B2 * N ≠ xs.length then
+      sumTo (fun l => tailCount8 (tailByte N xs (P + B2 * N) l)) N else 0) =
+      L ((xs.drop (P + B2 * N)).map w01) := by
+    rw [← scal_drop scCount8 w01 xs 256 hb (fun u h => (byte_ok u h).1)]
+    split
+    · rw [load_tail_sum tailCount8 (by decide) N hN xs hb _ (by omega) (by omega) hr2]
+      unfold scal; exact L_map_congr _ _ _ (fun u _ => tailCount8_eq u)
+    · rename_i h
+      rw [show P + B2 * N = xs.length by omega]; simp [scal]
+  have e := sumTo_add f P (B2 * N)
+  have ht := sum_tail w01 xs (P + B2 * N) (by omega)
+  have hw : sumTo (fun j => w01 (g xs j)) (P + B2 * N) = sumTo f (P + B2 * N) :=
+    sumTo_congr _ _ _ (fun j _ => ((lane8b _ (g_byte hb j)).1).symm)
+  rw [hsum, htail]
+  omega
 
 /-! ## `utf16_length_from_utf8_bytemask`
 (src/generic/utf8/utf16_length_from_utf8_bytemask.h:8-62) -/
@@ -390,24 +461,49 @@ theorem lane2_eq (x : Nat) (p0 p1 : Bool) : lane2 x p0 p1 = (x + (ind p0 + ind p
 def incU16of8 (N : Nat) (xs : List Nat) (b i : Nat) : Nat :=
   ind (gtm65 (g xs (b * N + i))) + ind (ge240 (g xs (b * N + i)))
 
-/-- The loop `for (; pos + N <= size; pos += N)` (src/generic/utf8/utf16_length_from_utf8_bytemask.h:30)
-runs `size / N` times; flush every `max_iterations = 255 / 2` (:15, :40-45);
-then :48 on, and the scalar tail
-(src/generic/utf8/utf16_length_from_utf8_bytemask.h@4cbcc805:47). The current
-tail, `load_tail` or `swar_tail`, is not modelled. -/
+/-- The two subtractions of the tail, from zero
+(src/generic/utf8/utf16_length_from_utf8_bytemask.h:54-56). -/
+def tailU16of8 (b : Nat) : Nat := lane2 0 (gtm65 b) (ge240 b)
+
+theorem tailU16of8_eq (b : Nat) : tailU16of8 b = sc16of8 b := by
+  unfold tailU16of8
+  have := ind_le (gtm65 b); have := ind_le (ge240 b)
+  rw [lane2_eq, Nat.zero_add, Nat.mod_eq_of_lt (by omega)]; rfl
+
+/-- Below one vector, `swar_tail` (src/generic/utf8/utf16_length_from_utf8_bytemask.h:18-20;
+the kernels that use it are little-endian). The loop `for (; pos + N <= size; pos += N)`
+(src/generic/utf8/utf16_length_from_utf8_bytemask.h:30) runs `size / N` times; flush every
+`max_iterations = 255 / 2` (:15, :40-45); then the sums (:48-52) and `load_tail` on the
+bytes left. -/
 def bmU16of8 (N : Nat) (xs : List Nat) : Nat :=
+  if xs.length < N then (if xs.length = 0 then 0 else swarTail false swarU16 xs) else
   let B := xs.length / N
   let s := fLoop N 256 (255 / 2) (incU16of8 N xs) B
-  (if s.it > 0 then sumTo s.loc N else 0) + s.tot + scal sc16of8 (xs.drop (B * N))
+  (if s.it > 0 then sumTo s.loc N else 0) + s.tot +
+    (if B * N ≠ xs.length then sumTo (fun l => tailU16of8 (tailByte N xs (B * N) l)) N else 0)
 
-theorem bmU16of8_eq (N : Nat) (xs : List Nat) (hb : Bytes xs) : bmU16of8 N xs = L (xs.map w16) := by
+theorem bmU16of8_eq (N : Nat) (h0 : 0 < N) (hN : N ≤ 32) (xs : List Nat) (hb : Bytes xs) :
+    bmU16of8 N xs = L (xs.map w16) := by
   unfold bmU16of8
+  split
+  · split
+    · rename_i h; rw [List.eq_nil_of_length_eq_zero h]; rfl
+    · rw [swarTail_u16 false xs hb (by omega)]; exact (scalar_lengths xs).2.1 hb |>.2.1
+  rename_i hlt
   simp only
   have hc : ∀ b i, i < N → incU16of8 N xs b i ≤ 2 := fun b i _ => by
     unfold incU16of8; have := ind_le (gtm65 (g xs (b * N + i))); have := ind_le (ge240 (g xs (b * N + i)))
     omega
   have := fLoop_final N 256 (255 / 2) 2 (incU16of8 N xs) (by decide) (by decide) hc (xs.length / N)
-  rw [show ∀ a b c : Nat, a + b + c = (b + a) + c from fun a b c => by omega, this]
+  have htail : (if xs.length / N * N ≠ xs.length then
+      sumTo (fun l => tailU16of8 (tailByte N xs (xs.length / N * N) l)) N else 0) =
+      scal sc16of8 (xs.drop (xs.length / N * N)) := by
+    split
+    · rw [load_tail_sum tailU16of8 (by decide) N hN xs hb _ (by omega) (div_mul_le _ _) (rest_le _ N h0)]
+      unfold scal; exact L_map_congr _ _ _ (fun u _ => tailU16of8_eq u)
+    · rename_i h
+      rw [show xs.length / N * N = xs.length by omega]; simp [scal]
+  rw [htail, show ∀ a b c : Nat, a + b + c = (b + a) + c from fun a b c => by omega, this]
   exact block_model w16 (fun b => ind (gtm65 b) + ind (ge240 b)) sc16of8 256 (by decide) xs hb
     (fun u h => (lane8b u h).2.2) (fun u h => (byte_ok u h).2.1) N _ (div_mul_le _ _) _
     (fun _ _ => rfl)

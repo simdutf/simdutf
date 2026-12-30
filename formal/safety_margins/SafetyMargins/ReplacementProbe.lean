@@ -41,7 +41,8 @@ theorem shortRepl_real (be : Bool) (xs : List Nat) (hu : U16 xs) :
     (ReplacementRest.scRepl_eq _ (probeOK_real be)) xs hu
 
 /-- `dSafe_kernels` with the C++ probe: no probe hypothesis. -/
-theorem dSafe_kernels_real (be : Bool) (k : List Iter × (List Nat → Nat)) (hk : k ∈ kernels16)
+theorem dSafe_kernels_real (be : Bool) (h : List Nat → Nat) (k : List Iter × (List Nat → Nat))
+    (hk : k ∈ kernels16 h)
     (choose : List Nat → Iter) (hc : ∀ us, need 16 12 false ≤ us.length → choose us ∈ k.1)
     (ek : List Nat → Nat) (hek : ∀ us, ek us < 23) (hcl : CleanChoice (need 16 12 false) choose ek)
     (fuel : Nat) (xs : List Nat) (hu : U16 xs) (cap : Nat) :
@@ -49,6 +50,6 @@ theorem dSafe_kernels_real (be : Bool) (k : List Iter × (List Nat → Nat)) (hk
       (ReplacementRest.cwe (realProbe be)) xs cap).hi ≤ cap ∧
     (ReplacementRest.dSafe (vk (need 16 12 false) choose ek (realProbe be) fuel) k.2
       (ReplacementRest.cwe (realProbe be)) xs cap).outp ≤ cap :=
-  dSafe_kernels k hk choose hc ek hek hcl _ (probeOK_real be) fuel xs hu cap
+  dSafe_kernels h k hk choose hc ek hek hcl _ (probeOK_real be) fuel xs hu cap
 
 end SafetyMargins.ReplacementProbe

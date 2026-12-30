@@ -5,8 +5,9 @@ The length functions: the shared part.
 
 The safety theorems size the output buffer as `L (xs.map w)`, the sum of a
 per-unit weight `w` over the input. simdutf documents the result of the
-ordinary length functions as implementation defined on invalid input
-(include/simdutf/implementation.h@0c96a1cb:2064-2065). `Lengths*.lean` prove, for the
+ordinary length functions as implementation defined on invalid input, and
+the ones from UTF-8 and to UTF-8 from UTF-16 as a safe buffer size there
+(include/simdutf/implementation.h:2070-2072, :3448-3450). `Lengths*.lean` prove, for the
 scalar code and for every SIMD kernel, which value each one returns on every
 input of its type (bytes, 16-bit units, 32-bit units), valid or not.
 

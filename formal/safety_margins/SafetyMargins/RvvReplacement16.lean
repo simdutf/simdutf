@@ -26,7 +26,7 @@ differ only in how the loaded lanes and `src[0]`, `src[1]` are swapped
   the unit at it is unpaired (`Replacement.UnpairedAt`), and `output_count`
   is the standard length of the units before it.
 * `rvvLen pickL`: the rvv `utf8_length_from_utf16`
-  (src/rvv/rvv_length_from.inl.cpp@0c96a1cb:86-103), `LengthsRvv.rvvSum`;
+  (src/rvv/rvv_length_from.inl.cpp:97-125), `LengthsRvv.rvvSum`;
   `SLSpec'_rvv` (indeed `SLSpec`, `LengthsRvv.rvv_lengths`).
 * End to end: `replSafe_rvv` (`convert_utf16_to_utf8_with_replacement_safe`,
   src/implementation.cpp:2500-2526) and `dSafe_rvv`
@@ -408,7 +408,7 @@ theorem rvvVK_spec (pick : Nat → Nat) : ReplacementLengths.VKSpec' (rvvVK pick
 
 /-! ## The length function and the `_safe` drivers -/
 
-/-- The rvv `utf8_length_from_utf16` (src/rvv/rvv_length_from.inl.cpp@0c96a1cb:86-103,
+/-- The rvv `utf8_length_from_utf16` (src/rvv/rvv_length_from.inl.cpp:97-125,
 reached through src/implementation.cpp:2428-2434 and
 src/rvv/rvv_length_from.inl.cpp:127-138), `vl = vsetvl_e16m8(len)` chosen by `pickL`. -/
 def rvvLen (pickL : Nat → Nat) (ys : List Nat) : Nat :=

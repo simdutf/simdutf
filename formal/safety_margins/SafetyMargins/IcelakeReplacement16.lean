@@ -39,7 +39,7 @@ Results: `loop_spec` (exact output count `2·carry + out = L` of the consumed
 units; on a stop, the consumed units pass the surrogate check and do not end
 high); `iceVK_spec : VKSpec' (iceVK probe)`, `iceFull_dspec`; end to end
 `replSafe_icelake`, and `dSafe_icelake` with the icelake length function
-`LengthsIcelake.ice8of16`.
+`LengthsIcelake.ice8of16`, whose long inputs are cut anywhere (`LengthsTail.cut`).
 -/
 namespace SafetyMargins.IcelakeReplacement16
 open SafetyMargins SafetyMargins.Replacement SafetyMargins.ReplacementMore
@@ -574,13 +574,13 @@ theorem replSafe_icelake (kprobe probe : List Nat → Nat → Bool)
 on icelake: stores and `output_count` within `utf8_len`. No hypothesis but
 `ProbeOK`. -/
 theorem dSafe_icelake (kprobe : List Nat → Nat → Bool) (hpr : ProbeOK kprobe)
-    (probe : List Nat → Nat → Bool) (xs : List Nat) (hu : U16 xs) (cap : Nat) :
-    (ReplacementRest.dSafe (iceVK kprobe) LengthsIcelake.ice8of16
+    (probe : List Nat → Nat → Bool) (h : List Nat → Nat) (xs : List Nat) (hu : U16 xs) (cap : Nat) :
+    (ReplacementRest.dSafe (iceVK kprobe) (LengthsTail.cut h LengthsIcelake.ice8of16)
       (ReplacementRest.cwe probe) xs cap).hi ≤ cap ∧
-    (ReplacementRest.dSafe (iceVK kprobe) LengthsIcelake.ice8of16
+    (ReplacementRest.dSafe (iceVK kprobe) (LengthsTail.cut h LengthsIcelake.ice8of16)
       (ReplacementRest.cwe probe) xs cap).outp ≤ cap := by
-  have h := dSafe_spec' _ _ _ (iceVK_spec kprobe hpr) SLSpec'_icelake
+  have o := dSafe_spec' _ _ _ (iceVK_spec kprobe hpr) (SLSpec'_icelake h)
     (ReplacementRest.cwe_spec probe) xs cap hu
-  exact ⟨h.1, h.2.1⟩
+  exact ⟨o.1, o.2.1⟩
 
 end SafetyMargins.IcelakeReplacement16

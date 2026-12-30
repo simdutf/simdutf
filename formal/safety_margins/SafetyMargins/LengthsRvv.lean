@@ -8,18 +8,20 @@ whose iteration adds, for the `vl` units it loads, `vcpop` of one or two
 masks and possibly `vl` (`rvvSum`): the sum over the input of a per-unit
 term (`rvvSum_eq`), which `rvv_terms` equates with the weight.
 
-| model | C++ (src/rvv/rvv_length_from.inl.cpp@0c96a1cb) | weight |
+| model | C++ (src/rvv/rvv_length_from.inl.cpp) | weight |
 |---|---|---|
-| `rvvSum pick rvvC8` | `utf32_length_from_utf8` (:28-38), also `count_utf8` (:14-17), `latin1_length_from_utf8` (:21-24) | `w01` |
-| `rvvSum pick rvvC16` | `rvv_utf32_length_from_utf16` (:42-56), `utf32_length_from_utf16le/be`, `count_utf16le/be` (:2-10, :58-69) | `w32` |
-| `scL1` start `len` | `utf8_length_from_latin1` (:73-82) | `wL8` |
-| `rvvSum pick rvv8of16` | `rvv_utf8_length_from_utf16` (:86-103), le/be (:105-116) | `w8` |
-| `rvvSum pick sc8of32` | `utf8_length_from_utf32` (:120-133) | `w8of32` |
-| `rvvSum pick rvv16of8` | `utf16_length_from_utf8` (:137-149) | `w16` |
-| `rvvSum pick sc16of32` | `utf16_length_from_utf32` (:153-163) | `w16of32` |
+| `rvvSum pick rvvC8` | `rvv_utf32_length_from_utf8` (:2-12): `count_utf8` (:14-17), `latin1_length_from_utf8` (:21-24), `utf32_length_from_utf8` (:28-31) | `w01` |
+| `rvvSum pick rvvC16` | `rvv_utf32_length_from_utf16` (:35-55): `count_utf16le/be` (:57-68), `utf32_length_from_utf16le/be` (:72-80) | `w32` |
+| `scL1` start `len` | `utf8_length_from_latin1` (:84-93) | `wL8` |
+| `rvvSum pick rvv8of16` | `rvv_utf8_length_from_utf16` (:97-125), le/be (:127-138) | `w8` |
+| `rvvSum pick sc8of32` | `utf8_length_from_utf32` (:142-155) | `w8of32` |
+| `rvvSum pick rvv16of8` | `utf16_length_from_utf8` (:159-171) | `w16` |
+| `rvvSum pick sc16of32` | `utf16_length_from_utf32` (:175-185) | `w16of32` |
 
-The byte flip of the big-endian variants (`simdutf_byteflip`) is applied to
-the loaded lanes; the theorems are on the units after it.
+With the Zvbb extension the big-endian variants apply `simdutf_byteflip` to
+the loaded lanes, and the theorems are on the units after it. Without it
+(`simdutf_ByteFlip::V`) they test the lanes as loaded, with other masks:
+`rvvC16V` and `rvv8of16V`, on the units before the swap (`rvv_lengths_V`).
 -/
 namespace SafetyMargins.LengthsRvv
 open SafetyMargins SafetyMargins.ReplacementMore SafetyMargins.RvvExact SafetyMargins.Lengths
@@ -48,16 +50,16 @@ theorem rvvSum_eq (pick : Nat → Nat) (f : Nat → Nat) :
     · have hv : 1 ≤ vlOf pick ys.length := by unfold vlOf; omega
       rw [ih _ (by simp; omega), ← L_append, ← List.map_append, List.take_append_drop]
 
-/-- `count += vcpop(vmsgt(v, -65))` (:34-35). -/
+/-- `count += vcpop(vmsgt(v, -65))` (:8-9). -/
 def rvvC8 (b : Nat) : Nat := ind (gtm65 b)
-/-- `count += vcpop(vmor(v > 0xDFFF, v < 0xDC00))` (:50-53). -/
+/-- `count += vcpop(vmor(v > 0xDFFF, v < 0xDC00))` (:48-52). -/
 def rvvC16 (u : Nat) : Nat := ind (nirLo u)
-/-- `count += vl + vcpop(m234) + vcpop(m34 & notSur)` (:94-100). -/
+/-- `count += vl + vcpop(m234) + vcpop(m34 & notSur)` (:115-122). -/
 def rvv8of16 (u : Nat) : Nat :=
   1 + ind (decide (u > 0x7F)) + ind (decide (u > 0x7FF) && decide (u < 0xD800 ∨ u > 0xDFFF))
-/-- `count += vcpop(v > -65) + vcpop(v >u 0b11101111)` (:143-146). -/
+/-- `count += vcpop(v > -65) + vcpop(v >u 0b11101111)` (:165-168). -/
 def rvv16of8 (b : Nat) : Nat := ind (gtm65 b) + ind (decide (b > 0xEF))
-/-- `count = len`, `count += vcpop(v < 0)` (:75-79). -/
+/-- `count = len`, `count += vcpop(v < 0)` (:86-91). -/
 def rvvL1 (b : Nat) : Nat := 1 + ind (decide (i8 b < 0))
 
 def rvvByteOK (b : Nat) : Bool := rvvC8 b == w01 b && rvv16of8 b == w16 b && rvvL1 b == wL8 b
@@ -78,7 +80,7 @@ theorem rvv_u16 (u : Nat) (h : u < 65536) : rvvC16 u = w32 u ∧ rvv8of16 u = w8
   simp only [rvvU16OK, Bool.and_eq_true, beq_iff_eq] at this
   exact this
 
-/-- `utf8_length_from_latin1` starts from `count = len` (:75). -/
+/-- `utf8_length_from_latin1` starts from `count = len` (:86). -/
 def rvvLatin1 (pick : Nat → Nat) (xs : List Nat) : Nat :=
   xs.length + rvvSum pick (fun b => ind (decide (i8 b < 0))) xs.length xs
 
@@ -100,5 +102,36 @@ theorem rvv_lengths (pick : Nat → Nat) (xs : List Nat) :
   · rw [r]; exact L_map_congr _ _ _ (fun u h => (rvv_u16 u (hu u h)).2)
   · rw [r]; exact L_map_congr _ _ _ (fun u _ => sc8of32_eq u)
   · rw [r]; exact L_map_congr _ _ _ (fun u _ => sc16of32_eq u)
+
+/-! ## The big-endian variants without Zvbb -/
+
+/-- The unit as loaded: its two bytes in the other order. -/
+def swap16 (u : Nat) : Nat := 256 * (u % 256) + u / 256
+
+/-- `count += vcpop((v & 0x00FC) != 0x00DC)` (:43-45, :52). -/
+def rvvC16V (v : Nat) : Nat := ind (v &&& 0x00FC != 0x00DC)
+/-- `count += vl + vcpop((v & 0x80FF) != 0) + vcpop(high_group != 0 & high_group != 0x00D8)`,
+`high_group = v & 0x00F8` (:107-112, :122). -/
+def rvv8of16V (v : Nat) : Nat :=
+  1 + ind (v &&& 0x80FF != 0) + ind (v &&& 0x00F8 != 0 && v &&& 0x00F8 != 0x00D8)
+
+theorem rvvV_all : (List.range 65536).all (fun u => rvvC16V (swap16 u) == w32 u &&
+    rvv8of16V (swap16 u) == w8 u) = true := by decide +kernel
+
+theorem rvvV_unit (u : Nat) (h : u < 65536) : rvvC16V (swap16 u) = w32 u ∧ rvv8of16V (swap16 u) = w8 u := by
+  have := List.all_eq_true.mp rvvV_all u (List.mem_range.mpr h)
+  simp only [Bool.and_eq_true, beq_iff_eq] at this
+  exact this
+
+/-- **On the units as loaded, they count what the other variants count on the
+units after the swap.** -/
+theorem rvv_lengths_V (pick : Nat → Nat) (xs : List Nat) (hu : U16 xs) :
+    rvvSum pick rvvC16V xs.length (xs.map swap16) = L (xs.map w32) ∧
+    rvvSum pick rvv8of16V xs.length (xs.map swap16) = L (xs.map w8) := by
+  constructor
+  · rw [rvvSum_eq pick _ _ _ (by simp), List.map_map]
+    exact L_map_congr _ _ _ (fun u h => (rvvV_unit u (hu u h)).1)
+  · rw [rvvSum_eq pick _ _ _ (by simp), List.map_map]
+    exact L_map_congr _ _ _ (fun u h => (rvvV_unit u (hu u h)).2)
 
 end SafetyMargins.LengthsRvv

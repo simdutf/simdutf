@@ -53,6 +53,7 @@ of the replacement files) use `decide +kernel`, checked by the Lean kernel.
 | `SafetyMargins/ValidatorSound.lean` | the SIMD UTF-8 validator accepts exactly valid UTF-8; the bulk kernel's results and errors (§7) |
 | `SafetyMargins/ShortValidate.lean`, `CarriedChecker.lean`, `ValidateLong.lean`, `RunValidator.lean`, `IcelakeShortValidate.lean`, `RvvValidate.lean` | the parts of `validate_utf8` that run on fewer than 256 bytes accept only valid UTF-8 (§8) |
 | `SafetyMargins/ValidateUtf8.lean` | `validate_utf8` on fewer than 256 bytes and `validate_utf8_with_counts` with its short path, per kernel (§8) |
+| `SafetyMargins/ValidateComplete.lean` | the same `validate_utf8` accept all valid UTF-8, so they decide validity (`validate_utf8_iff`, §8) |
 | `SafetyMargins/RvvExact.lean` | every rvv kernel, on its lane values (§7) |
 | `SafetyMargins/ValidMargin.lean` | `convert_valid` as the headers run it, on a fixed margin: stores and loads end to end on valid input, and valid inputs on which one less fails (§4) |
 | `check_citations.py` | checks that every C++ `file:line` cited in the Lean files exists, and that every cited loop test is a loop; `file@commit:line` cites an older version (§6) |
@@ -61,7 +62,7 @@ of the replacement files) use `decide +kernel`, checked by the Lean kernel.
 | `SafetyMargins/ReplacementClose.lean` | the contracts of the conversions with replacement discharged for the generic kernels; the `_safe` entry points `convert_utf16_to_utf8_safe` and `convert_latin1_to_utf8_safe` (§8) |
 | `SafetyMargins/LoadsRest.lean` | the loads of the rvv kernels, the validators, the backward scans and the replacement drivers (§8) |
 | `SafetyMargins/IcelakeMask.lean`, `IcelakeUtf8.lean`, `IcelakeUtf8Fixed.lean` | the icelake UTF-8 → UTF-16 / UTF-32 / Latin-1 decoders at the level of 64-byte blocks and masks: every store within the length function, every load within the input (§8) |
-| `SafetyMargins/Lengths*.lean` | every ordinary length function, scalar and on every kernel, returns the per-unit sum on every input, except an over-estimate of the modelled arm64 `utf8_length_from_utf16` on ill-formed input; several model an older version of the C++ (§6, §8) |
+| `SafetyMargins/Lengths*.lean` | every ordinary length function, scalar and on every kernel, returns the per-unit sum on every input (§8) |
 | `SafetyMargins/ReplacementLengths.lean` | the replacement and `_safe` entry points of the generic kernels with each kernel's own length function: no length hypothesis left (§8) |
 | `SafetyMargins/GenericUtf8.lean` | the generic validating UTF-8 decoders (UTF-16, UTF-32, Latin-1; plain and `_with_errors`) end to end: loop, error exits, rewind and tails, every store and load, on every input and every generic target (§9) |
 | `SafetyMargins/ReplacementProbe.lean` | the ASCII probe of the scalar UTF-16 → UTF-8 tail is sound (`ProbeOK`); the generic `_safe` theorems without that hypothesis (§9) |
@@ -453,23 +454,9 @@ Every loop now uses its optimal margin, for each target.
 
 - **What the proofs describe.** The models transcribe the C++ of this
   repository after the merge of v9.6.0, and of #1229, #1230 and #1231 for the
-  conversions with replacement, except the length functions listed next. Nothing checks this automatically when the C++ changes: see
-  `AGENTS.md` at the root of the repository.
-- **Length functions not re-transcribed.** Several length functions were
-  rewritten after their models were made: in src/arm64/implementation.cpp,
-  src/arm64/arm_convert_utf16_to_utf8.cpp, src/generic/utf8.h,
-  src/rvv/rvv_length_from.inl.cpp,
-  and the icelake, haswell and westmere implementation.cpp. `Lengths*.lean` (and the parts of `ReplacementMore`,
-  `RvvExact` and `RvvReplacement16` about these functions) then cite the version
-  they model as `file@0c96a1cb:line`. The lsx and lasx
-  `utf16_length_from_utf32` were rewritten later (#1143) and are cited as
-  `file@8b50f576:line`. Those theorems say nothing about the
-  current code. The loop theorems do not use them: they bound the stores by
-  `L`, the per-unit sum. The theorems that put each kernel's own length
-  function in the conversions with replacement and the `_safe` entry points
-  (`ReplacementLengths`, `RvvReplacement16`, and the icelake ones that use
-  `ice8of16`) do use them, so for a rewritten length function they hold only
-  if it still returns the same sum. The test suite checks that; Lean does not.
+  conversions with replacement and the length functions. Nothing checks this
+  automatically when the C++ changes: see `AGENTS.md` at the root of the
+  repository.
 - **Path tables.** Lean does not parse C++. Every table is a transcription,
   as is the reading that the kernels index the lookup tables the way
   `TableFacts` and `table_step` describe. A missed path would be a missed
@@ -645,11 +632,13 @@ drivers on the generic kernels, and the remaining loads.
   whatever the order and the overlaps of the loads, an input is valid when
   every byte passes the check against the three bytes before it and nothing
   is pending at the end (`cover`). `cntV_spec2`: `validate_utf8_with_counts`
-  with its short path (`validate_short`, `count_short`) meets `VSpec2`. Only
-  soundness is proved for `validate_utf8`, not that it accepts all valid
-  input, and nothing is said about it from 256 bytes on, except for
-  `validate_long` and, on arm64 and westmere, `utf8_run_validator`
-  (`longF_sound`, `runVB_sound`, any length).
+  with its short path (`validate_short`, `count_short`) meets `VSpec2`. The
+  converse is in `ValidateComplete.lean`: `validate_utf8` accepts all valid
+  UTF-8, so on fewer than 256 bytes, the empty input included, it returns true
+  exactly on valid UTF-8 on every kernel (`validate_utf8_iff`). From 256 bytes
+  on, both directions are proved only for `validate_long` (`longF_sound`,
+  `longF_complete`) and, on arm64 and westmere, `utf8_run_validator`
+  (`runVB_sound`, `runVB_complete`).
 - **Loads (`LoadsRest.lean`).** The rvv loops (`rvv_all`, with the
   look-ahead of the UTF-8 loops tight, `rvv_utf8_tight`), the backward scans
   (`walk_errors`, `walk_counts`, `rewind_convert_in`), the validators
@@ -658,26 +647,25 @@ drivers on the generic kernels, and the remaining loads.
   drivers (`culCalls_in` for every list of offsets, `rec_in`, `tr_calls_in`,
   `count_short_in`, `repl_len_in`,
   `chunk_in`, `latin1_safe_in`) read only inside the input.
-- **Length functions (`Lengths.lean`, `LengthsGeneric.lean`,
-  `LengthsArch.lean`, `LengthsIcelake.lean`, `LengthsRvv.lean`,
-  `LengthsNeon.lean`, `LengthsSpec.lean`).** The documentation calls the
-  result of a length function on ill-formed input implementation defined.
-  These theorems are about the versions their files cite (§6).
+- **Length functions (`Lengths.lean`, `LengthsTail.lean`,
+  `LengthsGeneric.lean`, `LengthsArch.lean`, `LengthsArm.lean`,
+  `LengthsIcelake.lean`, `LengthsRvv.lean`, `LengthsNeon.lean`,
+  `LengthsSpec.lean`).** The documentation calls the result of a length
+  function on ill-formed input implementation defined.
   Every ordinary length function, scalar, generic and per-kernel (westmere,
   haswell, icelake, arm64, ppc64, lsx, lasx, rvv for every `vl`), returns the
   per-unit sum `L (xs.map w)` on every input (`LengthsSpec.lengths_all`,
   `Lengths.scalar_lengths`, `LengthsRvv.rvv_lengths`), with the lane counters
   at their real widths and their flushes (no overflow), and arm64's
-  `neon_counter` sums the generic counts (`LengthsNeon.neon_counts`). One
-  exception, an over-estimate on ill-formed input (`exception_ge`): the
-  modelled arm64 `utf8_length_from_utf16` (since rewritten) adds 2 when the length is a multiple of 16,
-  at least 32, and the last unit is a high surrogate (`arm8of16_eq`,
-  src/arm64/arm_convert_utf16_to_utf8.cpp at 0c96a1cb, :635-637). A larger
-  buffer is safe, so the store theorems hold for buffers sized by any of them.
-- **No length hypothesis (`ReplacementLengths.lean`).** `SLSpec` is false
-  for the modelled arm64 function; the drivers need it only on prefixes with no
-  unpaired surrogate (`SLSpec'`), which holds for every kernel, since the
-  vector kernels report the first unpaired surrogate (`VKSpec'`).
+  `neon_counter` sums the generic counts (`LengthsNeon.neon_counts`).
+  `LengthsTail.lean` has the parts that kernels share: the last register
+  (`load_tail_sum`), inputs shorter than a register (`swarTail_eq`, on the bits
+  of the 64-bit words, in both byte orders), and the cut of long inputs at a
+  64-byte boundary (`aligned_split::sum`): the sum does not depend on where the
+  cut is (`LengthsSpec.lengths_split`).
+- **No length hypothesis (`ReplacementLengths.lean`).** The drivers need the
+  length function only on prefixes with no unpaired surrogate (`SLSpec'`),
+  since the vector kernels report the first unpaired surrogate (`VKSpec'`).
   `replSafe_kernels`, `dSafe_kernels`, `convertRepl_kernels` and
   `trRun_kernels` instantiate each generic kernel with its own length
   function and, for UTF-8 → UTF-16, its own validators.

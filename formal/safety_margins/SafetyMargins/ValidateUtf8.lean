@@ -24,8 +24,9 @@ It is proved here for the validators as each kernel runs them:
   bytes.
 * `RvvValidate`: `rvv_count_valid_utf8` and the scalar validation of the rest.
 
-Only soundness is proved: that the validators accept all valid input is not
-needed (the driver then asks `validate_utf8_with_counts`), and is tested.
+Only soundness is proved here, which is all the driver needs (when it rejects,
+the driver asks `validate_utf8_with_counts`). `ValidateComplete` proves that
+the validators also accept all valid input.
 Read from the C++: the transcriptions; that `prev<k>` and the loads at `p - k`
 give the bytes before each lane; that the ASCII tests are sign-bit tests.
 -/
@@ -129,7 +130,7 @@ theorem cntF_eq (q : Nat → Bool) {w : Nat} (h1 : 1 ≤ w) {bs : List Nat} (hw 
     · rw [List.drop_drop, show bs.length - w + (pos + w - bs.length) = pos by omega]
 
 /-- `count_short`; below one register, `swar_tail` counts the same two kinds of
-bytes with 64-bit words (:16-21, read from the C++). -/
+bytes with 64-bit words (:16-21; `LengthsTail.swarTail_eq` is about its model). -/
 def countShort (q : Nat → Bool) (w : Nat) (bs : List Nat) : Nat :=
   if bs.length < w then bs.countP q else cntF q w bs (bs.length + 1) 0
 

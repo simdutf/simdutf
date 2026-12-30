@@ -24,7 +24,8 @@ The icelake validator depends on the address of its input
 to call of the driver (`input + pos`). `iceVA addr` is the validator called
 with any misalignment chosen as a function of the remaining input; its
 contract holds pointwise (`iceVA_spec2`), so the theorems below hold for
-every buffer address.
+every buffer address. `h` is where the length functions cut a long input
+(`LengthsTail.cut`), which also depends on the address.
 
 Here `dSafe_icelake` is stated with the C++ probe, so that no hypothesis on
 the vector code is left for the `_safe` UTF-16 → UTF-8 entry points on icelake
@@ -37,12 +38,12 @@ open SafetyMargins SafetyMargins.Replacement SafetyMargins.ReplacementMore
 
 /-- **`convert_utf16_to_utf8_safe_with_details` on icelake**
 (src/implementation.cpp:2034-2097). -/
-theorem dSafe_icelake_real (be be' : Bool) (xs : List Nat) (hu : U16 xs) (cap : Nat) :
-    (ReplacementRest.dSafe (IcelakeReplacement16.iceVK (realProbe be)) LengthsIcelake.ice8of16
+theorem dSafe_icelake_real (be be' : Bool) (h : List Nat → Nat) (xs : List Nat) (hu : U16 xs) (cap : Nat) :
+    (ReplacementRest.dSafe (IcelakeReplacement16.iceVK (realProbe be)) (LengthsTail.cut h LengthsIcelake.ice8of16)
       (ReplacementRest.cwe (realProbe be')) xs cap).hi ≤ cap ∧
-    (ReplacementRest.dSafe (IcelakeReplacement16.iceVK (realProbe be)) LengthsIcelake.ice8of16
+    (ReplacementRest.dSafe (IcelakeReplacement16.iceVK (realProbe be)) (LengthsTail.cut h LengthsIcelake.ice8of16)
       (ReplacementRest.cwe (realProbe be')) xs cap).outp ≤ cap :=
-  IcelakeReplacement16.dSafe_icelake _ (probeOK_real be) _ xs hu cap
+  IcelakeReplacement16.dSafe_icelake _ (probeOK_real be) _ h xs hu cap
 
 /-- The icelake validator with the misalignment of each call given by `addr`. -/
 def iceVA (addr : List Nat → Nat) (ys : List Nat) : ReplacementMore.VRes :=
@@ -59,21 +60,21 @@ theorem iceVA_spec2 (addr : List Nat → Nat) : ReplacementRest.VSpec2 (iceVA ad
 `utf16_length_from_utf8_with_replacement`: the returned count is that
 length and every store is inside it, on every byte input, for every buffer
 address. -/
-theorem convertRepl_icelake (addr : List Nat → Nat) (xs : List Nat) (hb : Bytes xs) :
+theorem convertRepl_icelake (addr h : List Nat → Nat) (xs : List Nat) (hb : Bytes xs) :
     (ReplacementRest.convertRepl IcelakeReplacement.iceK (iceVA addr) ShortValidate.iceVB IcelakeReplacement.iceCV
-      LengthsIcelake.ice16of8 xs).1 = ReplacementMore.lenRepl (iceVA addr) xs ∧
+      (LengthsTail.cut h LengthsIcelake.ice16of8) xs).1 = ReplacementMore.lenRepl (iceVA addr) xs ∧
     (ReplacementRest.convertRepl IcelakeReplacement.iceK (iceVA addr) ShortValidate.iceVB IcelakeReplacement.iceCV
-      LengthsIcelake.ice16of8 xs).2 ≤ ReplacementMore.lenRepl (iceVA addr) xs := by
+      (LengthsTail.cut h LengthsIcelake.ice16of8) xs).2 ≤ ReplacementMore.lenRepl (iceVA addr) xs := by
   rw [ReplacementMore.lenRepl_eq _ (iceVA_spec2 addr).1 xs hb]
   exact ReplacementRest.convertRepl_safe _ _ _ _ _ IcelakeReplacement.iceK_bspec (iceVA_spec2 addr) ValidateUtf8.iceVB_spec
-    IcelakeReplacement.iceCV_cvspec LengthsSpec.ULSpec_icelake xs hb
+    IcelakeReplacement.iceCV_cvspec (LengthsSpec.ULSpec_icelake h) xs hb
 
 /-- **`transcode_utf8_to_utf16_with_replacement<endian>` on icelake**
 (src/utf8_to_utf16_with_replacement.inl.h:125-196). -/
-theorem trRun_icelake (addr : List Nat → Nat) (xs : List Nat) (hb : Bytes xs) :
-    ∃ w h, ReplacementRest.trRun IcelakeReplacement.iceK (iceVA addr) ShortValidate.iceVB IcelakeReplacement.iceCV
-      LengthsIcelake.ice16of8 xs = some (w, h) ∧ w = count xs ∧ h ≤ count xs :=
+theorem trRun_icelake (addr h : List Nat → Nat) (xs : List Nat) (hb : Bytes xs) :
+    ∃ w hi, ReplacementRest.trRun IcelakeReplacement.iceK (iceVA addr) ShortValidate.iceVB IcelakeReplacement.iceCV
+      (LengthsTail.cut h LengthsIcelake.ice16of8) xs = some (w, hi) ∧ w = count xs ∧ hi ≤ count xs :=
   ReplacementRest.trRun_safe _ _ _ _ _ IcelakeReplacement.iceK_bspec (iceVA_spec2 addr) ValidateUtf8.iceVB_spec
-    IcelakeReplacement.iceCV_cvspec LengthsSpec.ULSpec_icelake xs hb
+    IcelakeReplacement.iceCV_cvspec (LengthsSpec.ULSpec_icelake h) xs hb
 
 end SafetyMargins.ReplacementAll
