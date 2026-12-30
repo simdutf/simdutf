@@ -25,8 +25,8 @@ units before a `SURROGATE` the kernel reported
   include/simdutf/scalar/utf16_to_utf8/utf16_to_utf8.h:116-124).
 * `dLoop_safe'`, `dSafe_spec'`: `ReplacementRest.dLoop_safe` with these two.
 
-End to end, with the length function each kernel runs
-(`LengthsSpec` table): `replSafe_kernels` and `dSafe_kernels`
+End to end, with the driver and the length function each kernel runs
+(`kernels16Repl`, `LengthsSpec` table): `replSafe_kernels` and `dSafe_kernels`
 (`convert_utf16_to_utf8_with_replacement_safe`,
 `convert_utf16_to_utf8_safe_with_details`, westmere, haswell, arm64, ppc64,
 lsx, lasx), and `convertRepl_kernels`, `trRun_kernels` (UTF-8 → UTF-16 with
@@ -380,24 +380,45 @@ theorem kernels16_ok (h : List Nat → Nat) : ∀ k ∈ kernels16 h, TableOK (ne
   · exact ⟨t5, SLSpec'_bytemask 8 (by decide) (by decide)⟩
   · exact ⟨t6, SLSpec'_bytemask 16 (by decide) (by decide)⟩
 
+/-- The UTF-16 → UTF-8 conversion with replacement of the same six kernels:
+`(short, path table)`. `short` is true where the kernel calls
+`convert_with_replacement_short_or_via`, which converts fewer than 28 units
+without the vector kernel (src/westmere/implementation.cpp:1259,
+src/haswell/implementation.cpp:1240, src/arm64/implementation.cpp:1325), and false
+where it calls `convert_with_replacement_via` (src/ppc64/implementation.cpp:810,
+src/lsx/implementation.cpp:1167, src/lasx/implementation.cpp:1285). -/
+def kernels16Repl : List (Bool × List Iter) :=
+  [(true, Arch.Westmere.utf16to8),
+   (true, Arch.Haswell.utf16to8),
+   (true, Arch.Arm64.utf16to8),
+   (false, Arch.Ppc64.utf16to8),
+   (false, Kernels.utf16to8_lsx),
+   (false, Arch.Lasx.utf16to8)]
+
+theorem kernels16Repl_ok : ∀ k ∈ kernels16Repl, TableOK (need 16 12 false) k.2 := by
+  intro k hk
+  obtain ⟨t1, t2, t3, t4, t5, t6⟩ := tables_ok
+  simp only [kernels16Repl, List.mem_cons, List.mem_nil_iff, or_false] at hk
+  rcases hk with rfl | rfl | rfl | rfl | rfl | rfl <;> assumption
+
 /-- **`convert_utf16_to_utf8_with_replacement_safe`
 (src/implementation.cpp:2500-2526) on westmere, haswell, arm64, ppc64, lsx and
 lasx, from the entry point, on every input of 16-bit units and every
-`utf8_len`**: every store ends inside `utf8_len` and so does `output_count`;
+`utf8_len`**, each with the driver that it calls (`kernels16Repl`): every store ends inside `utf8_len` and so does `output_count`;
 the error is `SUCCESS` when the whole input is consumed, else
 `OUTPUT_BUFFER_TOO_SMALL`. The driver does not call `utf8_length_from_utf16`,
 so its contract is not used, nor are `CleanChoice` and `ProbeOK`; the model
 hypotheses are `choose` into the table and `ek` inside the input. -/
-theorem replSafe_kernels (h : List Nat → Nat) (k : List Iter × (List Nat → Nat)) (hk : k ∈ kernels16 h)
-    (choose : List Nat → Iter) (hc : ∀ us, need 16 12 false ≤ us.length → choose us ∈ k.1)
+theorem replSafe_kernels (k : Bool × List Iter) (hk : k ∈ kernels16Repl)
+    (choose : List Nat → Iter) (hc : ∀ us, need 16 12 false ≤ us.length → choose us ∈ k.2)
     (ek : List Nat → Nat) (hek : ∀ us, ek us < 23)
-    (short : Bool) (ok : List Nat → Bool) (probe : List Nat → Nat → Bool) (fuel : Nat)
+    (ok : List Nat → Bool) (probe : List Nat → Nat → Bool) (fuel : Nat)
     (xs : List Nat) (hu : U16 xs) (cap : Nat) :
-    let r := ReplacementRest.replSafe (ReplacementRest.replKernel short ok probe
+    let r := ReplacementRest.replSafe (ReplacementRest.replKernel k.1 ok probe
       (vkFull (need 16 12 false) choose ek probe fuel)) probe xs cap
     r.hi ≤ cap ∧ r.outp ≤ cap ∧
       ((r.err = 0 ∧ r.inp = xs.length) ∨ (r.err = 2 ∧ r.inp < xs.length)) :=
-  replSafe_generic _ _ (kernels16_ok h k hk).1 choose hc ek (ek_inside ek hek) short ok probe fuel
+  replSafe_generic _ _ (kernels16Repl_ok k hk) choose hc ek (ek_inside ek hek) k.1 ok probe fuel
     xs hu cap
 
 /-- **`convert_utf16_to_utf8_safe_with_details`** (src/implementation.cpp:2034-2097),

@@ -671,7 +671,9 @@ drivers on the generic kernels, and the remaining loads.
   since the vector kernels report the first unpaired surrogate (`VKSpec'`).
   `replSafe_kernels`, `dSafe_kernels`, `convertRepl_kernels` and
   `trRun_kernels` instantiate each generic kernel with its own length
-  function and, for UTF-8 → UTF-16, its own validators.
+  function and, for UTF-8 → UTF-16, its own validators. `replSafe_kernels`
+  needs no length function; it takes the driver that each kernel calls, with
+  or without the conversion of short inputs (`kernels16Repl`).
 - **Ice Lake UTF-8 decoders (`IcelakeMask.lean`, `IcelakeUtf8.lean`,
   `IcelakeUtf8Fixed.lean`).** `process_block_utf8_to_utf16`, the fixed-length
   UTF-32 decoders and both Latin-1 kernels transcribed on 64-byte blocks and

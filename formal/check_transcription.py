@@ -10,8 +10,9 @@ line cited in formal/safety_margins (as check_citations.py finds them), those
 of LINEAR_TIME below for formal/linear_time, and everything in src/ and
 include/ that they use, directly or not. An expression does not name the
 operators and the conversions that it calls: all those of a class that is used
-count as used. A definition of another kernel does not. The fingerprint covers the tokens, not the comments, the
-layout or the position in the file.
+count as used. A definition of another kernel does not. The fingerprint covers
+the tokens and the conditions (#if) around the definition, not the comments,
+the layout or the position in the file. The #include lines are not checked.
 
 A failure does not mean that a proof is wrong, and a success does not mean that
 a model is right: somebody compared them. After a failure, compare the models
@@ -205,11 +206,12 @@ def opens_scope(item):
 
 def definitions(path):
     """The definitions of a file, in order."""
-    # A scope is (name, its Definition if it is a class).
+    # A scope is (name, its Definition if it is a class). A condition is
+    # (scopes and depth before it, the directives up to the current branch).
     toks = tokens(open(os.path.join(ROOT, path), encoding='utf-8').read())
     out, item = [], []
     scopes, depth = (), 0  # classes and namespaces; brackets of the item
-    conditions = []
+    conditions, guard = [], []  # guard: around the start of the item
 
     def close(body):
         nonlocal item
@@ -219,23 +221,30 @@ def definitions(path):
             if owner and '(' not in words[:words.index('=')
                                           if '=' in words else None] and not (
                     {'static', 'using', 'enum', 'typedef'} & set(words)):
-                owner.add(item)
+                owner.add(item + guard)
                 body = False
             out.append(Definition(path, item_name(item) or '?', item, body,
                                   [s[0] for s in scopes]))
+            out[-1].add(guard)
         item = []
 
     for k, t in enumerate(toks):
         kind, text = t[0], t[1]
+        if not item:
+            guard = [d for c in conditions for d in c[2]]
         if kind == '#':
             word = text.split(' ')[0] if text else ''
             if word == 'define':
+                if k and toks[k - 1][:2] == ('#', 'ifndef' + text[6:]):
+                    conditions[-1][2].clear()  # an include guard
                 d = Definition(path, text.split(' ')[1], [t], True, [])
+                d.add([d for c in conditions for d in c[2]])
                 out.append(d)
             elif word in ('if', 'ifdef', 'ifndef'):
-                conditions.append((scopes, depth))
+                conditions.append((scopes, depth, [t]))
             elif word in ('else', 'elif'):
-                scopes, depth = conditions[-1]
+                scopes, depth = conditions[-1][:2]
+                conditions[-1][2].append(t)
             elif word == 'endif':
                 conditions.pop()
             if item and word != 'define':
@@ -248,6 +257,7 @@ def definitions(path):
                 d = Definition(path, name, item + [t], True,
                                [s[0] for s in scopes])
                 d.is_class = True
+                d.add(guard)
                 out.append(d)
                 scopes += ((name, d),)
             else:
