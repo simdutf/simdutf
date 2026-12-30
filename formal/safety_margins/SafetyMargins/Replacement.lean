@@ -548,8 +548,8 @@ example : ValidRun [0x41, 0xC3, 0xA9, 0xF0, 0x9F, 0x98, 0x80] 4 := by
 
 /-! ## (iii) The driver
 
-src/utf8_to_utf16_with_replacement.inl.h. `utf8_boundary_before` (:55-65) and
-the window (:131-134). -/
+src/utf8_to_utf16_with_replacement.inl.h. `utf8_boundary_before` (:52-67) and
+the window (:147-149). -/
 
 def isCont (b : Nat) : Bool := decide (0x80 ≤ b ∧ b ≤ 0xBF)
 
@@ -617,7 +617,7 @@ theorem boundaryBefore_le (bs : List Nat) (l : Nat) : boundaryBefore bs l ≤ l 
   (boundary_spec bs l).1
 
 /-- The window handed to the kernel leaves at least `kernel_overflow_tail = 32`
-bytes (:53, :131-134). -/
+bytes (:47, :147-149). -/
 theorem held_back (bs : List Nat) (pos : Nat) (hr : 32 + 64 < bs.length - pos) :
     pos + boundaryBefore (bs.drop pos) (bs.length - pos - 32) + 32 ≤ bs.length := by
   have := boundaryBefore_le (bs.drop pos) (bs.length - pos - 32)
@@ -630,12 +630,14 @@ follows the same `lo`/`hi` automaton as `transcode_with_replacement`. -/
 def Subpart (ys : List Nat) (m : Nat) : Prop := count ys = 1 + count (ys.drop m)
 
 /-- States `(pos, written)` of `transcode_utf8_to_utf16_with_replacement`
-(src/utf8_to_utf16_with_replacement.inl.h@00cb6c7b:110-214) and of
-`convert_using_locations` (:220-262) on input `xs`.
-* `valid`: a valid run of `w` bytes converted (bulk success :136-142; or a
-  `convert_valid_prefix` before an error :183-190, :239-242, :253-256).
+(src/utf8_to_utf16_with_replacement.inl.h:125-196) and of
+`convert_using_locations` (:202-245) on input `xs`.
+* `valid`: a valid run of `w` bytes converted (bulk success :152-157; or a
+  `convert_valid_prefix`, :168-171, :223-226, :236-242).
 * `error`: a valid run of `k` bytes, then U+FFFD for the maximal subpart of
-  `m` bytes at the error (:144-167, :194-209, :243-247). -/
+  `m` bytes at the error (:163-190, :227-231).
+* `stretch`: `w` bytes given to the scalar decoder when the errors are dense
+  (:133-139), counted on their own (`ReplacementMore.stretch_spec`). -/
 inductive RReach (xs : List Nat) : Nat → Nat → Prop
   | start : RReach xs 0 0
   | valid (pos written w u : Nat) (h : RReach xs pos written)
@@ -645,6 +647,9 @@ inductive RReach (xs : List Nat) : Nat → Nat → Prop
       (hv : ValidRun ((xs.drop pos).take k) u)
       (hm : Subpart (xs.drop (pos + k)) m) :
       RReach xs (pos + k + m) (written + u + 1)
+  | stretch (pos written w : Nat) (h : RReach xs pos written)
+      (hs : count (xs.drop pos) = count ((xs.drop pos).take w) + count (xs.drop (pos + w))) :
+      RReach xs (pos + w) (written + count ((xs.drop pos).take w))
 
 theorem split_at (xs : List Nat) (pos w : Nat) :
     (xs.drop pos).take w ++ xs.drop (pos + w) = xs.drop pos := by
@@ -664,11 +669,12 @@ theorem rreach_inv (xs : List Nat) (pos written : Nat) (h : RReach xs pos writte
     unfold Subpart at hm
     rw [List.drop_drop] at hm
     rw [← ih, this, hm]; omega
+  | stretch pos written w h hs ih => rw [← ih, hs]; omega
 
-/-- U+FFFD stores (:149, :198, :243), `convert_valid_prefix` stores bounded by
-the units of the valid run (`ValidMargin.fixed_store16`), and
-`finish_with_scalar` (:89-108, writing `count` of the rest one unit at a time)
-end inside the buffer. A nested `transcode` on the rest (:235, :259) whose own
+/-- U+FFFD stores (:119, :188, :227), `convert_valid_prefix` stores bounded by
+the units of the valid run (`ValidMargin.fixed_store16`), and the scalar
+`convert_with_replacement` (:135, :160, :177, writing `count` of its input one
+unit at a time) end inside the buffer. A nested `transcode` on the rest (:220, :243) whose own
 stores end within `count (xs.drop pos)` does too. -/
 theorem rreach_exact_store (xs : List Nat) (pos written se : Nat)
     (h : RReach xs pos written) (hse : se ≤ count (xs.drop pos)) :

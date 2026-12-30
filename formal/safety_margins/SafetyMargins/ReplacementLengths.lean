@@ -4,18 +4,15 @@ import SafetyMargins.LengthsSpec
 The length hypotheses of the conversions with replacement, removed.
 
 `ReplacementRest.SLSpec` (the vector `utf8_length_from_utf16` is the
-per-unit sum on every input) is false on arm64 and icelake
-(`LengthsSpec.arm64_not_SLSpec`, `icelake_not_SLSpec`): arm64 adds 2 when
-the input has `16 k ≥ 32` units and ends with a high surrogate
-(`LengthsArch.arm8of16_eq`), icelake returns the count with replacement below
-33 units (`LengthsIcelake.ice8of16_eq`). The drivers only apply it to the
+per-unit sum on every input) is false on the modelled arm64 function
+(`LengthsSpec.arm64_not_SLSpec`): it adds 2 when the input has `16 k ≥ 32`
+units and ends with a high surrogate (`LengthsArch.arm8of16_eq`). The drivers only apply it to the
 units before a `SURROGATE` the kernel reported
 (src/implementation.cpp:2067-2073), and those contain no unpaired surrogate:
 
 * **`SLSpec'`**: the length is the per-unit sum on inputs with no unpaired
   surrogate (`Replacement.unp ys = 0`). Such an input does not end with a
-  high surrogate (`endsHigh_unp`), and its count with replacement is its
-  standard length (`Replacement.std_eq_repl`), so every kernel meets it:
+  high surrogate (`endsHigh_unp`), so every kernel meets it:
   `SLSpec'_arm64`, `SLSpec'_icelake`, `SLSpec'_bytemask`, `SLSpec'_ppc64`,
   `SLSpec'_scalar`.
 * **`VKSpec'`**: `VKSpec`, and on an error the units before `count` have no
@@ -120,12 +117,7 @@ theorem SLSpec'_arm64 : SLSpec' LengthsArch.arm8of16 := by
   rw [last_not_high ys h0 hne]; simp
 
 /-- icelake (`ice8of16`). -/
-theorem SLSpec'_icelake : SLSpec' LengthsIcelake.ice8of16 := by
-  intro ys hu h0
-  rw [LengthsIcelake.ice8of16_eq ys hu]
-  split
-  · rw [countRepl_eq, std_eq_repl _ h0]
-  · rfl
+theorem SLSpec'_icelake : SLSpec' LengthsIcelake.ice8of16 := SLSpec'_of _ LengthsSpec.SLSpec_icelake
 
 theorem SLSpec'_bytemask (N : Nat) (h0 : 0 < N) (hN : N ≤ 32) : SLSpec' (LengthsGeneric.bmU8of16 N) :=
   SLSpec'_of _ (LengthsSpec.SLSpec_bytemask N h0 hN)
@@ -460,12 +452,14 @@ theorem convertRepl_kernels (k : Bool × List MPath × (List Nat → Nat)) (hk :
     (K : List Nat → ReplacementRest.BRes)
     (hK : ∀ win, Bytes win → win ≠ [] → BOut k.1 k.2.1 win (K win))
     (d m : Nat) (hdm : CVMargin d m) (CV : List Nat → Nat × Nat)
-    (hCV : ∀ v, ValidExact.Valid8 v → CVOut d m v (CV v)) (xs : List Nat) (hb : Bytes xs) :
-    (ReplacementRest.convertRepl K (ValidatorSound.vecV k.1) CV k.2.2 xs).1 =
+    (hCV : ∀ v, ValidExact.Valid8 v → CVOut d m v (CV v))
+    (VB : List Nat → Bool) (hVB : ReplacementRest.VBSpec VB)
+    (xs : List Nat) (hb : Bytes xs) :
+    (ReplacementRest.convertRepl K (ValidatorSound.vecV k.1) VB CV k.2.2 xs).1 =
       lenRepl (ValidatorSound.vecV k.1) xs ∧
-    (ReplacementRest.convertRepl K (ValidatorSound.vecV k.1) CV k.2.2 xs).2 ≤
+    (ReplacementRest.convertRepl K (ValidatorSound.vecV k.1) VB CV k.2.2 xs).2 ≤
       lenRepl (ValidatorSound.vecV k.1) xs :=
-  convertRepl_generic k.1 k.2.1 (kernels8_ok k hk).1 K hK d m hdm CV hCV k.2.2 (kernels8_ok k hk).2 xs hb
+  convertRepl_generic k.1 k.2.1 (kernels8_ok k hk).1 K hK d m hdm CV hCV VB hVB k.2.2 (kernels8_ok k hk).2 xs hb
 
 /-- **`transcode_utf8_to_utf16_with_replacement`**, the same kernels: returns
 `count xs`, stores inside it. No length hypothesis. -/
@@ -473,10 +467,12 @@ theorem trRun_kernels (k : Bool × List MPath × (List Nat → Nat)) (hk : k ∈
     (K : List Nat → ReplacementRest.BRes)
     (hK : ∀ win, Bytes win → win ≠ [] → BOut k.1 k.2.1 win (K win))
     (d m : Nat) (hdm : CVMargin d m) (CV : List Nat → Nat × Nat)
-    (hCV : ∀ v, ValidExact.Valid8 v → CVOut d m v (CV v)) (xs : List Nat) (hb : Bytes xs) :
-    ∃ w h, ReplacementRest.trRun K (ValidatorSound.vecV k.1) CV k.2.2 xs = some (w, h) ∧
+    (hCV : ∀ v, ValidExact.Valid8 v → CVOut d m v (CV v))
+    (VB : List Nat → Bool) (hVB : ReplacementRest.VBSpec VB)
+    (xs : List Nat) (hb : Bytes xs) :
+    ∃ w h, ReplacementRest.trRun K (ValidatorSound.vecV k.1) VB CV k.2.2 xs = some (w, h) ∧
       w = count xs ∧ h ≤ count xs :=
-  trRun_generic k.1 k.2.1 (kernels8_ok k hk).1 K hK d m hdm CV hCV k.2.2 (kernels8_ok k hk).2 xs hb
+  trRun_generic k.1 k.2.1 (kernels8_ok k hk).1 K hK d m hdm CV hCV VB hVB k.2.2 (kernels8_ok k hk).2 xs hb
 
 /-- `arm64_not_SLSpec` does not reach these theorems: on 32 units ending with
 a high surrogate arm64's length is 2 more than the per-unit sum, but that

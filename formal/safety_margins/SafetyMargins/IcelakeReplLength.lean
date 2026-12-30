@@ -249,16 +249,20 @@ abbrev Res := Bool × Nat
 on the flipped units: `countRepl` (transcribed in `Replacement`) and `scAny`. -/
 def scRes (xs : List Nat) : Res := (scAny false xs, countRepl xs)
 
-/-- **`icelake_utf8_length_from_utf16_with_replacement`** (src/icelake/icelake_utf8_length_from_utf16.inl.cpp@00cb6c7b:111-266), the whole
-`result`: short inputs return the scalar result (:122-125); otherwise
-`any_surrogates` (:139, set at :175, :216, :251) and `count` (:262, :264). -/
-def iceRes (sw : Bool) (rs : List Nat) : Res :=
-  if 32 + 1 > rs.length then scRes (rs.map (unitOf sw)) else
-  let st := iceFinal sw rs
-  (st.anyS, st.cnt8 + st.pos - 2 * st.mt)
+/-- **`icelake_utf8_length_from_utf16_with_replacement`**
+(src/icelake/icelake_utf8_length_from_utf16.inl.cpp:145-289), the whole `result`. -/
+def iceRes (sw : Bool) (rs : List Nat) : Res := iceFull sw rs
 
-theorem iceRes_count (sw : Bool) (rs : List Nat) : (iceRes sw rs).2 = iceLen sw rs := by
-  unfold iceRes iceLen iceFinal scRes; split <;> rfl
+theorem iceRes_count (sw : Bool) (rs : List Nat) : (iceRes sw rs).2 = iceLen sw rs := rfl
+
+theorem iceFinish_any (v : Nat → Nat) (hv : ∀ i, i < 32 → v i < 65536) (c : Nat) (a : Bool) :
+    (iceFinish v c a).1 = (a || (List.range 32).any (fun i => isSur (v i))) := by
+  rw [← anyM_surM v hv]
+  unfold iceFinish
+  dsimp only
+  split
+  · rename_i h; simp [h]
+  · rename_i h; simp only [Bool.not_eq_true] at h; simp [h]
 
 /-- **The Ice Lake replacement length, no hypothesis.** On every input of
 16-bit units, both endiannesses, the Ice Lake function returns the scalar
@@ -267,27 +271,42 @@ theorem iceRes_eq (sw : Bool) (rs : List Nat) (hu : U16 rs) :
     iceRes sw rs = scRes (rs.map (unitOf sw)) := by
   have hc := iceLen_eq sw rs hu
   rw [← iceRes_count] at hc
-  by_cases hlen : 32 + 1 > rs.length
-  · unfold iceRes; rw [ite_eq_left hlen]
-  · have hfl : (iceRes sw rs).1 = scAny false (rs.map (unitOf sw)) := by
-      unfold iceRes; rw [ite_eq_right hlen]
-      simp only
-      rw [scAny_eq, Bool.false_or, ← AS_length]
+  have hfl : (iceRes sw rs).1 = scAny false (rs.map (unitOf sw)) := by
+    rw [scAny_eq, Bool.false_or, ← AS_length]
+    unfold iceRes iceFull
+    split
+    · split
+      · rename_i h0; rw [h0]; rfl
+      · rename_i h _
+        rw [iceFinish_any _ (fun i hi => by rw [shortLanes_eq sw rs h i hi]; exact gx_lt sw rs hu i),
+          Bool.false_or]
+        apply Bool.eq_iff_iff.mpr
+        simp only [AS, List.any_eq_true, List.mem_range]
+        constructor
+        · rintro ⟨i, hi, hs⟩
+          rw [shortLanes_eq sw rs h i hi] at hs
+          refine ⟨i, Nat.lt_of_not_le fun hc => ?_, hs⟩
+          unfold gx at hs
+          rw [g_past rs i hc, unitOf_zero] at hs; simp [isSur] at hs
+        · rintro ⟨i, hi, hs⟩
+          exact ⟨i, by omega, by rwa [shortLanes_eq sw rs h i (by omega)]⟩
+    · rename_i hlen
       have hB := Nat.div_mul_le_self (rs.length - 1) 64
       have hB2 := Nat.lt_div_mul_add (a := rs.length - 1) (b := 64) (by decide)
       have i1 := (loop1_inv sw rs hu ((rs.length - 1) / 64)).1
       have i4 := loop1_any sw rs hu ((rs.length - 1) / 64)
       have i2 := (loop1_inv sw rs hu ((rs.length - 1) / 64)).2
-      unfold iceFinal
+      dsimp only
       generalize iceLoop1 sw rs ((rs.length - 1) / 64) = st1 at *
       have n4 := stepN_any sw rs hu rs.length st1 (by rw [i4, i1])
-      have n3 := (stepN_inv sw rs hu rs.length st1 (by rw [i2.1, i1]) (by rw [i2.2, i1])).2.2
+      obtain ⟨n1, n2, n3⟩ := stepN_inv sw rs hu rs.length st1 (by rw [i2.1, i1]) (by rw [i2.2, i1])
       generalize iceStepN sw rs rs.length st1 = st2 at *
       have hp : st2.pos + 1 ≤ rs.length ∧ rs.length ≤ st2.pos + 32 := by
         rw [n3]; split <;> omega
+      rw [iceFinish_eq sw rs rs.length st2 (by rw [n1, n2]; exact PR_le sw rs _)]
       exact tail_any sw rs hu rs.length st2 (by omega) hp.1 hp.2 n4
-    unfold scRes
-    exact Prod.ext hfl hc
+  unfold scRes
+  exact Prod.ext hfl hc
 
 /-- A 40-unit input with a pair straddling two vectors, an unpaired low
 surrogate in the masked tail, big-endian on a little-endian host. -/

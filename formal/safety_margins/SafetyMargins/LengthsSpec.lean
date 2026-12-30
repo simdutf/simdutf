@@ -5,7 +5,7 @@ hypotheses of `ReplacementRest` discharged.
 
 | function | fallback | westmere | haswell | icelake | arm64 | ppc64 | lsx | lasx | rvv |
 |---|---|---|---|---|---|---|---|---|---|
-| `utf8_length_from_utf16le/be` | `scal sc8of16` | `bmU8of16 8` | `bmU8of16 16` | `ice8of16` ≠ | `arm8of16` ≠ | `genU8of16` | `bmU8of16 8` | `bmU8of16 16` | `rvv8of16` |
+| `utf8_length_from_utf16le/be` | `scal sc8of16` | `bmU8of16 8` | `bmU8of16 16` | `ice8of16` | `arm8of16` ≠ | `genU8of16` | `bmU8of16 8` | `bmU8of16 16` | `rvv8of16` |
 | `utf32_length_from_utf16le/be`, `count_utf16le/be` | `scal sc32of16` | `genCount16` | `genCount16` | `iceCount16` | `genCount16` | `genCount16` | `bmCount16 8` | `bmCount16 16` | `rvvC16` |
 | `utf16_length_from_utf8` | `scal sc16of8` | `bmU16of8 16` | `bmU16of8 32` | `ice16of8` | `genU16of8` | `genU16of8` | `bmU16of8 16` | `bmU16of8 32` | `rvv16of8` |
 | `utf32_length_from_utf8` | `scal scCount8` | `genCount8` | `genCount8` | `iceCount8` | `genCount8` | `genCount8` | `genCount8` | `genCount8` | `rvvC8` |
@@ -21,14 +21,12 @@ src/ppc64/implementation.cpp:718-847, src/lsx/implementation.cpp:1071-1239,
 src/lasx/implementation.cpp:1173-1363, src/rvv/rvv_length_from.inl.cpp@0c96a1cb:1-164.
 
 Every entry returns the per-unit sum of its weight on every input of its
-unit type (`lengths_all`), except the two marked ≠:
-`utf8_length_from_utf16` on icelake below 33 units (`ice8of16_eq`: the count
-with replacement) and on arm64 for `16 k ≥ 32` units ending with a high
-surrogate (`arm8of16_eq`: two more). Both are never below the per-unit sum.
+unit type (`lengths_all`), except the one marked ≠:
+`utf8_length_from_utf16` on arm64 for `16 k ≥ 32` units ending with a high
+surrogate (`arm8of16_eq`: two more). It is never below the per-unit sum.
 
 `ReplacementRest.SLSpec` (the vector `utf8_length_from_utf16`) holds for
-every kernel except icelake and arm64 (`SLSpec_*`, `icelake_not_SLSpec`,
-`arm64_not_SLSpec`). `ReplacementRest.ULSpec` (`utf16_length_from_utf8` on
+every kernel except the modelled arm64 one (`SLSpec_*`, `arm64_not_SLSpec`). `ReplacementRest.ULSpec` (`utf16_length_from_utf8` on
 valid UTF-8) holds for every kernel, and the equality holds on every byte
 input (`UL_*`).
 -/
@@ -100,6 +98,7 @@ theorem ULSpec_scalar : ReplacementRest.ULSpec (scal sc16of8) := ULSpec_of _ UL_
 theorem ULSpec_bytemask (N : Nat) : ReplacementRest.ULSpec (bmU16of8 N) := ULSpec_of _ (UL_bytemask N)
 /-- arm64, ppc64. -/
 theorem ULSpec_generic : ReplacementRest.ULSpec genU16of8 := ULSpec_of _ UL_generic
+theorem SLSpec_icelake : ReplacementRest.SLSpec ice8of16 := fun ys hu => ice8of16_eq ys hu
 theorem ULSpec_icelake : ReplacementRest.ULSpec ice16of8 := ULSpec_of _ UL_icelake
 theorem ULSpec_rvv (pick : Nat → Nat) :
     ReplacementRest.ULSpec (fun v => rvvSum pick rvv16of8 v.length v) := ULSpec_of _ (UL_rvv pick)
@@ -112,7 +111,7 @@ theorem lengths_all (xs : List Nat) :
     (U16 xs →
       -- utf8_length_from_utf16
       bmU8of16 8 xs = L (xs.map w8) ∧ bmU8of16 16 xs = L (xs.map w8) ∧ genU8of16 xs = L (xs.map w8) ∧
-      ice8of16 xs = (if 32 + 1 > xs.length then Replacement.countRepl xs else L (xs.map w8)) ∧
+      ice8of16 xs = L (xs.map w8) ∧
       arm8of16 xs = L (xs.map w8) + (if 17 ≤ xs.length ∧ xs.length % 16 = 0 ∧
         Replacement.isHigh (g xs (xs.length - 1)) = true then 2 else 0) ∧
       -- utf32_length_from_utf16, count_utf16
@@ -149,13 +148,8 @@ theorem lengths_all (xs : List Nat) :
       genU8of32_eq true 4 (by decide) (by decide) xs hu, genU8of32_eq true 8 (by decide) (by decide) xs hu, arm8of32_eq xs hu,
       x86_16of32_eq 4 (by decide) (by decide) xs hu, x86_16of32_eq 8 (by decide) (by decide) xs hu, ice16of32_eq xs hu, gt16of32_eq xs hu⟩⟩
 
-/-- The two exceptions are over-estimates: never below the per-unit sum. -/
-theorem exceptions_ge (xs : List Nat) (hu : U16 xs) :
-    L (xs.map w8) ≤ ice8of16 xs ∧ L (xs.map w8) ≤ arm8of16 xs := by
-  refine ⟨?_, by rw [arm8of16_eq xs hu]; omega⟩
-  rw [ice8of16_eq xs hu]
-  split
-  · rw [Replacement.countRepl_eq]; exact Replacement.std_le_repl xs
-  · exact Nat.le_refl _
+/-- The exception is an over-estimate: never below the per-unit sum. -/
+theorem exception_ge (xs : List Nat) (hu : U16 xs) : L (xs.map w8) ≤ arm8of16 xs := by
+  rw [arm8of16_eq xs hu]; omega
 
 end SafetyMargins.LengthsSpec

@@ -368,13 +368,14 @@ theorem convertRepl_generic (xm : Bool) (ps : List MPath) (hg : gap4 ps = true)
     (hK : ∀ win, Bytes win → win ≠ [] → BOut xm ps win (K win))
     (d m : Nat) (hdm : CVMargin d m) (CV : List Nat → Nat × Nat)
     (hCV : ∀ v, Valid8 v → CVOut d m v (CV v))
+    (VB : List Nat → Bool) (hVB : ReplacementRest.VBSpec VB)
     (UL : List Nat → Nat) (hUL : ReplacementRest.ULSpec UL) (xs : List Nat) (hb : Bytes xs) :
-    (ReplacementRest.convertRepl K (ValidatorSound.vecV xm) CV UL xs).1 =
+    (ReplacementRest.convertRepl K (ValidatorSound.vecV xm) VB CV UL xs).1 =
       lenRepl (ValidatorSound.vecV xm) xs ∧
-    (ReplacementRest.convertRepl K (ValidatorSound.vecV xm) CV UL xs).2 ≤
+    (ReplacementRest.convertRepl K (ValidatorSound.vecV xm) VB CV UL xs).2 ≤
       lenRepl (ValidatorSound.vecV xm) xs := by
   rw [ValidatorSound.lenRepl_vec xm xs hb]
-  exact ReplacementRest.convertRepl_safe K _ CV UL (bspec_of_model xm ps hg K hK) (vecV_spec2 xm)
+  exact ReplacementRest.convertRepl_safe K _ VB CV UL (bspec_of_model xm ps hg K hK) (vecV_spec2 xm) hVB
     (cvspec_of_model d m hdm CV hCV) hUL xs hb
 
 /-- **`transcode_utf8_to_utf16_with_replacement<endian, true>`** (:110-214), the
@@ -385,10 +386,11 @@ theorem trRun_generic (xm : Bool) (ps : List MPath) (hg : gap4 ps = true)
     (hK : ∀ win, Bytes win → win ≠ [] → BOut xm ps win (K win))
     (d m : Nat) (hdm : CVMargin d m) (CV : List Nat → Nat × Nat)
     (hCV : ∀ v, Valid8 v → CVOut d m v (CV v))
+    (VB : List Nat → Bool) (hVB : ReplacementRest.VBSpec VB)
     (UL : List Nat → Nat) (hUL : ReplacementRest.ULSpec UL) (xs : List Nat) (hb : Bytes xs) :
-    ∃ w h, ReplacementRest.trRun K (ValidatorSound.vecV xm) CV UL xs = some (w, h) ∧
+    ∃ w h, ReplacementRest.trRun K (ValidatorSound.vecV xm) VB CV UL xs = some (w, h) ∧
       w = count xs ∧ h ≤ count xs :=
-  ReplacementRest.trRun_safe K _ CV UL (bspec_of_model xm ps hg K hK) (vecV_spec2 xm)
+  ReplacementRest.trRun_safe K _ VB CV UL (bspec_of_model xm ps hg K hK) (vecV_spec2 xm) hVB
     (cvspec_of_model d m hdm CV hCV) hUL xs hb
 
 /-! # 5. The vector UTF-16 → UTF-8 `_with_errors` kernel meets `VKSpec`
@@ -1181,15 +1183,16 @@ theorem cvScalar_out (d m : Nat) (v : List Nat) : CVOut d m v (cvScalar v) :=
 
 /-- **The UTF-8 → UTF-16 entry point with these kernels**: no hypothesis
 but `ULSpec`. -/
-theorem convertRepl_scalarKernels (xm : Bool) (UL : List Nat → Nat)
+theorem convertRepl_scalarKernels (xm : Bool) (VB : List Nat → Bool)
+    (hVB : ReplacementRest.VBSpec VB) (UL : List Nat → Nat)
     (hUL : ReplacementRest.ULSpec UL) (xs : List Nat) (hb : Bytes xs) :
-    (ReplacementRest.convertRepl kScalar (ValidatorSound.vecV xm) cvScalar UL xs).1 =
+    (ReplacementRest.convertRepl kScalar (ValidatorSound.vecV xm) VB cvScalar UL xs).1 =
       lenRepl (ValidatorSound.vecV xm) xs ∧
-    (ReplacementRest.convertRepl kScalar (ValidatorSound.vecV xm) cvScalar UL xs).2 ≤
+    (ReplacementRest.convertRepl kScalar (ValidatorSound.vecV xm) VB cvScalar UL xs).2 ≤
       lenRepl (ValidatorSound.vecV xm) xs :=
   convertRepl_generic xm Utf8.x86_utf16 gap_all.1 kScalar
     (fun win _ hne => kScalar_out xm _ win hne) 4 12 ⟨Or.inl rfl, rfl⟩ cvScalar
-    (fun v _ => cvScalar_out 4 12 v) UL hUL xs hb
+    (fun v _ => cvScalar_out 4 12 v) VB hVB UL hUL xs hb
 
 /-- Westmere, UTF-16 → UTF-8 with replacement, `_safe`: the instance of
 `replSafe_generic` for its table, any path choice and any error offset below
