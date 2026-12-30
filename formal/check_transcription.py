@@ -8,8 +8,9 @@ transcription.txt, and fails when one of them is not the same any more.
 The definitions are the functions, tables, constants and macros that contain a
 line cited in formal/safety_margins (as check_citations.py finds them), those
 of LINEAR_TIME below for formal/linear_time, and everything in src/ and
-include/ that they use, directly or not. A definition of another kernel does
-not count as used. The fingerprint covers the tokens, not the comments, the
+include/ that they use, directly or not. An expression does not name the
+operators and the conversions that it calls: all those of a class that is used
+count as used. A definition of another kernel does not. The fingerprint covers the tokens, not the comments, the
 layout or the position in the file.
 
 A failure does not mean that a proof is wrong, and a success does not mean that
@@ -107,6 +108,9 @@ class Definition:
         self.path, self.name, self.body = path, name, body
         self.scopes = {s for s in scopes if s}
         self.first, self.last = toks[0][2], toks[-1][3]
+        self.is_class = False
+        self.is_operator = any(t[1] == 'operator' for t in toks) and (
+            name.startswith('operator'))
         self.text = ''
         self.words = set()  # (what is before `::`, name)
         self.add(toks)
@@ -155,6 +159,24 @@ def item_name(toks):
         elif text not in ('::', '~', ']') and depth == 0:
             previous = previous if text in ('[',) else None
     return name or previous
+
+
+def class_name(item):
+    """The name in `template <...> struct name<...> : ...`."""
+    words = [t for t in item if t[0] != '#']
+    name, angle, found = None, 0, False
+    for k, (kind, text, _, _) in enumerate(words):
+        if text == '<' and k and words[k - 1][1] == 'template':
+            angle = 1
+        elif angle:
+            angle += (text == '<') - (len(text) if text in ('>', '>>') else 0)
+        elif text in ('struct', 'class', 'union'):
+            found = True
+        elif found and text in ('<', ':'):
+            break
+        elif found and kind == 'word' and text != 'final':
+            name = text
+    return name or '?'
 
 
 def opens_scope(item):
@@ -222,9 +244,10 @@ def definitions(path):
         if depth == 0 and text == '{' and opens_scope(item):
             words = [x[1] for x in item if x[0] == 'word']
             if {'struct', 'class', 'union'} & set(words):
-                name = item_name(item + [t])
+                name = class_name(item)
                 d = Definition(path, name, item + [t], True,
                                [s[0] for s in scopes])
+                d.is_class = True
                 out.append(d)
                 scopes += ((name, d),)
             else:
@@ -282,6 +305,14 @@ def closure():
                 for _, word in d.words - {(None, 'enum'), (None, 'class')}:
                     by_name[word].add((path, d.name))
     by_name.pop('enum', None)
+    classes = {d.name for defs in groups.values() for d in defs
+               if d.is_class}
+    operators = collections.defaultdict(set)  # class: those that involve it
+    for key, defs in groups.items():
+        for d in defs:
+            if d.is_operator and d.body:
+                for name in classes & (d.scopes | {w for _, w in d.words}):
+                    operators[name].add(key)
     # `scalar::f` is not another f; `ops::f`, of a template argument, may be.
     namespaces = {s for defs in groups.values() for d in defs
                   for s in d.scopes} - set(by_name)
@@ -305,6 +336,11 @@ def closure():
     while todo:
         key = todo.popleft()
         mine = kernel(key[0])
+        for other in sorted(operators.get(key[1], ())):
+            theirs = kernel(other[0])
+            if other not in why and not (mine and theirs and mine != theirs):
+                why[other] = key
+                todo.append(other)
         for scope, word in sorted(
                 set().union(*(d.words for d in groups[key])),
                 key=lambda w: (w[1], w[0] or '')):

@@ -29,6 +29,7 @@ include/simdutf/common_defs.h
   8d7ada55213f9169 SIMDUTF_POP_DISABLE_WARNINGS
   e56cbda46f51c2b7 SIMDUTF_PRAGMA
   515da8a01dd06efe SIMDUTF_PUSH_DISABLE_WARNINGS
+  91eed879a36b6802 simdutf_always_inline
   81da0a5492f6f838 simdutf_constexpr23
   d69204be2018afc3 simdutf_indeterminate
   d3cef1b8043ed5ce simdutf_likely
@@ -48,6 +49,16 @@ include/simdutf/constexpr_ptr.h
   bc441e83feb63aa0 constexpr_cast_writeptr
   a633c8e6a60d7119 constexpr_ptr
   299252ee939821d6 constexpr_write_ptr
+  f5b72086edcfce33 constexpr_write_ptr_proxy
+  c63da6d652eca764 operator*
+  5921206bb63196ba operator+
+  7a5ebba01dce2831 operator++
+  2d1fe4ee3ce91bea operator+=
+  a9cd9715f55955db operator-
+  2b3e7610c6202991 operator--
+  835758d65bc1bad0 operator-=
+  79f89cee2b487f24 operator[
+  c3f32b96de023cf1 operatorconst
 
 include/simdutf/encoding_types.h
   debef5a598da9f02 endianness
@@ -156,6 +167,11 @@ include/simdutf/implementation.h
   4661e9714f478a33 latin1_length_from_utf8
   9639fbd493a20db4 min
   ae3a4d495fcd34be name
+  ed0395c7f89f8e1e operator*
+  22203f3c3f6d3817 operator->
+  843aef762d18e5c2 operatorT
+  8fba231619faa444 operator[
+  4e0af7d925a4a06b operatorconst
   a2ef30a5a2cda837 output_span_of_byte_like
   00a7daf5bcc8e73d required_instruction_sets
   831493995f009482 size
@@ -400,6 +416,9 @@ include/simdutf/scalar/utf8_to_utf16/utf8_to_utf16_with_replacement.h
   798c47e0b9621b6b convert_with_replacement
   7f06771996344d5b count_with_replacement
   2b5fb95f7e09ee33 maximal_subpart
+  ed130efdb70e400a operator*
+  7b769f9921542fff operator+
+  db41b35cf04bcc66 operator[
   920eb4a82e3f37fa transcode_with_replacement
   84c26686cb653139 utf16_length_from_utf8_with_replacement
   97cef4d62cae71fe utf8_byte_pointer
@@ -1683,7 +1702,7 @@ src/implementation.cpp
   ae6292ee2310a253 count_utf8
   9582877addd7fa87 description
   5fa04a7de0700e96 detect_best_supported
-  365899d5d117cf65 detect_best_supported_implementation_on_first_use
+  4c9c9d95787aa046 detect_best_supported_implementation_on_first_use
   442a2d2659a3c296 end
   47db6ccaeee2ae45 fallback_singleton
   b5f263341b558289 find
@@ -1704,7 +1723,6 @@ src/implementation.cpp
   b57f605241a67b10 get_westmere_singleton
   f5780c752f0a7be5 haswell_singleton
   2a02bd85a7b50c22 icelake_singleton
-  4d49e531f99b4449 implementation
   999b5b6212607e8e lasx_singleton
   fe18caaba6dad0a9 latin1_length_from_utf8
   f556afbdfe8284d7 lsx_singleton
@@ -1717,7 +1735,7 @@ src/implementation.cpp
   f81170b828c09c13 to_well_formed_utf16
   eba1a67ca66dd824 to_well_formed_utf16be
   0acab8cc860f2a8d to_well_formed_utf16le
-  8addd742e7847755 unsupported_implementation
+  54c2b7be6637aaf0 unsupported_implementation
   d794ad23e1386be7 unsupported_singleton
   67fae13a9f44607c utf16_length_from_utf32
   4c7e473f7deb81d4 utf16_length_from_utf8
@@ -2393,10 +2411,23 @@ src/simdutf/arm64/simd.h
   8eb10bdc145fddb9 lt
   3c2a18a37634aba0 max_val
   1471bfbe1805258d min_val
+  08bddf5e9a275d93 operator&
+  6700316486e95a02 operator-
+  ee4f3cf7db04657d operator-=
+  cac000e5ad58412f operator<
+  bb6e771ec43d1619 operator==
+  f51f6320f6d65ceb operator>
+  edb4d76db4463989 operator>=
+  11da5b42f301a7a9 operator^
+  f3975cc306518a3f operatorconst
+  e7530183eb3f0536 operatorint8x16_t
+  1f86dbd9209f1438 operatorsimd8
+  8adfe06e863340af operator|
+  7a99073a3bc5e8d7 operator|=
   7525175acfa06540 reduce_or
   6befe408e0ac5e57 repeat_16
   e8b29ff3af42b979 shr
-  d448fe7e328d387c simd8
+  bda2b66b24dc6d24 simd8
   de4d5882cadd33a1 simd8x64
   8be6de780795d8c7 simdutf_make_int8x16_t
   09b049ff62a3a2fb simdutf_make_uint16x8_t
@@ -2416,8 +2447,8 @@ src/simdutf/arm64/simd16-inl.h
   8f8e8d51f335e4cf ELEMENTS
   336912dec3b3438b NUM_CHUNKS
   11f5269271c7b730 SIZE
-  b76199869620a0b0 base16
-  00b747362d99f7ea base16_numeric
+  a9e4ea81abfa4413 base16
+  7345db032c66da05 base16_numeric
   5e5500f9e5a260ed base_u16
   5a6ca4565fb958f8 gt
   6df19146b3e5f7b1 gt_bits
@@ -2428,11 +2459,30 @@ src/simdutf/arm64/simd16-inl.h
   30a977dd9a6ec169 min
   efe7a7750e917868 min_val
   39bb5015b923ba11 not_in_range
+  b820f64f42e7abd8 operator&
+  d07d036d03e5f1a1 operator&=
+  5091b6846434e910 operator+
+  e13117ccbbbf9afe operator+=
+  2ce0602f9f50e1b5 operator-
+  386e374fa2b0eeee operator-=
+  674540427f98f70b operator<
+  418f04df35dbc7af operator<=
+  7bc70a603b20d317 operator==
+  07769a546df7d943 operator>
+  2301c08722121a5f operator>=
+  847cea79dae5a7af operator^
+  1dee698cf68e7c81 operator^=
+  0cabd80e9a9c7f16 operatorconst
+  03a34adafa1be2ea operatorsimd16
+  13b9dd3599837d85 operatoruint16x8_t
+  3561cf0700721d77 operator|
+  3eff6f4af5b28fd4 operator|=
+  6de9069402f825d2 operator~
   059c02fbf903607c pack
   91f75307119803cd reduce_or
   f1b7d3465ad4b154 saturating_sub
   04ab69c127fba268 shr
-  047a5dcb481f14ac simd16
+  135b051b810cc792 simd16
   038ea92c8c8cf7c0 simd16x32
   2288a1949ae38d6f splat
   06dff57d508d76ed store
@@ -2448,15 +2498,25 @@ src/simdutf/arm64/simd32-inl.h
   18877ccea6a291c1 any
   e588317f15e28713 max
   d830db6bd6fc68b7 min
+  67e6e4cb7cafb852 operator!
+  b88ff07957c85618 operator&
+  f8df4bbfea8a1afd operator+
+  b744febebd67c2f7 operator+=
+  55eaff1fdd8aec9a operator-
+  31679a0ab327a25b operator==
+  454098ccf33a2e3d operator>
+  6f875c7238723640 operator>=
+  463fe990964ec48b operator|
   acafd5d0d9f09327 shr
-  b11baeaaf65202db simd32
+  5e3ee0e0b32ddae7 simd32
   ef687403f6cc1993 splat
   bc1272f882f37a81 sum
   cc59d9942e262184 swap_bytes
   151ffe4de8641880 zero
 
 src/simdutf/arm64/simd64-inl.h
-  41c59f55dfaa52a4 simd64
+  9f2bc6147b96a18c operator+=
+  9fbc50d439aa1215 simd64
   8d3671e3321ab8b4 splat
   96a3f153b14fb0b5 sum
   6517938202372e3f zero
@@ -2493,8 +2553,8 @@ src/simdutf/haswell/simd.h
   3fa835309b4b2a3e SIZE
   7e3824b5c4584c60 any_bits_set_anywhere
   1c4800a653156fe2 base
-  3f09c1927b341836 base8
-  bd08fd46e7700542 base8_numeric
+  28d29b5462745d79 base8
+  73360fec6a2871bf base8_numeric
   6682116a90cf1b61 bits_not_set_anywhere
   072761817423e6f9 gt
   7a0c5329a36ad066 gt_bits
@@ -2506,11 +2566,24 @@ src/simdutf/haswell/simd.h
   fbbdcc4d90a62875 lookup_16
   46d7599ca24f0c3e lt
   a0c6f07ae886a19d min_val
+  2eacf6b260ef669c operator&
+  c92faa346eddda5f operator-
+  dded94ed0e6d4194 operator-=
+  5c2c976a1c614de1 operator<
+  99abde3339d0bbd8 operator==
+  0aa5ac0e9cbb0387 operator>
+  e40857cc7c2cf68b operator>=
+  65f9079cefd8ac08 operator^
+  cb57cf38143ff455 operatorconst
+  1820a21d202813a2 operatorsimd8
+  8b0f52442d7b12af operator|
+  49c59ea6dceae119 operator|=
+  75fb47cb2a994443 operator~
   bc1ad77d5bdf555c reduce_or
   d0bb37d4c478de40 repeat_16
   8599ca2036cb745b saturating_sub
   59e88bfa526bee1d shr
-  3f3987c461022461 simd8
+  785022836bd1b278 simd8
   caadbd373a030239 simd8x64
   e24d7c1b796410f5 splat
   0e6f24059f846835 store
@@ -2527,20 +2600,27 @@ src/simdutf/haswell/simd16-inl.h
   cd95db8162d3b9fa SIZE
   3e5ab65a02aaaa20 _mm256_set_m128i
   8b291d97cac2a7f3 _mm256_setr_m128i
-  ad341fa460b9dd5e base16
-  d89cbf063ccec5d1 base16_numeric
+  126319045d14efbc base16
+  7de456e92bac0759 base16_numeric
   696e30e8a9293336 bitmask_type
   bc5c94e28a7ce80a gt
   56f98135901e4289 is_ascii
   fce4d1c7845e976c load
   d9b93fa2befb7a05 lteq
+  d606393007690c8a max_val
   574a69bc5052551c min
   039680d91318b402 min_val
   90452a7fa6ac2aef not_in_range
+  24814da78b09b11a operator+
+  e13117ccbbbf9afe operator+=
+  5eb06b20c7349fe2 operator<=
+  260d72fe2c6acc19 operator==
+  d764acaf8f9a36eb operator>=
+  0d3ed56f43afdc9e operator~
   1b09474a963b71df pack
   e161c7badb23c293 reduce_or
   fea91e55568c6852 shr
-  af7416d745b35133 simd16
+  720ef39cee5de071 simd16
   9ac850528732556f simd16x32
   c8525f9db2001b4b splat
   06f972c9eb034c5a store
@@ -2556,14 +2636,23 @@ src/simdutf/haswell/simd32-inl.h
   9de891d4f2293314 any
   13c06fb716391169 max
   ddf072c9d9588bd6 min
-  863105511dbf4265 simd32
+  486de9d55851c2f0 operator!
+  ba1607f0e0dad9bd operator&
+  15af8c3e61a5044b operator+
+  aa0145e538963248 operator+=
+  bcb42d24060394a9 operator==
+  465520ceddfb24eb operator>
+  7e3a4bdc8ae3101b operator>=
+  6be3c7dd860140db operator|
+  1afa6dd865b50e94 simd32
   f833543d0d0caf9b splat
   9ebc9c9e17c1f8b9 sum
   02927b65766115d0 swap_bytes
   42b774dc38499c60 zero
 
 src/simdutf/haswell/simd64-inl.h
-  bac7dfee4aca6bcf simd64
+  556adb1e18dd586b operator+=
+  2c6fd9ec1157a9fe simd64
   335afd78ca605c05 splat
   28755aae7b6c3264 sum
   0846f03bfaffa11a zero
@@ -2599,7 +2688,12 @@ src/simdutf/icelake/simd16-inl.h
   361e33a461862142 SIZE
   92bcb5ea2dfe4169 load
   7ccdd006c9e95dd5 min
-  bab8824d0a91d45a simd16
+  1fac0c8dc045fd8f operator&
+  e799d95ad625ae54 operator+=
+  ba2e095bd9f7b31a operator-=
+  0858b33dab4c35af operator==
+  491f648d710c5c16 operator^
+  c970b74b4e6560b3 simd16
   a55fb19ab1eb4015 splat
   e5739c0212bc886f sum
   84fa89e7405f7bd1 swap_bytes
@@ -2609,7 +2703,9 @@ src/simdutf/icelake/simd32-inl.h
   b5de4c627a84c855 ELEMENTS
   361e33a461862142 SIZE
   70586a31fe0728e6 min
-  defe84568e0e3669 simd32
+  333ef7595b9c7b79 operator&
+  a8d10b94017d0ca2 operator+=
+  e43cbbb0158fee59 simd32
   88111240f59e89d6 splat
   e4daa912fb548dde sum
   3e9184767b6f1d2f zero
@@ -2679,8 +2775,9 @@ src/simdutf/lasx/simd.h
   a33b67bfc55a4093 any
   3ff0a7534885aa74 any_bits_set_anywhere
   1c4800a653156fe2 base
-  3f09c1927b341836 base8
-  bd08fd46e7700542 base8_numeric
+  c8bffdc0c6a8513e base8
+  73360fec6a2871bf base8_numeric
+  517ba064b1a51173 bitsel_mask_table
   072761817423e6f9 gt
   7a0c5329a36ad066 gt_bits
   ab5fb59e73e3b74d gteq_unsigned
@@ -2689,11 +2786,25 @@ src/simdutf/lasx/simd.h
   32150405a3bf741f load_ends
   b161b57045a2ab18 lookup_16
   46d7599ca24f0c3e lt
+  333f5544f960b785 operator&
+  52189a26590d1965 operator-=
+  8ecbe154e159cf94 operator<
+  27ccac0cf0cd05ec operator==
+  6590bd9e5af65129 operator>
+  4f51909d308a534f operator>=
+  e04beb38c81976a2 operator^
+  667f565b0dbfa8f9 operator__m256i
+  cb57cf38143ff455 operatorconst
+  1820a21d202813a2 operatorsimd8
+  cb77ccee04a0ff16 operator|
+  49c59ea6dceae119 operator|=
+  5e498250b303a3f9 operator~
+  599d04b0846c0bcd prev_shuf_table
   bc1ad77d5bdf555c reduce_or
   d0bb37d4c478de40 repeat_16
   a7a82ed9f255cb0e saturating_sub
   476414bffa9f0767 shr
-  0ac242ca039ddcda simd8
+  da4442722284f5bf simd8
   caadbd373a030239 simd8x64
   f3392a0f1b7700e8 splat
   6d4f544424a59ea9 store
@@ -2708,8 +2819,8 @@ src/simdutf/lasx/simd16-inl.h
   336912dec3b3438b NUM_CHUNKS
   cd95db8162d3b9fa SIZE
   615a60b9a1194f7a as_vector_u16
-  4ff8ddc7c9a68dc7 base16
-  d89cbf063ccec5d1 base16_numeric
+  5a4c941d42e46d7e base16
+  7de456e92bac0759 base16_numeric
   696e30e8a9293336 bitmask_type
   ea60b3d2dced78ad byte_right_shift
   f81c8dad03e00af2 first
@@ -2717,9 +2828,18 @@ src/simdutf/lasx/simd16-inl.h
   7d34858287fcb707 load
   d9b93fa2befb7a05 lteq
   d2782a2cc3bfc4e2 min
+  fb024a3b7a8cd485 operator&
+  68d595dbc5c9b853 operator+=
+  df5c8ff18d21b5ec operator<
+  68225a31cfd3cf5c operator<=
+  bb71675d12d08964 operator==
+  8dcb46a85b9929da operator>
+  20a7bb0289abb67d operator>=
+  557892d41ad53ea9 operator^
+  0d3ed56f43afdc9e operator~
   57f4c2759e883e6a pack
   1217c1220b25afe4 pack_shifted_right
-  af7416d745b35133 simd16
+  720ef39cee5de071 simd16
   9ac850528732556f simd16x32
   6d7ee4f1c8d26589 splat
   355e50a5233df217 store
@@ -2734,7 +2854,13 @@ src/simdutf/lasx/simd32-inl.h
   272fc51fc6ff12e8 any
   2a8a16da187bfc0c as_vector_u32
   41228b3a7bf21546 max
-  52c9c57832940663 simd32
+  cdfe026615ed1cbf operator&
+  3737168a85c51eed operator+
+  197c01b20e5aff41 operator-=
+  73a81e3c2064296f operator<
+  34c7db637e2ff112 operator>
+  de511606574e63c6 operator|
+  e9f3a56fafec9aa2 simd32
   8dfc767dc6126170 splat
   4a91ed0b3cd3d69f sum
   3542cbd5cede4fdd zero
@@ -2742,7 +2868,8 @@ src/simdutf/lasx/simd32-inl.h
 src/simdutf/lasx/simd64-inl.h
   8f351d39f2be4f58 ELEMENTS
   b904451cdbaed97b SIZE
-  5d32d9839d806163 simd64
+  b5d887f711e9fe80 operator+=
+  02f7f02794908bca simd64
   c21396313733037f sum
   f8914f2fee93b2f6 sum_8bytes
   ba1ac136ca06cdd3 zero
@@ -2808,10 +2935,23 @@ src/simdutf/lsx/simd.h
   825f032a32a7d9d8 load
   5149a9c238e50ec3 lookup_16
   8eb10bdc145fddb9 lt
+  61d7039c9c945455 operator&
+  5318506e8f689bc4 operator-=
+  835931242f54dd21 operator<
+  cd5565565fb1fb7d operator==
+  d0694b5033226aa6 operator>
+  a2cd212e37bc20e4 operator>=
+  82aed76d0eb8bbae operator^
+  c8e0e51f586d4363 operator__m128i
+  a7e08285fd01fca0 operatorconst
+  41ad275914c835a3 operatorsimd8
+  8de58f2ebd4d6c58 operator|
+  7a99073a3bc5e8d7 operator|=
+  75fb47cb2a994443 operator~
   7525175acfa06540 reduce_or
   6befe408e0ac5e57 repeat_16
   aa9a8e059aebd97c shr
-  a024b02912360e73 simd8
+  9a1b4c2afd44a51e simd8
   de4d5882cadd33a1 simd8x64
   8f258aa40aaf0177 splat
   c857a027b77defae store
@@ -2827,8 +2967,8 @@ src/simdutf/lsx/simd16-inl.h
   336912dec3b3438b NUM_CHUNKS
   7ccb6954a805ecee SIZE
   615a60b9a1194f7a as_vector_u16
-  2cd1245dd9867f2b base16
-  830dfeaf2feca0d2 base16_numeric
+  364d9f876f7a5d5c base16
+  41e8796eb48d5844 base16_numeric
   05d05416621b0711 base_u16
   5713cf550582c032 bitmask_type
   524288067c8f2080 byte_right_shift
@@ -2837,9 +2977,19 @@ src/simdutf/lsx/simd16-inl.h
   e8ad8d14ac095327 load
   e9aaac40873fa21c lteq
   7c1d9d029eb4a1ca min
+  9a7bb8997d20ba7d operator&
+  f1ecfb345dce8ca6 operator+=
+  6c199319c172ee16 operator<
+  e42f51cde741cb55 operator<=
+  19f1755f3930e853 operator==
+  e902bcae0370872c operator>
+  8c29b11ad535acdc operator>=
+  03c647b873b5bb5e operator^
+  147c7b6585834c13 operator|
+  6755565e58f94236 operator~
   57f4c2759e883e6a pack
   63fb5f1110e25617 pack_shifted_right
-  a0036e0d92da4a36 simd16
+  3c1785a2a587b760 simd16
   038ea92c8c8cf7c0 simd16x32
   2b9e051612ae8623 splat
   f5534b0faca2775c store
@@ -2855,7 +3005,13 @@ src/simdutf/lsx/simd32-inl.h
   4da10e1c8616fd91 any
   2a8a16da187bfc0c as_vector_u32
   eb7ab7d1163e1746 max
-  ea2a1c70508bc97c simd32
+  de9eab115965244c operator&
+  413207dae99459f0 operator+
+  6a2028c0dc1f963d operator-=
+  eef8bff498ddd731 operator<
+  1fe0151a793282a6 operator>
+  065fea29d51ff43a operator|
+  bc2a45f6d9faca78 simd32
   0cdd527d3921a8ae splat
   fedae6d922513179 sum
   c67887f04ded970d zero
@@ -2863,7 +3019,8 @@ src/simdutf/lsx/simd32-inl.h
 src/simdutf/lsx/simd64-inl.h
   8f351d39f2be4f58 ELEMENTS
   b904451cdbaed97b SIZE
-  90be46fcece71c09 simd64
+  b1491e2a9ee49d2c operator+=
+  de50f4674f6e811d simd64
   9a0104747470c310 sum
   c085ef8fdc543869 sum_8bytes
   c9c53373d0b0af9f zero
@@ -2918,19 +3075,30 @@ src/simdutf/ppc64/simd16-inl.h
   4c8509bd2a3cd566 SIZE
   e947d3e5dac6f65e any
   4b14c01871860e00 base16
-  b8684221661188bf base16_numeric
+  1a9860f4718bb9fb base16_numeric
   5a6ca4565fb958f8 gt
   43b6be8d6021f97f is_ascii
   e65b621447fc9f7c is_zero
   6987db09edb15ace load
   e9aaac40873fa21c lteq
+  dcde38dcb8d81edd max_val
   b21e6c611f5d379d min_val
   632f60b6964f56fe not_in_range
+  6f0a88d92d2708ac operator&
+  a21cb9e8344995b6 operator<
+  5eb06b20c7349fe2 operator<=
+  affb22c06eba9be5 operator==
+  d764acaf8f9a36eb operator>=
+  69ea8e6696d0a213 operator^
+  82d368566fc7cb10 operatorsimd16
+  9e9a1c9aa2e8ac9c operator|
+  73e8495da0348ada operator|=
+  86dcdb09d0fc4679 operator~
   20089df862354774 pack
   91f75307119803cd reduce_or
   e2d329e2ef93111e shl
   3148ec41a9d90f14 shr
-  e069931db041c563 simd16
+  65a96a464707c323 simd16
   038ea92c8c8cf7c0 simd16x32
   f5ef2f3b7ce41c3b splat
   0972eafdbdb5ba0f store
@@ -2945,14 +3113,27 @@ src/simdutf/ppc64/simd32-inl.h
   4c8509bd2a3cd566 SIZE
   0b31c36d59573471 any
   192a0137a91b9d0c base32
-  b9d90dfc09d6a76f base32_numeric
+  3464534c6524d064 base32_numeric
   3bad4803c32557c3 is_zero
   e671a65a13b02a04 load
+  d178adf908f15fa9 max_val
   9bf24f5d2c015f2d min
+  82cace02323f6c31 operator!=
+  3a6e5da8a8565a1b operator&
+  89bcbd56991f0ad0 operator+
+  7ca477146b7d47e4 operator+=
+  65768f3efe2603fb operator-
+  8fb6fb9567da706b operator-=
+  67127ffb69a15cc6 operator==
+  4c3a64f244d4d854 operator>
+  732a9559eb1592d5 operator>=
+  eccfd610fa92e4aa operator^
+  80a7a89dd8b40e25 operator|
+  4f8a00ec42edb5ea operator~
   cc64746a65dc2323 pack
   e8dac18763754766 shl
   478559d277bb60eb shr
-  f29a3f8210d4cf7f simd32
+  55d5459f8e299301 simd32
   c43cc5e2e6cc81cb splat
   ea5cbae38fdeadba store
   ba6e74912c45c130 sum
@@ -2972,7 +3153,7 @@ src/simdutf/ppc64/simd8-inl.h
   7e3824b5c4584c60 any_bits_set_anywhere
   a61d7ed81a4ff789 avg
   b14d9b848fe427ed base8
-  a61bcdda74620773 base8_numeric
+  890ee75f35536423 base8_numeric
   b289dc21cf4f112e bits_not_set_anywhere
   b6adc3e7b5cbfdf6 gt
   7a0c5329a36ad066 gt_bits
@@ -2982,6 +3163,20 @@ src/simdutf/ppc64/simd8-inl.h
   d32aadbf7e2fdfe4 lookup_16
   e50ef4850b07a376 lookup_32
   8eb10bdc145fddb9 lt
+  915fc2e9f2bf8265 operator!=
+  9cb5728d16c3846f operator&
+  0c66cfcdebed74dd operator+
+  c41c61973565186e operator-=
+  c35b8c7870c1c4ea operator<
+  58d301731a98e947 operator==
+  7b7c5a5413207a81 operator>
+  e4ecf68b38c4b17e operator>=
+  e26dd4f2e016b4ed operator^
+  46d3ca5849b0eb0f operatorconst
+  3b4faaabd4af9469 operatorsimd8
+  75694d22fa034db9 operator|
+  22929bc07e64150b operator|=
+  9602df82f891b582 operator~
   cf1ba11b17ee0eb6 prev
   7525175acfa06540 reduce_or
   b38cdc2d477ea795 repeat_16
@@ -2989,7 +3184,7 @@ src/simdutf/ppc64/simd8-inl.h
   0721e3c7f776f3ac saturating_sub
   1f0720870705cc1e shl
   3961379078b7338a shr
-  36e43ccc2fd9050f simd8
+  338fbd7c0c537bdd simd8
   0b730298cc0a92e4 simd8x64
   d1f727e8abbb0b32 splat
   afeff99f7e158810 store
@@ -3039,8 +3234,8 @@ src/simdutf/westmere/simd.h
   7e3824b5c4584c60 any_bits_set_anywhere
   2463a7e4937ecc4b as_vector_u8
   669af0f62c633dfb base
-  36415781ba440cc5 base8
-  9ce266e01dd174f7 base8_numeric
+  371b19c990840f0f base8
+  bcbaec6dcf763151 base8_numeric
   063084477f8fbf2f bits_not_set_anywhere
   453f685adb63c144 first
   b6adc3e7b5cbfdf6 gt
@@ -3052,12 +3247,25 @@ src/simdutf/westmere/simd.h
   8ad817f4ebafa006 lookup_16
   8eb10bdc145fddb9 lt
   f068a92533559765 min_val
+  6096766ac01d80a5 operator&
+  ad86138c4f786444 operator-
+  dded94ed0e6d4194 operator-=
+  40e2b099da78d806 operator<
+  47037f7d8e7695dc operator==
+  1e500c158b2189d5 operator>
+  e40857cc7c2cf68b operator>=
+  bd37e1c3fe5e552b operator^
+  a7e08285fd01fca0 operatorconst
+  1820a21d202813a2 operatorsimd8
+  f93cd9c85b254282 operator|
+  e09717b97b5af7c1 operator|=
+  5e498250b303a3f9 operator~
   7525175acfa06540 reduce_or
   8289a8aa4e4ca192 repeat_16
   f7d184999f54dfd6 saturating_sub
   a74f12c8b0b736ff shl
   ba68f8d26a895886 shr
-  38ceac8144fbb762 simd8
+  93c0934ea5cecfc1 simd8
   de4d5882cadd33a1 simd8x64
   b9e1fa252e239d47 splat
   08d98d2447858e8e store
@@ -3072,18 +3280,25 @@ src/simdutf/westmere/simd16-inl.h
   8f8e8d51f335e4cf ELEMENTS
   336912dec3b3438b NUM_CHUNKS
   cd95db8162d3b9fa SIZE
-  391cab0e0d245825 base16
-  c62c0c0b6217a7d6 base16_numeric
+  a0e51816314a69f4 base16
+  3ee7dda1d07a540e base16_numeric
   56f98135901e4289 is_ascii
   edb7b6f4aa3d2208 load
   e9aaac40873fa21c lteq
+  824ad1b2680cf096 max_val
   82d394b980d7cbcb min
   b87e5ee6781dcb3a min_val
   1690f08a1f9f1027 not_in_range
+  cb65c31f670f643a operator+
+  e13117ccbbbf9afe operator+=
+  5eb06b20c7349fe2 operator<=
+  9f75040d26169a5d operator==
+  d764acaf8f9a36eb operator>=
+  95aaf9dce530315c operator~
   f3ee722ac72d2352 pack
   91f75307119803cd reduce_or
   8e258e94eeed292a shr
-  eb6b19b7f29b7e2c simd16
+  0a7d1a3a4373f532 simd16
   038ea92c8c8cf7c0 simd16x32
   2e1cca970d7d1292 splat
   d6e76153664db4fb store
@@ -3099,10 +3314,19 @@ src/simdutf/westmere/simd32-inl.h
   3681402ea60d870e any
   0c6b6876cd78fba9 max
   aea3210d6a48bb35 min
+  f6586c98ed0922c6 operator!
+  a198f6e4ef7008bd operator&
+  a0369bdb8f5a7ddb operator+
+  060411b4d0fdbf86 operator+=
+  f63d5df48b2b251e operator-
+  69a54d608c8f36a2 operator==
+  465520ceddfb24eb operator>
+  daac57ed4ffa9925 operator>=
+  d6992069de951d42 operator|
   ac2e0678166f0167 select
   ad71cf4901e75a40 shl
   f15f8666fd11be61 shr
-  1aba9f35942b9475 simd32
+  c275a88542c84072 simd32
   681937454b1443c5 splat
   9871cabab99a4d47 sum
   07bdfe63f6abe041 swap_bytes
@@ -3110,7 +3334,8 @@ src/simdutf/westmere/simd32-inl.h
   5827d301dbe82cbd zero
 
 src/simdutf/westmere/simd64-inl.h
-  af9f75c941f87465 simd64
+  0c08e8a2a9b60333 operator+=
+  5014f77323421fee simd64
   0e25dce53b8ebd5e splat
   22c8e94cfd9729c5 sum
   152569b48960eb14 zero
