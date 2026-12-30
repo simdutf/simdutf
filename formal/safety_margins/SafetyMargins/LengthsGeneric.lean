@@ -31,7 +31,7 @@ every `255 / 2 = 127` (254); `bmU8of16` at most 2 into 16-bit lanes, every
 `genU8of32` at most 12 into 32-bit lanes, every `(2^32 - 1) / 12`
 iterations, then at most 3, every `(2^32 - 1) / 3`. `fLoop_inv` and
 `outer_eq` show that no lane wraps. The C++ comment at
-src/generic/utf16/utf8_length_from_utf16_bytemask.h@00cb6c7b:23-24 says the increment
+src/generic/utf16/utf8_length_from_utf16_bytemask.h:38-39 says the increment
 is 0, 1 or 2; `lanes16` checks it.
 
 The lane facts are checked on all 256 byte values and all 65536 16-bit
@@ -453,8 +453,8 @@ theorem tailU8of16_eq (N : Nat) (hN : N ≤ 32) (xs : List Nat) (hu : U16 xs) (i
   · rfl
 
 /-- `count = size / N * N` (:21); the loop `for (; pos < size / N * N; pos += N)`
-(src/generic/utf16/utf8_length_from_utf16_bytemask.h@00cb6c7b:28) with the count-down
-flush (:25-26, :71-76); `if (iteration > 0) count += v_count.sum()` (:79-81);
+(src/generic/utf16/utf8_length_from_utf16_bytemask.h:43) with the count-down
+flush (:40-41, :86-91); `if (iteration > 0) count += v_count.sum()` (:94-96);
 then `tailU8of16`. -/
 def bmU8of16 (N : Nat) (xs : List Nat) : Nat :=
   let B := xs.length / N

@@ -45,7 +45,7 @@ This file holds what the other `Lengths*.lean` files share:
   iterations; `fLoop_inv`: if no increment exceeds `c` and `c * M < W`, no
   lane wraps and the flushed total plus the lanes is the sum of the
   increments. `fLoopDown` is the count-down form of the same loop
-  (src/generic/utf16/utf8_length_from_utf16_bytemask.h@00cb6c7b:28-76).
+  (src/generic/utf16/utf8_length_from_utf16_bytemask.h:43-91).
 * **Scalar functions** (`scal`): the scalar loops of include/simdutf/scalar
   add a per-unit term (`sc8of16`, `sc32of16`, `scCount8`, `sc16of8`,
   `sc8of32`, `sc16of32`, `scL1`); each term equals the weight
@@ -258,7 +258,7 @@ theorem fLoop_final (N W M c : Nat) (inc : Nat → Nat → Nat) (hM : 0 < M) (hW
       sumTo_eq_zero _ _ (fun i hi => by have := i2 i hi; rw [show (fLoop N W M inc B).it = 0 by omega] at this; omega)
     omega
 
-/-- The count-down form (src/generic/utf16/utf8_length_from_utf16_bytemask.h@00cb6c7b:25-76):
+/-- The count-down form (src/generic/utf16/utf8_length_from_utf16_bytemask.h:40-91):
 `iteration` starts at `M`, goes down by one per iteration, and the flush
 happens when it reaches 0, after which it is `M` again. -/
 def fStepDown (N W M : Nat) (inc : Nat → Nat) (s : FS) : FS :=

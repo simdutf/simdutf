@@ -1143,7 +1143,7 @@ theorem cul_stray (K : List Nat → BRes) (V : List Nat → VRes) (CV : List Nat
 /-- Invariant of `convert_using_locations` on the offsets recorded from `pos`
 on (any prefix of `n` of them, `more_errors` set when some are left out):
 it returns `count xs` and every store ends inside it. Along the way the
-guards of src/utf8_to_utf16_with_replacement.inl.h@00cb6c7b:234 and :249 never fire (`err ≥ pos`, `err < length`,
+guards of src/utf8_to_utf16_with_replacement.inl.h:219 and :233 never fire (`err ≥ pos`, `err < length`,
 `pos ≤ length`). -/
 theorem cul_inv (K : List Nat → BRes) (V : List Nat → VRes) (CV : List Nat → Nat × Nat)
     (UL : List Nat → Nat) (hK : BSpec K) (hV : VSpec2 V) (hCV : CVSpec CV) (hUL : ULSpec UL)

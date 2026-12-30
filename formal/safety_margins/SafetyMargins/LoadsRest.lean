@@ -214,7 +214,7 @@ theorem rewind_validate_range (n c extra : Nat) (hc : c ≤ n) (he : extra ≤ c
     c - extra + ((n - c) + extra) = n := by omega
 
 /-- The callers of the rewinds pass `count < length` on an error
-(src/generic/utf8_validation/utf8_validator.h@00cb6c7b:107-113: `count` is the index of a full block, minus
+(src/generic/utf8_validation/utf8_validator.h:107-113: `count` is the index of a full block, minus
 one; :122-128: `count` is the index of the remainder, `< length`, minus one), so
 the first read `byte[count]` of `rewind_and_validate_with_errors` is inside. -/
 theorem rewind_caller (len idx : Nat) (h : idx < len) : idx - 1 < len := by omega
@@ -305,7 +305,7 @@ theorem remainder_in (len idx : Nat) (hidx : idx ≤ len) :
   refine ⟨fun h => by omega, fun p hp => ?_⟩
   have := tailLoads_in _ p hp; omega
 
-/-- `check_remainder` (src/generic/utf8_validation/utf8_validator.h@00cb6c7b:14-40), with the
+/-- `check_remainder` (src/generic/utf8_validation/utf8_validator.h:14-40), with the
 register width `W` (16 or 32 bytes): when `length ≥ 64 + W` it loads 64
 bytes at `length - 64` and `W` bytes at `length - 64 - W` (:22-30); otherwise,
 when `idx ≠ length`, it copies `[idx, length)` into a 64-byte buffer (:35-36),
@@ -318,8 +318,8 @@ theorem check_remainder_in (len idx W : Nat) (hidx : idx ≤ len) (hrem : len - 
 
 /-- Full blocks of `generic_validate_utf8`, `_with_errors`, `_with_counts` and
 `generic_validate_ascii*` (src/generic/utf8_validation/utf8_validator.h@00cb6c7b:50-54, :103-104, :158-159;
-src/generic/ascii_validation.h:103-104, :132-133; src/arm64/arm_validate_utf8_with_counts.cpp@00cb6c7b:59,
-whose remainder is `get_remainder` at :84-85): `has_full_block` is
+src/generic/ascii_validation.h:103-104, :132-133; src/arm64/arm_validate_utf8_with_counts.cpp:60,
+whose remainder is `get_remainder` at :85-86): `has_full_block` is
 `idx < len - 64` (src/generic/buf_block_reader.h:46), at least 65 bytes. -/
 def v_blocks : Loop := { B := 64, m := 0, strict := true, loads := [(0, 64)] }
 
@@ -330,7 +330,7 @@ def v_utf16_16 : Loop := { B := 16, m := 0, strict := false, loads := [(0, 8), (
 def v_utf16_32 : Loop := { B := 32, m := 0, strict := false, loads := [(0, 16), (16, 16)] }
 
 /-- The ASCII skip of `generic_validate_utf8`
-(src/generic/utf8_validation/utf8_validator.h@00cb6c7b:59-67, `block_index() + 128 < length`):
+(src/generic/utf8_validation/utf8_validator.h:59-67, `block_index() + 128 < length`):
 two blocks at once. -/
 def v_pairs : Loop := { B := 128, m := 0, strict := true, loads := [(0, 64), (64, 64)] }
 
@@ -342,8 +342,8 @@ def v_utf16_ascii : Loop := { B := 32, m := 0, strict := false, loads := [(0, 32
 theorem as_ascii_test (pos size : Nat) (hm : pos % 32 = 0) (h : pos < size / 32 * 32) :
     pos + 32 ≤ size := by omega
 
-/-- `validate_utf16_blocks`, haswell and westmere (src/haswell/implementation.cpp@00cb6c7b:294,
-src/westmere/implementation.cpp@00cb6c7b:284), src/generic/utf16/validate_utf16_blocks.h:148-233,
+/-- `validate_utf16_blocks`, haswell and westmere (src/haswell/implementation.cpp:295,
+src/westmere/implementation.cpp:285), src/generic/utf16/validate_utf16_blocks.h:148-233,
 with blocks of `4 N` units, `N` = 16 or 8 units per register. Screening loads two
 blocks (:213, :218, :191) or one (:224, :185) at the cursor. `utf16_unpaired_in_block`
 loads the same registers as the latter, at `size - B` (:152-156) and at 0 (:163). -/
@@ -730,7 +730,7 @@ theorem chunk_in (len cap rl cnt : Nat) (h16 : 16 < min len (cap / 3))
   have := Nat.min_le_left len (cap / 3)
   omega
 
-/-- The same for Latin-1 (`utf8_len >> 1`, src/implementation.cpp@00cb6c7b:2705). -/
+/-- The same for Latin-1 (`utf8_len >> 1`, src/implementation.cpp:2686). -/
 theorem chunk_latin1_in (len cap : Nat) : min len (cap / 2) ≤ len := Nat.min_le_left _ _
 
 /-- **`convert_with_replacement_safe`**
