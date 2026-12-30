@@ -6,12 +6,14 @@ set_option autoImplicit false
 set_option linter.unusedSimpArgs false
 
 
-/-! # 9. `utf8_run_validator` (src/generic/utf8_validation/utf8_run_validator.h) on arm64 and westmere
+/-! # 9. `utf8_run_validator` (src/generic/utf8_validation/utf8_run_validator.h)
 
-Blocks of four 16-byte registers, no alignment, no single pass
-(src/arm64/arm_utf8_vector_ops.h:84-92, src/westmere/sse_utf8_vector_ops.h:6-14), at any length from
-`min_length = 80`. The parameters are the kernel's check `E`, `streak_to_run`,
-`first_run` and `max_run`. -/
+At any length from `block + width`, for registers of `w` bytes and blocks of
+`B`: four registers of 16 bytes on arm64 and westmere
+(src/arm64/arm_utf8_vector_ops.h:84-92, src/westmere/sse_utf8_vector_ops.h:6-14), two registers on haswell
+(src/haswell/avx2_utf8_vector_ops.h:7-15) and icelake (src/icelake/icelake_utf8_vector_ops.h:7-14), which also
+align the loads (`al`). The other parameters are the kernel's check `E`, `streak_to_run`, `first_run`,
+`max_run` and the address `a` of the input. -/
 
 /-- `saturating_add_signed(v, 0x40)` on one byte. -/
 def addS (c : Nat) : Nat := if c < 0x40 then c + 0x40 else if c < 0x80 then 0x7F else (c + 0x40) % 256
@@ -191,30 +193,30 @@ theorem narRun_spec {two : Bool} {bs : List Nat} (hb : Bytes bs) {p : Nat} (hp :
       exact key.2
 
 section
-variable (E : Nat → Nat → Nat → Nat → Bool) (streakTo firstRun maxRun : Nat) (bs : List Nat)
+variable (E : Nat → Nat → Nat → Nat → Bool) (w B streakTo firstRun maxRun : Nat) (bs : List Nat)
 
 /-- `next_run` (src/generic/utf8_validation/utf8_run_validator.h:179-185): the number of blocks, and the next `run`. -/
 def nextRun (run p : Nat) : Nat × Nat :=
-  (min run ((bs.length - p) / 64), if maxRun < run * 2 then maxRun else run * 2)
+  (min run ((bs.length - p) / B), if maxRun < run * 2 then maxRun else run * 2)
 
 /-- `narrow_runs` (:188-203): `(valid, p, run)`. -/
 def narRuns (two : Bool) : Nat → Nat → Nat → Bool → Bool × Nat × Nat
   | 0, p, run, _ => (false, p, run)
   | f + 1, p, run, ascii =>
-    if p + 64 ≤ bs.length ∧ ascii = false then
-      let r := nextRun maxRun bs run p
-      if narRun two bs p (p + r.1 * 64) then
-        narRuns two f (p + r.1 * 64) r.2 (asc bs p (p + r.1 * 64))
+    if p + B ≤ bs.length ∧ ascii = false then
+      let r := nextRun B maxRun bs run p
+      if narRun two bs p (p + r.1 * B) then
+        narRuns two f (p + r.1 * B) r.2 (asc bs p (p + r.1 * B))
       else (false, p, r.2)
     else (true, p, if ascii then 1 else run)
 
 /-- `while (blocks > 1 && ascii(last block)) blocks /= 2` (:332-335). -/
 def shrink (p : Nat) : Nat → Nat → Nat
   | 0, b => b
-  | f + 1, b => if 1 < b ∧ asc bs (p + (b - 1) * 64) (p + (b - 1) * 64 + 64) = true then shrink p f (b / 2) else b
+  | f + 1, b => if 1 < b ∧ asc bs (p + (b - 1) * B) (p + (b - 1) * B + B) = true then shrink p f (b / 2) else b
 
 /-- `block_errors` of the blocks `0..b` from `p`. -/
-def blocksBad (p b : Nat) : Bool := anyIn 0 b fun k => reg E bs (p + k * 64) false 0 64
+def blocksBad (p b : Nat) : Bool := anyIn 0 b fun k => reg E bs (p + k * B) false 0 B
 
 /-- The loop of `find_error_from` (:275-346) and its end (:347-354): `true` for
 `nullptr`. -/
@@ -222,52 +224,70 @@ def runF : Nat → Nat → Bool → Nat → Nat → Nat → Nat → Bool
   | 0, _, _, _, _, _, _ => false
   | f + 1, p, errs, run, streak, penalty, wait =>
     let n := bs.length
-    if p + 64 ≤ n then
-      if asc bs p (p + 64) then
+    if p + B ≤ n then
+      if asc bs p (p + B) then
         let errs := errs || !lastOk bs p
         if errs then false
         else
-          let q := if p + 128 ≤ n ∧ asc bs (p + 64) (p + 128) = true then
-            blockSkip bs 128 n (p + 128) else p + 64
+          let q := if p + 2 * B ≤ n ∧ asc bs (p + B) (p + 2 * B) = true then
+            blockSkip bs (2 * B) n (p + 2 * B) else p + B
           runF f q errs 1 0 penalty wait
       else if run = 1 then
-        let errs := errs || reg E bs p false 0 64
+        let errs := errs || reg E bs p false 0 B
         if errs then false
-        else runF f (p + 64) errs (if streak + 1 = streakTo then firstRun else 1) (streak + 1) penalty wait
+        else runF f (p + B) errs (if streak + 1 = streakTo then firstRun else 1) (streak + 1) penalty wait
       else
-        let below := fun lim => !anyIn p (p + 64) fun i => decide (lim ≤ bs.getD i 0)
+        let below := fun lim => !anyIn p (p + B) fun i => decide (lim ≤ bs.getD i 0)
         let two := below 0xE0
         let tried := decide (wait = 0) && below 0xF0 && canStart two bs p
-        let r := if tried then narRuns maxRun bs two (n + 1) p run false else (false, p, run)
+        let r := if tried then narRuns B maxRun bs two (n + 1) p run false else (false, p, run)
         if r.1 then runF f r.2.1 errs r.2.2 streak 0 wait
         else
-          let pen := if tried then min 63 (if 8 * 64 ≤ r.2.1 - p then 1 else 2 * penalty + 1) else penalty
+          let pen := if tried then min 63 (if 8 * B ≤ r.2.1 - p then 1 else 2 * penalty + 1) else penalty
           let wt := if tried then pen else wait
-          let nr := nextRun maxRun bs r.2.2 r.2.1
-          let b := shrink bs r.2.1 nr.1 nr.1
-          let errs := errs || blocksBad E bs r.2.1 b
+          let nr := nextRun B maxRun bs r.2.2 r.2.1
+          let b := shrink B bs r.2.1 nr.1 nr.1
+          let errs := errs || blocksBad E B bs r.2.1 b
           if errs then false
-          else runF f (r.2.1 + b * 64) errs nr.2 streak pen (wt - 1)
+          else runF f (r.2.1 + b * B) errs nr.2 streak pen (wt - 1)
     else
-      let errs := errs || (decide (p ≠ n) && !asc bs (n - 64) n &&
-        !(stepAll (fun i => !reg E bs i false 0 16) 16 n (n + 1) p && !reg E bs (n - 16) false 0 16))
+      let errs := errs || (decide (p ≠ n) && !asc bs (n - B) n &&
+        !(stepAll (fun i => !reg E bs i false 0 w) w n (n + 1) p && !reg E bs (n - w) false 0 w))
       !errs && lastOk bs n
 
-/-- `find_error(...) == nullptr` (:358-378, :252-260): the ASCII skips, then
-`find_error_from`, whose first block at the start of the input has zeros before
-it. -/
-def runVB : Bool :=
+/-- Where `find_error` starts (:358-372): after the bytes before a multiple of
+the width when two registers are ASCII and the kernel aligns its loads, then
+after the ASCII blocks, two at a time (`skip_ascii`, :205-221) and one at a time. -/
+def runStart (al : Bool) (a : Nat) : Nat :=
   let n := bs.length
-  let p := blockSkip bs 64 n (blockSkip bs 128 n 0)
-  if n < p + 64 ∧ asc bs (n - 64) n = true then true
-  else if p = 0 then
-    if reg E bs 0 true 0 64 then false else runF E streakTo firstRun maxRun bs (n + 1) 64 false 1 0 0 0
-  else runF E streakTo firstRun maxRun bs (n + 1) p false 1 0 0 0
+  let p := if al = true ∧ a % w ≠ 0 ∧ 2 * w + B ≤ n ∧ asc bs 0 (2 * w) = true then 2 * w - a % w else 0
+  blockSkip bs B n (blockSkip bs (2 * B) n p)
+
+/-- `find_error` returns `nullptr` before `find_error_from` (:373-376). -/
+def runNull (p : Nat) : Bool := decide (bs.length < p + B) && asc bs (bs.length - B) bs.length
+
+/-- `find_error_from(input, p, end) == nullptr` after its single pass
+(:252-354): the first block at the start of the input has zeros before it, and
+a kernel that aligns its loads checks one register and moves to the next
+multiple of the width. -/
+def runFrom (al : Bool) (a p : Nat) : Bool :=
+  let n := bs.length
+  if p = 0 ∧ reg E bs 0 true 0 B = true then false
+  else
+    let q := if p = 0 then B else p
+    if al = true ∧ q + 2 * w ≤ n ∧ (a + q) % w ≠ 0 ∧ w ≤ q then
+      runF E w B streakTo firstRun maxRun bs (n + 1) (q + (w - (a + q) % w)) (reg E bs q false 0 w) 1 0 0 0
+    else runF E w B streakTo firstRun maxRun bs (n + 1) q false 1 0 0 0
+
+/-- `find_error(...) == nullptr` (:358-378) without a single pass. -/
+def runVB (al : Bool) (a : Nat) : Bool :=
+  let p := runStart w B bs al a
+  runNull B bs p || runFrom E w B streakTo firstRun maxRun bs al a p
 end
 
-theorem narRuns_spec {two : Bool} {bs : List Nat} (hb : Bytes bs) (maxRun : Nat) : ∀ f p run ascii,
-    3 ≤ p → NS two bs p → p ≤ (narRuns maxRun bs two f p run ascii).2.1 ∧
-      ∀ i, p ≤ i → i < (narRuns maxRun bs two f p run ascii).2.1 → LPat bs i := by
+theorem narRuns_spec {two : Bool} {bs : List Nat} (hb : Bytes bs) (B maxRun : Nat) : ∀ f p run ascii,
+    3 ≤ p → NS two bs p → p ≤ (narRuns B maxRun bs two f p run ascii).2.1 ∧
+      ∀ i, p ≤ i → i < (narRuns B maxRun bs two f p run ascii).2.1 → LPat bs i := by
   intro f
   induction f with
   | zero => intro p run a _ _; exact ⟨Nat.le_refl _, fun i a b => by simp [narRuns] at b; omega⟩
@@ -279,26 +299,28 @@ theorem narRuns_spec {two : Bool} {bs : List Nat} (hb : Bytes bs) (maxRun : Nat)
       split
       · rename_i hr
         obtain ⟨n1, n2⟩ := narRun_spec hb hp hs _ (by omega) hr
-        obtain ⟨m1, m2⟩ := ih (p + (nextRun maxRun bs run p).1 * 64) (nextRun maxRun bs run p).2
-          (asc bs p (p + (nextRun maxRun bs run p).1 * 64)) (by omega) n1
+        obtain ⟨m1, m2⟩ := ih (p + (nextRun B maxRun bs run p).1 * B) (nextRun B maxRun bs run p).2
+          (asc bs p (p + (nextRun B maxRun bs run p).1 * B)) (by omega) n1
         refine ⟨by omega, fun i a b => ?_⟩
-        by_cases hi : i < p + (nextRun maxRun bs run p).1 * 64
+        by_cases hi : i < p + (nextRun B maxRun bs run p).1 * B
         · exact n2 i a hi
         · exact m2 i (by omega) b
       · exact ⟨Nat.le_refl _, fun i a b => by simp only at b; omega⟩
     · exact ⟨Nat.le_refl _, fun i a b => by simp only at b; omega⟩
 
 theorem blocksBad_lp {E : Nat → Nat → Nat → Nat → Bool} (hE : Sound E) {bs : List Nat} (hb : Bytes bs)
-    {p b : Nat} (hp : 3 ≤ p) (h : blocksBad E bs p b = false) :
-    ∀ i, p ≤ i → i < p + b * 64 → LPat bs i := by
+    {B p b : Nat} (hB : 1 ≤ B) (hp : 3 ≤ p) (h : blocksBad E B bs p b = false) :
+    ∀ i, p ≤ i → i < p + b * B → LPat bs i := by
   intro i h1 h2
-  have := anyIn_false h ((i - p) / 64) (Nat.zero_le _) (by omega)
+  have d1 := Nat.div_mul_le_self (i - p) B
+  have d2 := Nat.lt_div_mul_add (a := i - p) hB
+  have := anyIn_false h ((i - p) / B) (Nat.zero_le _) ((Nat.div_lt_iff_lt_mul hB).mpr (by omega))
   exact reg_lp hE hb this (Or.inr (Or.inr ⟨rfl, by omega⟩)) i (by omega) (by omega)
 
-theorem runF_sound {E : Nat → Nat → Nat → Nat → Bool} (hE : Sound E) (s1 s2 s3 : Nat) {bs : List Nat}
-    (hb : Bytes bs) (hn : 80 ≤ bs.length) : ∀ f p errs run streak penalty wait, 64 ≤ p →
+theorem runF_sound {E : Nat → Nat → Nat → Nat → Bool} (hE : Sound E) {w B : Nat} (hw : 3 ≤ w) (hB : w ≤ B) (s1 s2 s3 : Nat)
+    {bs : List Nat} (hb : Bytes bs) (hn : B + w ≤ bs.length) : ∀ f p errs run streak penalty wait, 3 ≤ p →
     (errs = false → Upto bs p) →
-    runF E s1 s2 s3 bs f p errs run streak penalty wait = true → Valid8 bs := by
+    runF E w B s1 s2 s3 bs f p errs run streak penalty wait = true → Valid8 bs := by
   intro f
   induction f with
   | zero => intro _ _ _ _ _ _ _ _ h; simp [runF] at h
@@ -318,20 +340,20 @@ theorem runF_sound {E : Nat → Nat → Nat → Nat → Bool} (hE : Sound E) (s1
         have hw := lastOk_whole (by omega) he.2
         refine ih _ _ _ _ _ _ ?_ (fun _ => ?_) h
         · split
-          · have := (blockSkip_spec bs 128 bs.length (p + 128) (by omega)).1; omega
+          · have := (blockSkip_spec bs (2 * B) bs.length (p + 2 * B) (by omega)).1; omega
           · omega
         · refine (ascii_ext (hu he.1) hw _ ?_ ?_).1
           · split
-            · have := (blockSkip_spec bs 128 bs.length (p + 128) (by omega)).1; omega
+            · have := (blockSkip_spec bs (2 * B) bs.length (p + 2 * B) (by omega)).1; omega
             · omega
           · intro i i1 i2
-            by_cases h1 : i < p + 64
+            by_cases h1 : i < p + B
             · exact asc_lt ha i i1 h1
             split at i2
             · rename_i hc
-              by_cases h2 : i < p + 128
+              by_cases h2 : i < p + 2 * B
               · exact asc_lt hc.2 i (by omega) h2
-              · exact (blockSkip_spec bs 128 bs.length (p + 128) (by omega)).2.2.2 i (by omega) i2
+              · exact (blockSkip_spec bs (2 * B) bs.length (p + 2 * B) (by omega)).2.2.2 i (by omega) i2
             · omega
       split at h
       · -- one block
@@ -342,10 +364,10 @@ theorem runF_sound {E : Nat → Nat → Nat → Nat → Bool} (hE : Sound E) (s1
         refine ih _ _ _ _ _ _ (by omega) (fun _ => upto_ext hb (hu he.1) fun i i1 i2 => ?_) h
         exact reg_lp hE hb he.2 (Or.inr (Or.inr ⟨rfl, by omega⟩)) i (by omega) (by omega)
       · -- a run
-        generalize htwo : (!anyIn p (p + 64) fun i => decide (0xE0 ≤ bs.getD i 0)) = two at h
-        generalize htr : (decide (wait = 0) && (!anyIn p (p + 64) fun i => decide (0xF0 ≤ bs.getD i 0)) &&
+        generalize htwo : (!anyIn p (p + B) fun i => decide (0xE0 ≤ bs.getD i 0)) = two at h
+        generalize htr : (decide (wait = 0) && (!anyIn p (p + B) fun i => decide (0xF0 ≤ bs.getD i 0)) &&
           canStart two bs p) = tried at h
-        generalize hr : (if tried = true then narRuns s3 bs two (bs.length + 1) p run false
+        generalize hr : (if tried = true then narRuns B s3 bs two (bs.length + 1) p run false
           else (false, p, run)) = r at h
         have key : p ≤ r.2.1 ∧ ∀ i, p ≤ i → i < r.2.1 → LPat bs i := by
           cases tried
@@ -354,7 +376,7 @@ theorem runF_sound {E : Nat → Nat → Nat → Nat → Bool} (hE : Sound E) (s1
           · simp only [ite_true] at hr
             simp only [Bool.and_eq_true] at htr
             subst hr
-            exact narRuns_spec hb s3 _ p run false (by omega) (canStart_ns hb (by omega) htr.2)
+            exact narRuns_spec hb B s3 _ p run false (by omega) (canStart_ns hb (by omega) htr.2)
         have hu' : errs = false → Upto bs r.2.1 := fun he => upto_ext hb (hu he) key.2
         split at h
         · exact ih _ _ _ _ _ _ (by omega) hu' h
@@ -363,7 +385,7 @@ theorem runF_sound {E : Nat → Nat → Nat → Nat → Bool} (hE : Sound E) (s1
           rename_i he
           simp only [Bool.or_eq_true, not_or, Bool.not_eq_true] at he
           refine ih _ _ _ _ _ _ (by omega) (fun _ => upto_ext hb (hu' he.1) ?_) h
-          exact blocksBad_lp hE hb (by omega) he.2
+          exact blocksBad_lp hE hb (by omega) (by omega) he.2
     · -- the end
       rename_i hend
       simp only [Bool.and_eq_true, Bool.not_eq_true', Bool.or_eq_false_iff] at h
@@ -373,12 +395,12 @@ theorem runF_sound {E : Nat → Nat → Nat → Nat → Bool} (hE : Sound E) (s1
       · exact cover bs hb (upto_mono (hu he) hpn) hw
       have hpn' : decide (p ≠ bs.length) = true := by simp; omega
       rw [hpn', Bool.true_and] at ht
-      cases ha : asc bs (bs.length - 64) bs.length
+      cases ha : asc bs (bs.length - B) bs.length
       · rw [ha] at ht
         simp only [Bool.not_false, Bool.true_and, Bool.not_eq_false', Bool.and_eq_true,
           Bool.not_eq_true'] at ht
         refine cover bs hb (upto_ext hb (hu he) fun i i1 i2 => ?_) hw
-        by_cases b : i + 16 < bs.length
+        by_cases b : i + w < bs.length
         · obtain ⟨j, c1, c2, c3, c4⟩ := stepAll_cov _ _ ht.1 i i1 b
           exact reg_lp hE hb (by simpa using c2) (Or.inr (Or.inr ⟨rfl, by omega⟩)) i (by omega) (by omega)
         · exact reg_lp hE hb ht.2 (Or.inr (Or.inr ⟨rfl, by omega⟩)) i (by omega) (by omega)
@@ -390,33 +412,106 @@ theorem runF_sound {E : Nat → Nat → Nat → Nat → Bool} (hE : Sound E) (s1
           (fun i i1 i2 => asc_lt ha i (by omega) i2)
         exact cover bs hb x y
 
-/-- **`run_validator::validate`** accepts only valid UTF-8. -/
-theorem runVB_sound {E : Nat → Nat → Nat → Nat → Bool} (hE : Sound E) (s1 s2 s3 : Nat) {bs : List Nat}
-    (hb : Bytes bs) (hn : 80 ≤ bs.length) (h : runVB E s1 s2 s3 bs = true) : Valid8 bs := by
-  obtain ⟨-, a2, a3, a4⟩ := blockSkip_spec bs 128 bs.length 0 (Nat.zero_le _)
-  unfold runVB at h
+theorem runStart_spec {w B : Nat} (hw : 3 ≤ w) (hB : w ≤ B) (bs : List Nat) (al : Bool) (a : Nat) :
+    runStart w B bs al a ≤ bs.length ∧ (runStart w B bs al a = 0 ∨ w ≤ runStart w B bs al a) ∧
+    ∀ i, i < runStart w B bs al a → bs.getD i 0 < 0x80 := by
+  unfold runStart
+  simp only
+  have hm := Nat.mod_lt a (show w > 0 by omega)
+  generalize hp : (if al = true ∧ a % w ≠ 0 ∧ 2 * w + B ≤ bs.length ∧ asc bs 0 (2 * w) = true
+    then 2 * w - a % w else 0) = p
+  have key : p ≤ bs.length ∧ (p = 0 ∨ w ≤ p) ∧ ∀ i, i < p → bs.getD i 0 < 0x80 := by
+    split at hp
+    · rename_i hc
+      exact ⟨by omega, Or.inr (by omega), fun i hi => asc_lt hc.2.2.2 i (by omega) (by omega)⟩
+    · exact ⟨by omega, Or.inl hp.symm, fun i hi => by omega⟩
+  obtain ⟨k1, k2, k3⟩ := key
+  obtain ⟨a1, a2, a3, a4⟩ := blockSkip_spec bs (2 * B) bs.length p k1
+  generalize blockSkip bs (2 * B) bs.length p = p0 at *
+  obtain ⟨b1, b2, b3, b4⟩ := blockSkip_spec bs B bs.length p0 a2
+  refine ⟨b2, by omega, fun i hi => ?_⟩
+  by_cases h1 : i < p
+  · exact k3 i h1
+  by_cases h2 : i < p0
+  · exact a4 i (by omega) h2
+  · exact b4 i (by omega) hi
+
+theorem runNull_sound {B : Nat} {bs : List Nat} {p : Nat} (hp : ∀ i, i < p → bs.getD i 0 < 0x80)
+    (h : runNull B bs p = true) : Valid8 bs := by
+  unfold runNull at h
+  simp only [Bool.and_eq_true, decide_eq_true_eq] at h
+  refine ascii_valid bs fun i hi => ?_
+  by_cases h1 : i < p
+  · exact hp i h1
+  · exact asc_lt h.2 i (by omega) hi
+
+theorem runFrom_sound {E : Nat → Nat → Nat → Nat → Bool} (hE : Sound E) {w B : Nat} (hw : 3 ≤ w)
+    (hB : w ≤ B) (s1 s2 s3 : Nat) {bs : List Nat} (hb : Bytes bs) (hn : B + w ≤ bs.length) (al : Bool)
+    (a : Nat) {p : Nat} (hp : p = 0 ∨ w ≤ p) (ha : ∀ i, i < p → bs.getD i 0 < 0x80)
+    (h : runFrom E w B s1 s2 s3 bs al a p = true) : Valid8 bs := by
+  unfold runFrom at h
   simp only at h
-  generalize blockSkip bs 128 bs.length 0 = p0 at *
-  obtain ⟨b1, b2, b3, b4⟩ := blockSkip_spec bs 64 bs.length p0 a2
-  generalize blockSkip bs 64 bs.length p0 = p at *
-  have hasc : ∀ i, 0 ≤ i → i < p → bs.getD i 0 < 0x80 := by
-    intro i _ hi
-    by_cases hi' : i < p0
-    · exact a4 i (by omega) hi'
-    · exact b4 i (by omega) hi
   split at h
-  · rename_i hc
-    refine ascii_valid bs fun i hi => ?_
-    by_cases hp : i < p
-    · exact hasc i (by omega) hp
-    · exact asc_lt hc.2 i (by omega) hi
+  · cases h
+  rename_i h0
+  generalize hq : (if p = 0 then B else p) = q at h
+  have key : w ≤ q ∧ Upto bs q := by
+    split at hq
+    · rename_i hz
+      subst hq
+      refine ⟨hB, upto_ext hb (upto_zero bs) fun i _ hi => ?_⟩
+      exact reg_lp hE hb (Bool.eq_false_iff.mpr fun hh => h0 ⟨hz, hh⟩) (Or.inl ⟨rfl, rfl⟩) i (by omega) (by omega)
+    · subst hq
+      exact ⟨by omega, (ascii_ext (upto_zero bs) (whole_zero bs) p (by omega) fun i _ hi => ha i hi).1⟩
   split at h
-  · split at h
-    · cases h
-    rename_i he
-    refine runF_sound hE s1 s2 s3 hb hn _ _ _ _ _ _ _ (Nat.le_refl _) (fun _ => ?_) h
-    exact upto_ext hb (upto_zero bs) fun i _ hi =>
-      reg_lp hE hb (by simpa using he) (Or.inl ⟨rfl, rfl⟩) i (by omega) (by omega)
-  · exact runF_sound hE s1 s2 s3 hb hn _ _ _ _ _ _ _ (by omega)
-      (fun _ => (ascii_ext (upto_zero bs) (whole_zero bs) p (by omega) hasc).1) h
+  · refine runF_sound hE hw hB s1 s2 s3 hb hn _ _ _ _ _ _ _ (by omega) (fun he => ?_) h
+    exact upto_ext hb key.2 fun i i1 i2 =>
+      reg_lp hE hb he (Or.inr (Or.inr ⟨rfl, by omega⟩)) i (by omega) (by omega)
+  · exact runF_sound hE hw hB s1 s2 s3 hb hn _ _ _ _ _ _ _ (by omega) (fun _ => key.2) h
+
+/-- **`run_validator::validate`** accepts only valid UTF-8. -/
+theorem runVB_sound {E : Nat → Nat → Nat → Nat → Bool} (hE : Sound E) {w B : Nat} (hw : 3 ≤ w)
+    (hB : w ≤ B) (s1 s2 s3 : Nat) {bs : List Nat} (hb : Bytes bs) (hn : B + w ≤ bs.length) (al : Bool)
+    (a : Nat) (h : runVB E w B s1 s2 s3 bs al a = true) : Valid8 bs := by
+  obtain ⟨-, h2, h3⟩ := runStart_spec hw hB bs al a
+  unfold runVB at h
+  simp only [Bool.or_eq_true] at h
+  rcases h with h | h
+  · exact runNull_sound h3 h
+  · exact runFrom_sound hE hw hB s1 s2 s3 hb hn al a h2 h3 h
+
+/-! ## icelake: the single pass, then `validate_utf8` -/
+
+/-- `run_validator::validate` of icelake: `single_pass` when at most
+`max_single_pass = 1024` bytes are left (:247-251), with zeros as the register
+before `p`. -/
+def iceRun (a : Nat) (bs : List Nat) : Bool :=
+  let p := runStart 64 128 bs true a
+  runNull 128 bs p ||
+    if bs.length - p ≤ 1024 then singleF bs (bs.length + 1) p cs0
+    else runFrom iceE 64 128 1 2 4 bs true a p
+
+theorem iceRun_sound (a : Nat) {bs : List Nat} (hb : Bytes bs) (hn : 192 ≤ bs.length)
+    (h : iceRun a bs = true) : Valid8 bs := by
+  obtain ⟨-, h2, h3⟩ := runStart_spec (w := 64) (B := 128) (by decide) (by decide) bs true a
+  unfold iceRun at h
+  simp only [Bool.or_eq_true] at h
+  rcases h with h | h
+  · exact runNull_sound h3 h
+  split at h
+  · refine singleF_sound hb (by omega) _ _ cs0 ?_ h
+    rcases h2 with h2 | h2
+    · rw [h2]; exact pi_start bs
+    · have := pi_asc (pi_start bs) (q := runStart 64 128 bs true a) (by omega) (fun i _ i2 => h3 i i2)
+      simpa [ascStep, cs0] using this
+  · exact runFrom_sound sound_ice (by decide) (by decide) 1 2 4 hb hn true a h2 h3 h
+
+/-- **`validate_utf8` of icelake** (src/icelake/implementation.cpp:335-342) of an input at address `a`. -/
+def iceVB (a : Nat) (bs : List Nat) : Bool := if 192 ≤ bs.length then iceRun a bs else iceBlock bs
+
+theorem iceVB_sound (a : Nat) {bs : List Nat} (hb : Bytes bs) (h : iceVB a bs = true) : Valid8 bs := by
+  unfold iceVB at h
+  split at h
+  · rename_i hn; exact iceRun_sound a hb hn h
+  · exact iceBlock_sound hb (by omega) h
 end SafetyMargins.ShortValidate

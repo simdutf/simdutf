@@ -1,8 +1,8 @@
 import SafetyMargins.ValidateUtf8
 /-
-The short validators accept all valid UTF-8: with `ValidateUtf8` (which proves
-that they accept nothing else), `validate_utf8` decides UTF-8 on fewer than 256
-bytes, for every kernel (`validate_utf8_iff`).
+The validators accept all valid UTF-8: with `ValidateUtf8` (which proves that
+they accept nothing else), `validate_utf8` decides UTF-8 at every length, for
+every kernel (`validate_utf8_iff`).
 
 On valid input every position passes the check of the lookup algorithm, and so
 do the zeros after it (`chk_all`). The checks of the kernels then find nothing
@@ -443,7 +443,7 @@ theorem genVB_complete {E : Nat → Nat → Nat → Nat → Bool} (hE : Comp E) 
 
 /-! ## `utf8_run_validator` -/
 
-theorem shrink_ge (bs : List Nat) (p : Nat) : ∀ f b, 1 ≤ b → 1 ≤ shrink bs p f b := by
+theorem shrink_ge (B : Nat) (bs : List Nat) (p : Nat) : ∀ f b, 1 ≤ b → 1 ≤ shrink B bs p f b := by
   intro f
   induction f with
   | zero => intro b h; exact h
@@ -454,7 +454,7 @@ theorem shrink_ge (bs : List Nat) (p : Nat) : ∀ f b, 1 ≤ b → 1 ≤ shrink 
     · exact ih _ (by omega)
     · exact h
 
-theorem shrink_le (bs : List Nat) (p : Nat) : ∀ f b, shrink bs p f b ≤ b := by
+theorem shrink_le (B : Nat) (bs : List Nat) (p : Nat) : ∀ f b, shrink B bs p f b ≤ b := by
   intro f
   induction f with
   | zero => intro b; exact Nat.le_refl _
@@ -465,21 +465,21 @@ theorem shrink_le (bs : List Nat) (p : Nat) : ∀ f b, shrink bs p f b ≤ b := 
     · have := ih (b / 2); omega
     · exact Nat.le_refl _
 
-theorem nextRun_le (maxRun : Nat) (bs : List Nat) (run p : Nat) :
-    (nextRun maxRun bs run p).1 * 64 ≤ bs.length - p := by
+theorem nextRun_le (B maxRun : Nat) (bs : List Nat) (run p : Nat) :
+    (nextRun B maxRun bs run p).1 * B ≤ bs.length - p := by
   unfold nextRun; simp only
-  have := Nat.div_mul_le_self (bs.length - p) 64
-  have := Nat.mul_le_mul_right 64 (Nat.min_le_right run ((bs.length - p) / 64))
+  have := Nat.div_mul_le_self (bs.length - p) B
+  have := Nat.mul_le_mul_right B (Nat.min_le_right run ((bs.length - p) / B))
   omega
 
-theorem narRuns_le {bs : List Nat} (maxRun : Nat) (two : Bool) : ∀ f p run ascii, p ≤ bs.length →
-    (narRuns maxRun bs two f p run ascii).2.1 ≤ bs.length := by
+theorem narRuns_le {bs : List Nat} (B maxRun : Nat) (two : Bool) : ∀ f p run ascii, p ≤ bs.length →
+    (narRuns B maxRun bs two f p run ascii).2.1 ≤ bs.length := by
   intro f
   induction f with
   | zero => intro p run a h; exact h
   | succ f ih =>
     intro p run ascii h
-    have := nextRun_le maxRun bs run p
+    have := nextRun_le B maxRun bs run p
     unfold narRuns
     split
     · simp only
@@ -490,14 +490,14 @@ theorem narRuns_le {bs : List Nat} (maxRun : Nat) (two : Bool) : ∀ f p run asc
 
 /-- `narrow_runs` ends before its fuel: it stops at a run that is not narrow
 with a block left, or after at least one block. -/
-theorem narRuns_prog {bs : List Nat} {two : Bool} {maxRun : Nat} (hm : 1 ≤ maxRun) :
+theorem narRuns_prog {bs : List Nat} {two : Bool} {B maxRun : Nat} (hB : 1 ≤ B) (hm : 1 ≤ maxRun) :
     ∀ f p run ascii, 1 ≤ run → bs.length < p + f →
-      1 ≤ (narRuns maxRun bs two f p run ascii).2.2 ∧
-      p ≤ (narRuns maxRun bs two f p run ascii).2.1 ∧
-      ((narRuns maxRun bs two f p run ascii).1 = false →
-        (narRuns maxRun bs two f p run ascii).2.1 + 64 ≤ bs.length) ∧
-      ((narRuns maxRun bs two f p run ascii).1 = true → p + 64 ≤ bs.length → ascii = false →
-        p + 64 ≤ (narRuns maxRun bs two f p run ascii).2.1) ∨ (f = 0 ∧ bs.length < p) := by
+      1 ≤ (narRuns B maxRun bs two f p run ascii).2.2 ∧
+      p ≤ (narRuns B maxRun bs two f p run ascii).2.1 ∧
+      ((narRuns B maxRun bs two f p run ascii).1 = false →
+        (narRuns B maxRun bs two f p run ascii).2.1 + B ≤ bs.length) ∧
+      ((narRuns B maxRun bs two f p run ascii).1 = true → p + B ≤ bs.length → ascii = false →
+        p + B ≤ (narRuns B maxRun bs two f p run ascii).2.1) ∨ (f = 0 ∧ bs.length < p) := by
   intro f
   induction f with
   | zero => intro p run a _ h; exact Or.inr ⟨rfl, by omega⟩
@@ -507,35 +507,39 @@ theorem narRuns_prog {bs : List Nat} {two : Bool} {maxRun : Nat} (hm : 1 ≤ max
     unfold narRuns
     split
     · rename_i hcond
-      have hblk : 1 ≤ (nextRun maxRun bs run p).1 := by
+      have hblk : 1 ≤ (nextRun B maxRun bs run p).1 := by
         unfold nextRun; simp only
-        have : 1 ≤ (bs.length - p) / 64 := (Nat.le_div_iff_mul_le (by decide)).mpr (by omega)
+        have : 1 ≤ (bs.length - p) / B := (Nat.le_div_iff_mul_le hB).mpr (by omega)
         omega
-      have hle : (nextRun maxRun bs run p).1 * 64 ≤ bs.length - p := by
+      have hle : (nextRun B maxRun bs run p).1 * B ≤ bs.length - p := by
         unfold nextRun; simp only
-        have := Nat.div_mul_le_self (bs.length - p) 64
-        have := Nat.mul_le_mul_right 64 (Nat.min_le_right run ((bs.length - p) / 64))
+        have := Nat.div_mul_le_self (bs.length - p) B
+        have := Nat.mul_le_mul_right B (Nat.min_le_right run ((bs.length - p) / B))
         omega
-      have hnr : 1 ≤ (nextRun maxRun bs run p).2 := by unfold nextRun; simp only; split <;> omega
+      have hnr : 1 ≤ (nextRun B maxRun bs run p).2 := by unfold nextRun; simp only; split <;> omega
       simp only
       split
-      · rcases ih (p + (nextRun maxRun bs run p).1 * 64) (nextRun maxRun bs run p).2
-          (asc bs p (p + (nextRun maxRun bs run p).1 * 64)) hnr (by omega) with ⟨a, b, c, -⟩ | ⟨-, b⟩
-        · exact ⟨a, by omega, c, fun _ _ _ => by omega⟩
-        · omega
+      · rcases ih (p + (nextRun B maxRun bs run p).1 * B) (nextRun B maxRun bs run p).2
+          (asc bs p (p + (nextRun B maxRun bs run p).1 * B)) hnr (by have := Nat.mul_le_mul_right B hblk; omega) with ⟨a, b, c, -⟩ | ⟨-, b⟩
+        · have := Nat.mul_le_mul_right B hblk
+          exact ⟨a, by omega, c, fun _ _ _ => by omega⟩
+        · have := Nat.mul_le_mul_right B hblk
+          omega
       · exact ⟨hnr, Nat.le_refl _, fun _ => hcond.1, fun h => by cases h⟩
     · rename_i hcond
       refine ⟨by simp only; split <;> omega, Nat.le_refl _, fun h => (by simp only at h; cases h),
         fun _ h1 h2 => absurd ⟨h1, h2⟩ hcond⟩
 
 theorem blocksBad_ok {E : Nat → Nat → Nat → Nat → Bool} (hE : Comp E) {bs : List Nat} (hb : Bytes bs)
-    (hc : ∀ i, Chk bs i) {p b : Nat} (hp : 3 ≤ p) : blocksBad E bs p b = false :=
+    (hc : ∀ i, Chk bs i) {B p b : Nat} (hp : 3 ≤ p) : blocksBad E B bs p b = false :=
   anyIn_of fun _ _ _ => reg_ok hE hb hc (Or.inr (Or.inr ⟨rfl, by omega⟩))
 
-theorem runF_complete {E : Nat → Nat → Nat → Nat → Bool} (hE : Comp E) (s1 s2 s3 : Nat) (h2 : 1 ≤ s2)
-    (h3 : 1 ≤ s3) {bs : List Nat} (hb : Bytes bs) (hc : ∀ i, Chk bs i) (hn : 80 ≤ bs.length) :
-    ∀ f p run streak penalty wait, 64 ≤ p → 1 ≤ run → p ≤ bs.length → bs.length < p + f →
-      runF E s1 s2 s3 bs f p false run streak penalty wait = true := by
+theorem runF_complete {E : Nat → Nat → Nat → Nat → Bool} (hE : Comp E) {w B : Nat} (hw : 3 ≤ w) (hwB : w ≤ B)
+    (s1 s2 s3 : Nat) (h2 : 1 ≤ s2) (h3 : 1 ≤ s3) {bs : List Nat} (hb : Bytes bs) (hc : ∀ i, Chk bs i)
+    (hn : B + w ≤ bs.length) :
+    ∀ f p run streak penalty wait, 3 ≤ p → 1 ≤ run → p ≤ bs.length → bs.length < p + f →
+      runF E w B s1 s2 s3 bs f p false run streak penalty wait = true := by
+  have hB : 1 ≤ B := by omega
   intro f
   induction f with
   | zero => intro _ _ _ _ _ _ _ _ h; omega
@@ -550,29 +554,29 @@ theorem runF_complete {E : Nat → Nat → Nat → Nat → Bool} (hE : Comp E) (
         rw [lastOk_of (by omega) (whole_at hb hc (asc_lt ha p (Nat.le_refl _) (by omega)))]
         simp only [Bool.not_true, Bool.or_self, Bool.false_eq_true, ite_false]
         split
-        · have hh := blockSkip_spec bs 128 bs.length (p + 128) (by omega)
+        · have hh := blockSkip_spec bs (2 * B) bs.length (p + 2 * B) (by omega)
           exact ih _ _ _ _ _ (by omega) (by omega) (by omega) (by omega)
         · exact ih _ _ _ _ _ (by omega) (by omega) (by omega) (by omega)
       split
       · rw [reg_ok hE hb hc (Or.inr (Or.inr ⟨rfl, by omega⟩))]
         simp only [Bool.or_self, Bool.false_eq_true, ite_false]
         exact ih _ _ _ _ _ (by omega) (by split <;> omega) (by omega) (by omega)
-      · generalize htwo : (!anyIn p (p + 64) fun i => decide (0xE0 ≤ bs.getD i 0)) = two
-        generalize htr : (decide (wait = 0) && (!anyIn p (p + 64) fun i => decide (0xF0 ≤ bs.getD i 0)) &&
+      · generalize htwo : (!anyIn p (p + B) fun i => decide (0xE0 ≤ bs.getD i 0)) = two
+        generalize htr : (decide (wait = 0) && (!anyIn p (p + B) fun i => decide (0xF0 ≤ bs.getD i 0)) &&
           canStart two bs p) = tried
-        generalize hr' : (if tried = true then narRuns s3 bs two (bs.length + 1) p run false
+        generalize hr' : (if tried = true then narRuns B s3 bs two (bs.length + 1) p run false
           else (false, p, run)) = r
-        have key : 1 ≤ r.2.2 ∧ p ≤ r.2.1 ∧ (r.1 = false → r.2.1 + 64 ≤ bs.length) ∧
-            (r.1 = true → p + 64 ≤ r.2.1 ∧ r.2.1 ≤ bs.length) := by
+        have key : 1 ≤ r.2.2 ∧ p ≤ r.2.1 ∧ (r.1 = false → r.2.1 + B ≤ bs.length) ∧
+            (r.1 = true → p + B ≤ r.2.1 ∧ r.2.1 ≤ bs.length) := by
           cases tried
           · simp only [Bool.false_eq_true, ite_false] at hr'
             subst hr'
             exact ⟨hr, Nat.le_refl _, fun _ => hfull, fun h => by cases h⟩
           · simp only [ite_true] at hr'
             subst hr'
-            rcases narRuns_prog (bs := bs) (two := two) h3 (bs.length + 1) p run false hr (by omega) with
+            rcases narRuns_prog (bs := bs) (two := two) hB h3 (bs.length + 1) p run false hr (by omega) with
               ⟨a, b, c, d⟩ | ⟨h, -⟩
-            · exact ⟨a, b, c, fun h => ⟨d h hfull rfl, narRuns_le s3 two _ p run false hpn⟩⟩
+            · exact ⟨a, b, c, fun h => ⟨d h hfull rfl, narRuns_le B s3 two _ p run false hpn⟩⟩
             · omega
         obtain ⟨k1, k2, k3, k4⟩ := key
         split
@@ -581,12 +585,15 @@ theorem runF_complete {E : Nat → Nat → Nat → Nat → Bool} (hE : Comp E) (
           exact ih _ _ _ _ _ (by omega) k1 (by omega) (by omega)
         · rename_i hv
           have hle := k3 (by simpa using hv)
-          have hq : 1 ≤ (bs.length - r.2.1) / 64 := (Nat.le_div_iff_mul_le (by decide)).mpr (by omega)
-          have hb1 : 1 ≤ (nextRun s3 bs r.2.2 r.2.1).1 := by unfold nextRun; simp only; omega
-          have hb2 : (nextRun s3 bs r.2.2 r.2.1).1 ≤ (bs.length - r.2.1) / 64 := by
+          have hq : 1 ≤ (bs.length - r.2.1) / B := (Nat.le_div_iff_mul_le hB).mpr (by omega)
+          have hb1 : 1 ≤ (nextRun B s3 bs r.2.2 r.2.1).1 := by unfold nextRun; simp only; omega
+          have hb2 : (nextRun B s3 bs r.2.2 r.2.1).1 ≤ (bs.length - r.2.1) / B := by
             unfold nextRun; exact Nat.min_le_right _ _
-          have hs1 := shrink_ge bs r.2.1 (nextRun s3 bs r.2.2 r.2.1).1 _ hb1
-          have hs2 := shrink_le bs r.2.1 (nextRun s3 bs r.2.2 r.2.1).1 (nextRun s3 bs r.2.2 r.2.1).1
+          have hs1 := shrink_ge B bs r.2.1 (nextRun B s3 bs r.2.2 r.2.1).1 _ hb1
+          have hs2 := shrink_le B bs r.2.1 (nextRun B s3 bs r.2.2 r.2.1).1 (nextRun B s3 bs r.2.2 r.2.1).1
+          have hs3 := Nat.mul_le_mul_right B hs1
+          have hs4 := Nat.mul_le_mul_right B (Nat.le_trans hs2 hb2)
+          have hs5 := Nat.div_mul_le_self (bs.length - r.2.1) B
           rw [blocksBad_ok hE hb hc (by omega)]
           simp only [Bool.or_self, Bool.false_eq_true, ite_false]
           refine ih _ _ _ _ _ (by omega) ?_ (by omega) (by omega)
@@ -597,23 +604,30 @@ theorem runF_complete {E : Nat → Nat → Nat → Nat → Bool} (hE : Comp E) (
           rw [reg_ok hE hb hc (Or.inr (Or.inr ⟨rfl, by omega⟩))]; rfl)]
       simp
 
-theorem runVB_complete {E : Nat → Nat → Nat → Nat → Bool} (hE : Comp E) (s1 s2 s3 : Nat) (h2 : 1 ≤ s2)
-    (h3 : 1 ≤ s3) {bs : List Nat} (hb : Bytes bs) (hn : 80 ≤ bs.length) (hv : Valid8 bs) :
-    runVB E s1 s2 s3 bs = true := by
-  have hc := chk_all hb hv
-  obtain ⟨-, a2, a3, -⟩ := blockSkip_spec bs 128 bs.length 0 (Nat.zero_le _)
+theorem runFrom_complete {E : Nat → Nat → Nat → Nat → Bool} (hE : Comp E) {w B : Nat} (hw : 3 ≤ w)
+    (hB : w ≤ B) (s1 s2 s3 : Nat) (h2 : 1 ≤ s2) (h3 : 1 ≤ s3) {bs : List Nat} (hb : Bytes bs)
+    (hc : ∀ i, Chk bs i) (hn : B + w ≤ bs.length) (al : Bool) (a : Nat) {p : Nat} (hp : p = 0 ∨ w ≤ p)
+    (hpn : p ≤ bs.length) : runFrom E w B s1 s2 s3 bs al a p = true := by
+  unfold runFrom
+  simp only
+  rw [reg_ok hE hb hc (Or.inl ⟨rfl, rfl⟩), ite_eq_right (by simp)]
+  generalize hq : (if p = 0 then B else p) = q
+  have key : w ≤ q ∧ q ≤ bs.length := by split at hq <;> omega
+  split
+  · rename_i ha
+    have hm := Nat.mod_lt (a + q) (show w > 0 by omega)
+    rw [reg_ok hE hb hc (Or.inr (Or.inr ⟨rfl, by omega⟩))]
+    exact runF_complete hE hw hB s1 s2 s3 h2 h3 hb hc hn _ _ _ _ _ _ (by omega) (by omega) (by omega) (by omega)
+  · exact runF_complete hE hw hB s1 s2 s3 h2 h3 hb hc hn _ _ _ _ _ _ (by omega) (by omega) (by omega) (by omega)
+
+theorem runVB_complete {E : Nat → Nat → Nat → Nat → Bool} (hE : Comp E) {w B : Nat} (hw : 3 ≤ w)
+    (hB : w ≤ B) (s1 s2 s3 : Nat) (h2 : 1 ≤ s2) (h3 : 1 ≤ s3) {bs : List Nat} (hb : Bytes bs)
+    (hn : B + w ≤ bs.length) (al : Bool) (a : Nat) (hv : Valid8 bs) :
+    runVB E w B s1 s2 s3 bs al a = true := by
+  obtain ⟨k1, k2, -⟩ := runStart_spec hw hB bs al a
   unfold runVB
   simp only
-  generalize blockSkip bs 128 bs.length 0 = p0 at *
-  obtain ⟨b1, b2, b3, -⟩ := blockSkip_spec bs 64 bs.length p0 a2
-  generalize blockSkip bs 64 bs.length p0 = p at *
-  split
-  · rfl
-  split
-  · rw [reg_ok hE hb hc (Or.inl ⟨rfl, rfl⟩)]
-    simp only [Bool.false_eq_true, ite_false]
-    exact runF_complete hE s1 s2 s3 h2 h3 hb hc hn _ _ _ _ _ _ (by omega) (by omega) (by omega) (by omega)
-  · exact runF_complete hE s1 s2 s3 h2 h3 hb hc hn _ _ _ _ _ _ (by omega) (by omega) (by omega) (by omega)
+  rw [runFrom_complete hE hw hB s1 s2 s3 h2 h3 hb (chk_all hb hv) hn al a k2 k1, Bool.or_true]
 
 /-! ## icelake -/
 
@@ -663,25 +677,25 @@ theorem singleF_complete {bs : List Nat} (hb : Bytes bs) (hc : ∀ i, Chk bs i) 
         lastOk_of (n := bs.length) (by omega) (whole_end hb hc (Nat.le_refl _))]
       simp
 
-theorem iceRun_complete {bs : List Nat} (hb : Bytes bs) (hn : 128 ≤ bs.length) (hv : Valid8 bs) :
-    iceRun bs = true := by
+theorem iceRun_complete (a : Nat) {bs : List Nat} (hb : Bytes bs) (hn : 192 ≤ bs.length) (hv : Valid8 bs) :
+    iceRun a bs = true := by
   have hc := chk_all hb hv
-  obtain ⟨-, a2, a3, a4⟩ := blockSkip_spec bs 128 bs.length 0 (Nat.zero_le _)
+  obtain ⟨k1, k2, k3⟩ := runStart_spec (w := 64) (B := 128) (by decide) (by decide) bs true a
   unfold iceRun
-  simp only
-  generalize blockSkip bs 128 bs.length 0 = p at *
+  simp only [Bool.or_eq_true]
+  right
   split
-  · rfl
-  · refine singleF_complete hb hc (by omega) _ p cs0 ?_ (by omega) (by omega)
-    rcases a3 with a3 | a3
-    · rw [a3]; exact ok_start bs
-    · have := ok_asc hb hc (ok_start bs) (q := p) (by omega) (fun i i1 i2 => a4 i i1 i2)
+  · refine singleF_complete hb hc (by omega) _ _ cs0 ?_ (by omega) (by omega)
+    rcases k2 with k2 | k2
+    · rw [k2]; exact ok_start bs
+    · have := ok_asc hb hc (ok_start bs) (q := runStart 64 128 bs true a) (by omega) (fun i _ i2 => k3 i i2)
       simpa [ascStep, cs0] using this
+  · exact runFrom_complete comp_ice (by decide) (by decide) 1 2 4 (by decide) (by decide) hb hc hn true a k2 k1
 
-theorem iceVB_complete {bs : List Nat} (hb : Bytes bs) (hv : Valid8 bs) : iceVB bs = true := by
+theorem iceVB_complete (a : Nat) {bs : List Nat} (hb : Bytes bs) (hv : Valid8 bs) : iceVB a bs = true := by
   unfold iceVB
   split
-  · exact iceRun_complete hb (by omega) hv
+  · rename_i hn; exact iceRun_complete a hb hn hv
   · exact iceBlock_complete hb hv
 
 /-! ## rvv -/
@@ -712,23 +726,13 @@ theorem rvvVB_complete (pick : Nat → Nat) {bs : List Nat} (hb : Bytes bs) (hv 
 end SafetyMargins.ShortValidate
 
 namespace SafetyMargins.ValidateUtf8
-open SafetyMargins SafetyMargins.ValidExact SafetyMargins.ShortValidate
+open SafetyMargins SafetyMargins.Validator SafetyMargins.ValidExact SafetyMargins.ValidatorSound
+open SafetyMargins.ShortValidate
 open SafetyMargins.ReplacementMore (Bytes)
-open SafetyMargins.ReplacementRest (VBSpec)
 set_option autoImplicit false
 
-/-- **`validate_utf8` decides UTF-8** on the inputs of fewer than 256 bytes,
-the empty one included. -/
-def Decides (V : List Nat → Bool) : Prop :=
-  ∀ ys, Bytes ys → ys.length < 256 → (V ys = true ↔ Valid8 ys)
-
-theorem decides_of {V : List Nat → Bool} (h1 : VBSpec V)
-    (h2 : ∀ ys, Bytes ys → Valid8 ys → V ys = true) : Decides V := by
-  intro ys hb hl
-  refine ⟨fun h => ?_, h2 ys hb⟩
-  by_cases h0 : ys = []
-  · subst h0; rfl
-  · exact h1 ys hb h0 hl h
+/-- `V` accepts valid UTF-8 and nothing else, at any length. -/
+def Decides (V : List Nat → Bool) : Prop := ∀ ys, Bytes ys → (V ys = true ↔ Valid8 ys)
 
 theorem genericVB_complete (xm : Bool) (w : Nat) (hw : w = 16 ∨ w = 32) (ys : List Nat) (hb : Bytes ys)
     (hv : Valid8 ys) : genericVB xm w ys = true :=
@@ -743,39 +747,168 @@ theorem x86VB_complete (w : Nat) (hw : w = 16 ∨ w = 32) (ys : List Nat) (hb : 
 theorem armVB_complete (ys : List Nat) (hb : Bytes ys) (hv : Valid8 ys) : armVB ys = true := by
   unfold armVB
   split
-  · rename_i hn; exact runVB_complete comp_arm 5 2 16 (by decide) (by decide) hb hn hv
+  · exact runVB_complete comp_arm (by decide) (by decide) 5 2 16 (by decide) (by decide) hb (by omega) false 0 hv
   · exact genericVB_complete true 16 (Or.inl rfl) ys hb hv
 
-theorem westmereVB_complete (ys : List Nat) (hb : Bytes ys) (hv : Valid8 ys) : westmereVB ys = true := by
+/-! ## `aligned_split::all` -/
+
+def zeroCont : Bool := (List.range 256).all fun c => !isCont c || Validator.err false 0 0 0 c != 0
+theorem zero_cont : zeroCont = true := by decide +kernel
+
+theorem chk_all_zero {bs : List Nat} (hc : ∀ i, Chk bs i) : isCont (bs.getD 0 0) = false := by
+  have hk := hc 0
+  unfold Chk at hk
+  have e : ∀ k, 1 ≤ k → pb bs 0 k = 0 := by intro k hk; unfold pb; rw [ite_eq_right (by omega)]
+  rw [e 3 (by omega), e 2 (by omega), e 1 (by omega)] at hk
+  cases h : isCont (bs.getD 0 0)
+  · rfl
+  · exfalso
+    have hlt : bs.getD 0 0 < 256 := by simp only [isCont, Bool.and_eq_true, decide_eq_true_eq] at h; omega
+    have k := List.all_eq_true.mp zero_cont _ (List.mem_range.mpr hlt)
+    rw [h, hk] at k; cases k
+
+/-- In valid UTF-8, one of four bytes in a row is not a continuation byte. -/
+theorem no_four {bs : List Nat} (hb : Bytes bs) (hc : ∀ i, Chk bs i) (i : Nat)
+    (h0 : isCont (bs.getD i 0) = true) (h1 : isCont (bs.getD (i + 1) 0) = true)
+    (h2 : isCont (bs.getD (i + 2) 0) = true) (h3 : isCont (bs.getD (i + 3) 0) = true) : False := by
+  have hk := (err_zero_iff false _ _ _ _).mp (hc (i + 3))
+  have e : ∀ k, k ≤ 3 → pb bs (i + 3) k = bs.getD (i + 3 - k) 0 := by
+    intro k hk; unfold pb; rw [ite_eq_left (by omega)]
+  rw [e 3 (by omega), e 2 (by omega), e 1 (by omega)] at hk
+  simp only [Nat.add_sub_cancel, show i + 3 - 2 = i + 1 by omega, show i + 3 - 1 = i + 2 by omega] at hk
+  rw [(ice_facts (getD_byte bs hb _) (getD_byte bs hb _)).2.2.2 h2 h3] at hk
+  simp only [isCont, Bool.and_eq_true, decide_eq_true_eq] at h0 h1
+  unfold m23 at hk
+  rw [decide_eq_false (show ¬ 0xF0 ≤ bs.getD i 0 by omega),
+    decide_eq_false (show ¬ 0xE0 ≤ bs.getD (i + 1) 0 by omega), ite_eq_right (by decide)] at hk
+  cases hk
+
+/-- A cut where no character is pending cuts valid UTF-8 into two valid parts. -/
+theorem cut_valid {bs : List Nat} (hb : Bytes bs) (hv : Valid8 bs) {h : Nat} (hn : h ≤ bs.length)
+    (hw : Whole bs h) : Valid8 (bs.take h) ∧ Valid8 (bs.drop h) := by
+  have hc := chk_all hb hv
+  have g : ∀ i, i < h → (bs.take h).getD i 0 = bs.getD i 0 := by
+    intro i hi
+    simp only [List.getD_eq_getElem?_getD, List.getElem?_take_of_lt hi]
+  have hp : ∀ i k, i ≤ h → 1 ≤ k → pb (bs.take h) i k = pb bs i k := by
+    intro i k hi hk; unfold pb; split
+    · exact g _ (by omega)
+    · rfl
+  have hl : (bs.take h).length = h := by rw [List.length_take]; omega
+  have h1 : Valid8 (bs.take h) := by
+    refine cover _ (ReplacementMore.bytes_take hb _) (fun i hi => ?_) ?_
+    · rw [hl] at hi
+      have := hc i
+      unfold Chk at *
+      rwa [hp i 3 (by omega) (by omega), hp i 2 (by omega) (by omega), hp i 1 (by omega) (by omega), g i hi]
+    · rw [hl]
+      unfold Whole at *
+      rwa [hp h 3 (by omega) (by omega), hp h 2 (by omega) (by omega), hp h 1 (by omega) (by omega)]
+  refine ⟨h1, ?_⟩
+  unfold Valid8 at *
+  rw [← List.take_append_drop h bs, run_append, h1] at hv
+  exact hv
+
+/-- Valid UTF-8 does not start with a continuation byte. -/
+theorem first_cont {bs : List Nat} (hc : ∀ i, Chk bs i) {p : Nat} (hp : p < 3)
+    (hh : ∀ i, i < p → isCont (bs.getD i 0) = true) (h : isCont (bs.getD p 0) = true) : False := by
+  have h0 : isCont (bs.getD 0 0) = true := by
+    rcases Nat.eq_zero_or_pos p with e | e
+    · subst e; exact h
+    · exact hh 0 e
+  have := (chk_all_zero hc)
+  rw [this] at h0; cases h0
+
+theorem skipCont_whole {bs : List Nat} (hb : Bytes bs) (hc : ∀ i, Chk bs i) : ∀ f p, p ≤ bs.length →
+    (∀ i, p + f ≤ i + 3 → i < p → isCont (bs.getD i 0) = true) → f ≤ 3 →
+    skipCont bs f p ≤ bs.length ∧ Whole bs (skipCont bs f p) := by
+  intro f
+  induction f with
+  | zero =>
+    intro p hp hh _
+    refine ⟨hp, ?_⟩
+    show Whole bs p
+    by_cases hn : bs.length ≤ p
+    · exact whole_end hb hc hn
+    refine whole_of_chk hb (hc p) (Bool.eq_false_iff.mpr fun h3 => ?_)
+    by_cases h3p : 3 ≤ p
+    · obtain ⟨t, rfl⟩ := Nat.exists_eq_add_of_le' h3p
+      exact no_four hb hc t (hh t (by omega) (by omega)) (hh (t + 1) (by omega) (by omega))
+        (hh (t + 2) (by omega) (by omega)) h3
+    · exact first_cont hc (by omega) (fun i hi => hh i (by omega) hi) h3
+  | succ f ih =>
+    intro p hp hh hf
+    unfold skipCont
+    split
+    · rename_i hcond
+      refine ih (p + 1) (by omega) (fun i i1 i2 => ?_) (by omega)
+      by_cases e : i = p
+      · subst e; exact hcond.2
+      · exact hh i (by omega) (by omega)
+    · rename_i hcond
+      refine ⟨hp, ?_⟩
+      by_cases hn : bs.length ≤ p
+      · exact whole_end hb hc hn
+      · exact whole_of_chk hb (hc p) (Bool.eq_false_iff.mpr fun h => hcond ⟨by omega, h⟩)
+
+theorem splitAll_complete {F : Nat → List Nat → Bool}
+    (hF : ∀ a ys, Bytes ys → Valid8 ys → F a ys = true) (a : Nat) {ys : List Nat} (hb : Bytes ys)
+    (hv : Valid8 ys) : splitAll F a ys = true := by
+  have key : utf8Head a ys = 0 ∨ utf8Head a ys ≤ ys.length ∧ Whole ys (utf8Head a ys) := by
+    unfold utf8Head
+    split
+    · exact Or.inl rfl
+    · have hm := Nat.mod_lt a (show 64 > 0 by decide)
+      exact Or.inr (skipCont_whole hb (chk_all hb hv) 3 _ (by omega) (fun i i1 i2 => by omega) (Nat.le_refl _))
+  unfold splitAll
+  simp only
+  rcases key with k | ⟨k1, k2⟩
+  · rw [k]; simpa using hF a ys hb hv
+  · obtain ⟨c1, c2⟩ := cut_valid hb hv k1 k2
+    rw [hF a _ (ReplacementMore.bytes_take hb _) c1, hF _ _ (ReplacementMore.bytes_drop hb _) c2]
+    simp
+
+theorem westmereVB_complete (a : Nat) (ys : List Nat) (hb : Bytes ys) (hv : Valid8 ys) :
+    westmereVB a ys = true := by
   unfold westmereVB
   split
   · rcases Nat.eq_zero_or_pos ys.length with h0 | h0
     · simp [h0]
     · rw [shortX_complete 16 (Or.inl rfl) ys hb h0 hv, Bool.or_true]
-  split
-  · rename_i hn; exact runVB_complete (comp_gen false) 1 2 4 (by decide) (by decide) hb hn hv
-  · exact x86VB_complete 16 (Or.inl rfl) ys hb hv
+  · refine splitAll_complete (fun a ys hb hv => ?_) a hb hv
+    unfold westmereU
+    split
+    · exact runVB_complete (comp_gen false) (by decide) (by decide) 1 2 4 (by decide) (by decide) hb (by omega) false a hv
+    · exact x86VB_complete 16 (Or.inl rfl) ys hb hv
 
-theorem haswellVB_complete (ys : List Nat) (hb : Bytes ys) (hv : Valid8 ys) : haswellVB ys = true := by
+theorem haswellVB_complete (a : Nat) (ys : List Nat) (hb : Bytes ys) (hv : Valid8 ys) :
+    haswellVB a ys = true := by
   unfold haswellVB
   split
   · rcases Nat.eq_zero_or_pos ys.length with h0 | h0
     · simp [h0]
     · rw [shortX_complete 32 (Or.inr rfl) ys hb h0 hv, Bool.or_true]
-  · exact x86VB_complete 32 (Or.inr rfl) ys hb hv
+  · refine splitAll_complete (fun a ys hb hv => ?_) a hb hv
+    unfold haswellU
+    split
+    · exact runVB_complete (comp_gen false) (by decide) (by decide) 1 2 4 (by decide) (by decide) hb (by omega) true a hv
+    · exact x86VB_complete 32 (Or.inr rfl) ys hb hv
 
-/-- **`validate_utf8` on fewer than 256 bytes accepts valid UTF-8 and nothing
-else, on every kernel**: arm64, westmere, haswell, icelake, ppc64, lsx, lasx,
-and rvv for every `vl`. -/
-theorem validate_utf8_iff : Decides armVB ∧ Decides westmereVB ∧ Decides haswellVB ∧ Decides iceVB ∧
+/-- **`validate_utf8` accepts valid UTF-8 and nothing else, at every length
+and on every kernel**: arm64, westmere, haswell and icelake for every address
+`a` of the input, ppc64, lsx, lasx, rvv for every `vl`, and fallback. -/
+theorem validate_utf8_iff : Decides armVB ∧ (∀ a, Decides (westmereVB a)) ∧ (∀ a, Decides (haswellVB a)) ∧
+    (∀ a, Decides (iceVB a)) ∧
     Decides (genericVB false 16) ∧ Decides (genericVB true 16) ∧ Decides (genericVB true 32) ∧
-    ∀ pick, Decides (rvvVB pick) :=
-  ⟨decides_of armVB_spec armVB_complete, decides_of westmereVB_spec westmereVB_complete,
-    decides_of haswellVB_spec haswellVB_complete,
-    decides_of iceVB_spec fun _ hb hv => iceVB_complete hb hv,
-    decides_of (genericVB_spec false 16 (Or.inl rfl)) (genericVB_complete false 16 (Or.inl rfl)),
-    decides_of (genericVB_spec true 16 (Or.inl rfl)) (genericVB_complete true 16 (Or.inl rfl)),
-    decides_of (genericVB_spec true 32 (Or.inr rfl)) (genericVB_complete true 32 (Or.inr rfl)),
-    fun pick => decides_of (rvvVB_spec pick) fun _ hb hv => rvvVB_complete pick hb hv⟩
+    (∀ pick, Decides (rvvVB pick)) ∧ Decides fun ys => (ReplacementMore.scalarV ys).ok :=
+  ⟨fun ys hb => ⟨armVB_sound hb, armVB_complete ys hb⟩,
+    fun a ys hb => ⟨westmereVB_sound a hb, westmereVB_complete a ys hb⟩,
+    fun a ys hb => ⟨haswellVB_sound a hb, haswellVB_complete a ys hb⟩,
+    fun a _ hb => ⟨iceVB_sound a hb, iceVB_complete a hb⟩,
+    fun ys hb => ⟨genericVB_sound false 16 (Or.inl rfl) hb, genericVB_complete false 16 (Or.inl rfl) ys hb⟩,
+    fun ys hb => ⟨genericVB_sound true 16 (Or.inl rfl) hb, genericVB_complete true 16 (Or.inl rfl) ys hb⟩,
+    fun ys hb => ⟨genericVB_sound true 32 (Or.inr rfl) hb, genericVB_complete true 32 (Or.inr rfl) ys hb⟩,
+    fun pick _ hb => ⟨rvvVB_sound pick hb, rvvVB_complete pick hb⟩,
+    fun _ hb => ⟨scalar_valid hb, scalar_complete hb⟩⟩
 
 end SafetyMargins.ValidateUtf8

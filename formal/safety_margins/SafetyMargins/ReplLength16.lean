@@ -438,9 +438,9 @@ theorem ends_eq (xs : List Nat) (hu : U16 xs) (h8 : 8 ≤ xs.length) (h16 : xs.l
         simp [h]
       · rw [g_past xs (b / 2 + 1) (by omega)]; simp [h, isLow])
   have hP : sumTo (fun i => ind (isHigh (g xs i) && isLow (g xs (i + 1)))) 16 = P xs xs.length := t2
-  have hel : ∀ i, endLanes xs i < 65536 := by intro i; unfold endLanes; split <;> exact hg _
+  have hlanes : ∀ i, endLanes xs i < 65536 := by intro i; unfold endLanes; split <;> exact hg _
   have hany : ((List.range 16).any fun i => surM (endLanes xs i)) = S xs xs.length := by
-    rw [any_surM _ 16 hel]
+    rw [any_surM _ 16 hlanes]
     apply Bool.eq_iff_iff.mpr
     unfold S
     simp only [List.any_eq_true, List.mem_range]

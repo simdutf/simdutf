@@ -51,12 +51,13 @@ of the replacement files) use `decide +kernel`, checked by the Lean kernel.
 | `SafetyMargins/ReplacementDriver.lean` | the whole UTF-8 → UTF-16 driver with replacement: the window boundary, the dense stretches, the short inputs, the recorded errors (§7) |
 | `SafetyMargins/ReplLength16.lean` | the generic and arm64 `utf8_length_from_utf16_with_replacement` return the scalar result, error flag included (§7) |
 | `SafetyMargins/ValidatorSound.lean` | the SIMD UTF-8 validator accepts exactly valid UTF-8; the bulk kernel's results and errors (§7) |
-| `SafetyMargins/ShortValidate.lean`, `CarriedChecker.lean`, `ValidateLong.lean`, `RunValidator.lean`, `IcelakeShortValidate.lean`, `RvvValidate.lean` | the parts of `validate_utf8` that run on fewer than 256 bytes accept only valid UTF-8 (§8) |
-| `SafetyMargins/ValidateUtf8.lean` | `validate_utf8` on fewer than 256 bytes and `validate_utf8_with_counts` with its short path, per kernel (§8) |
+| `SafetyMargins/ShortValidate.lean`, `CarriedChecker.lean`, `ValidateLong.lean`, `RunValidator.lean`, `IcelakeShortValidate.lean`, `RvvValidate.lean` | the validators that `validate_utf8` is made of accept only valid UTF-8 (§8) |
+| `SafetyMargins/ValidateUtf8.lean` | `validate_utf8` at every length and `validate_utf8_with_counts` with its short path, per kernel (§8) |
 | `SafetyMargins/ValidateComplete.lean` | the same `validate_utf8` accept all valid UTF-8, so they decide validity (`validate_utf8_iff`, §8) |
 | `SafetyMargins/RvvExact.lean` | every rvv kernel, on its lane values (§7) |
 | `SafetyMargins/ValidMargin.lean` | `convert_valid` as the headers run it, on a fixed margin: stores and loads end to end on valid input, and valid inputs on which one less fails (§4) |
 | `check_citations.py` | checks that every C++ `file:line` cited in the Lean files exists, and that every cited loop test is a loop; `file@commit:line` cites an older version (§6) |
+| `../check_transcription.py` | fails when the C++ that the models transcribe, or a helper that it uses, has changed since the fingerprints in `../transcription.txt` were recorded; CI does not run it (§6) |
 | `SafetyMargins/IcelakeReal.lean` | the Ice Lake UTF-16 loops on the unit values, which discharge the data hypotheses of `safe_utf16to32_real` and `safe_utf16to8_real` (§7) |
 | `SafetyMargins/Scalar.lean` | the scalar code: every `scalar::` converter, `rewind_and_convert_with_errors` and the scalar fallbacks inside the vector loops write at most `L` of what they are given; the charge of `Basic.written` for the tail is met (§8) |
 | `SafetyMargins/ReplacementClose.lean` | the contracts of the conversions with replacement discharged for the generic kernels; the `_safe` entry points `convert_utf16_to_utf8_safe` and `convert_latin1_to_utf8_safe` (§8) |
@@ -454,9 +455,11 @@ Every loop now uses its optimal margin, for each target.
 
 - **What the proofs describe.** The models transcribe the C++ of this
   repository after the merge of v9.6.0, and of #1229, #1230 and #1231 for the
-  conversions with replacement and the length functions. Nothing checks this
-  automatically when the C++ changes: see `AGENTS.md` at the root of the
-  repository.
+  conversions with replacement and the length functions. When
+  this C++ changes, `../check_transcription.py` fails until somebody has
+  compared the models with the new code and recorded it: see `AGENTS.md` at
+  the root of the repository. That a model matches the code it was compared
+  with is still a reading, not a proof.
 - **Path tables.** Lean does not parse C++. Every table is a transcription,
   as is the reading that the kernels index the lookup tables the way
   `TableFacts` and `table_step` describe. A missed path would be a missed
@@ -623,22 +626,22 @@ drivers on the generic kernels, and the remaining loads.
   `replSafe_generic`, `dSafe_generic`, and the two entry points not modelled
   before, `pSafe_generic` (`convert_utf16_to_utf8_safe`) and `latin1Safe`
   (`convert_latin1_to_utf8_safe`). Icelake and rvv: §9.
-- **The validators on short inputs (`ValidateUtf8.lean`).** Below 256 bytes
+- **The validators (`ValidateUtf8.lean`).** Below 256 bytes
   the UTF-8 → UTF-16 driver converts what `validate_utf8` accepts as valid
   UTF-8. Its contract, `ReplacementRest.VBSpec`, is that `validate_utf8`
   accepts only valid UTF-8 there. It is proved for the code that each kernel
-  runs at these lengths (`armVB_spec`, `westmereVB_spec`, `haswellVB_spec`,
+  runs, at every length (`armVB_spec`, `westmereVB_spec`, `haswellVB_spec`,
   `genericVB_spec` for ppc64, lsx and lasx, `iceVB_spec`, `rvvVB_spec`):
   whatever the order and the overlaps of the loads, an input is valid when
   every byte passes the check against the three bytes before it and nothing
   is pending at the end (`cover`). `cntV_spec2`: `validate_utf8_with_counts`
   with its short path (`validate_short`, `count_short`) meets `VSpec2`. The
   converse is in `ValidateComplete.lean`: `validate_utf8` accepts all valid
-  UTF-8, so on fewer than 256 bytes, the empty input included, it returns true
-  exactly on valid UTF-8 on every kernel (`validate_utf8_iff`). From 256 bytes
-  on, both directions are proved only for `validate_long` (`longF_sound`,
-  `longF_complete`) and, on arm64 and westmere, `utf8_run_validator`
-  (`runVB_sound`, `runVB_complete`).
+  UTF-8. So it returns true exactly on valid UTF-8, at every length, the empty
+  input included, on every kernel (`validate_utf8_iff`), whatever the address
+  of the input where the code depends on it: the aligned loads of
+  `utf8_run_validator` on haswell and icelake (`runFrom`), and the cut of
+  inputs of 65536 bytes or more on westmere and haswell (`splitAll`).
 - **Loads (`LoadsRest.lean`).** The rvv loops (`rvv_all`, with the
   look-ahead of the UTF-8 loops tight, `rvv_utf8_tight`), the backward scans
   (`walk_errors`, `walk_counts`, `rewind_convert_in`), the validators

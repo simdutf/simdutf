@@ -5,13 +5,12 @@ open SafetyMargins.ReplacementMore (Bytes)
 set_option autoImplicit false
 set_option linter.unusedSimpArgs false
 
-/-! # 8. icelake, fewer than 256 bytes
+/-! # 8. icelake: `find_error_block` and `single_pass`
 
 `find_error_block` (src/icelake/icelake_utf8_validation.inl.cpp:215-276) below
-`run_validator::min_length = 192`, and `run_validator` with
-`max_single_pass = 1024` from there. The steps that need 256 bytes (the
-alignment of `find_error_block` and of `find_error`, and the ASCII skip of
-256 bytes) do not run. -/
+`run_validator::min_length = 192`, and the `single_pass` of `run_validator`,
+which `RunValidator.iceRun` uses. The steps of `find_error_block` that need
+256 bytes (its alignment and its ASCII skip) do not run. -/
 
 /-- `block_checker::valid()`. -/
 def okS (s : CS) : Bool := !(s.err || s.inc)
@@ -132,42 +131,4 @@ theorem blockSkip_spec (bs : List Nat) (m : Nat) : ∀ f p, p ≤ bs.length → 
       · exact d i (by omega) i2
     · exact ⟨Nat.le_refl _, h, Or.inl rfl, fun i a b => by omega⟩
 
-/-- `run_validator::validate` of icelake for `192 <= len < 256`: `find_error`
-(src/generic/utf8_validation/utf8_run_validator.h:358-378) with blocks of 128 bytes, then
-`single_pass` (:223-238) from the first block that is not ASCII, with zeros as
-the register before it. -/
-def iceRun (bs : List Nat) : Bool :=
-  let n := bs.length
-  let p := blockSkip bs 128 n 0
-  if n < p + 128 ∧ asc bs (n - 128) n = true then true
-  else singleF bs (n + 1) p cs0
-
-theorem iceRun_sound {bs : List Nat} (hb : Bytes bs) (hn : 128 ≤ bs.length) (h : iceRun bs = true) :
-    Valid8 bs := by
-  obtain ⟨-, a2, a3, a4⟩ := blockSkip_spec bs 128 bs.length 0 (Nat.zero_le _)
-  unfold iceRun at h
-  simp only at h
-  generalize blockSkip bs 128 bs.length 0 = p at *
-  split at h
-  · rename_i hc
-    refine ascii_valid bs fun i hi => ?_
-    by_cases hp : i < p
-    · exact a4 i (by omega) hp
-    · exact asc_lt hc.2 i (by omega) hi
-  · refine singleF_sound hb (by omega) _ p cs0 ?_ h
-    rcases a3 with a3 | a3
-    · rw [a3]; exact pi_start bs
-    · have := pi_asc (pi_start bs) (q := p) (by omega) (fun i i1 i2 => a4 i i1 i2)
-      simpa [ascStep, cs0] using this
-
-/-- **`validate_utf8` of icelake** (src/icelake/implementation.cpp:335-342) on
-fewer than 256 bytes. -/
-def iceVB (bs : List Nat) : Bool := if 192 ≤ bs.length then iceRun bs else iceBlock bs
-
-theorem iceVB_sound {bs : List Nat} (hb : Bytes bs) (h256 : bs.length < 256) (h : iceVB bs = true) :
-    Valid8 bs := by
-  unfold iceVB at h
-  split at h
-  · exact iceRun_sound hb (by omega) h
-  · exact iceBlock_sound hb h256 h
 end SafetyMargins.ShortValidate

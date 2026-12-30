@@ -430,11 +430,11 @@ structure Kernel8 where
 /-- The six generic kernels for UTF-8 → UTF-16 (`LengthsSpec` table for the
 lengths, `ValidateUtf8` for the validators): westmere, haswell, ppc64
 (`xm = false`), arm64, lsx, lasx (`xm = true`). haswell cuts long inputs of the length
-function where `h` says. -/
-def kernels8 (h : List Nat → Nat) : List Kernel8 :=
-  [⟨false, Utf8.x86_utf16, LengthsGeneric.bmU16of8 16, ValidateUtf8.x86V 16, ValidateUtf8.westmereVB⟩,
+function where `h` says; `addr` gives the address of the input of `validate_utf8`. -/
+def kernels8 (h addr : List Nat → Nat) : List Kernel8 :=
+  [⟨false, Utf8.x86_utf16, LengthsGeneric.bmU16of8 16, ValidateUtf8.x86V 16, fun ys => ValidateUtf8.westmereVB (addr ys) ys⟩,
    ⟨false, Arch.Haswell.utf8to16, LengthsTail.cut h (LengthsGeneric.bmU16of8 32), ValidateUtf8.x86V 32,
-     ValidateUtf8.haswellVB⟩,
+     fun ys => ValidateUtf8.haswellVB (addr ys) ys⟩,
    ⟨false, Arch.Ppc64.ppc_utf16, LengthsGeneric.genU16of8, ValidateUtf8.genericV false 16,
      ValidateUtf8.genericVB false 16⟩,
    ⟨true, Utf8.arm_utf16, LengthsArm.arm16of8, ValidateUtf8.genericV true 16,
@@ -444,16 +444,16 @@ def kernels8 (h : List Nat → Nat) : List Kernel8 :=
    ⟨true, Arch.Lasx.lasx_utf16, LengthsGeneric.bmU16of8 32, ValidateUtf8.genericV true 32,
      ValidateUtf8.genericVB true 32⟩]
 
-theorem kernels8_ok (h : List Nat → Nat) : ∀ k ∈ kernels8 h, gap4 k.ps = true ∧ ReplacementRest.ULSpec k.ul ∧
+theorem kernels8_ok (h addr : List Nat → Nat) : ∀ k ∈ kernels8 h addr, gap4 k.ps = true ∧ ReplacementRest.ULSpec k.ul ∧
     ReplacementRest.VSpec2 k.v ∧ ReplacementRest.VBSpec k.vb := by
   intro k hk
   obtain ⟨g1, g2, g3, -, g5, g6, g7⟩ := gap_all
   simp only [kernels8, List.mem_cons, List.mem_nil_iff, or_false] at hk
   rcases hk with rfl | rfl | rfl | rfl | rfl | rfl
   · exact ⟨g1, LengthsSpec.ULSpec_bytemask 16 (by decide) (by decide), ValidateUtf8.x86V_spec2 16 (Or.inl rfl),
-      ValidateUtf8.westmereVB_spec⟩
+      ValidateUtf8.westmereVB_spec addr⟩
   · exact ⟨g2, LengthsSpec.ULSpec_haswell h, ValidateUtf8.x86V_spec2 32 (Or.inr rfl),
-      ValidateUtf8.haswellVB_spec⟩
+      ValidateUtf8.haswellVB_spec addr⟩
   · exact ⟨g3, LengthsSpec.ULSpec_generic, ValidateUtf8.genericV_spec2 false 16 (Or.inl rfl),
       ValidateUtf8.genericVB_spec false 16 (Or.inl rfl)⟩
   · exact ⟨g7, LengthsSpec.ULSpec_arm64, ValidateUtf8.genericV_spec2 true 16 (Or.inl rfl),
@@ -468,26 +468,26 @@ with each kernel's own validators and `utf16_length_from_utf8`**: it returns
 `utf16_length_from_utf8_with_replacement` and every store ends inside it. No
 hypothesis on the validators or the length; the model hypotheses are `BOut`
 and `CVOut`. -/
-theorem convertRepl_kernels (h : List Nat → Nat) (k : Kernel8) (hk : k ∈ kernels8 h)
+theorem convertRepl_kernels (h addr : List Nat → Nat) (k : Kernel8) (hk : k ∈ kernels8 h addr)
     (K : List Nat → ReplacementRest.BRes)
     (hK : ∀ win, Bytes win → win ≠ [] → BOut k.xm k.ps win (K win))
     (d m : Nat) (hdm : CVMargin d m) (CV : List Nat → Nat × Nat)
     (hCV : ∀ v, ValidExact.Valid8 v → CVOut d m v (CV v)) (xs : List Nat) (hb : Bytes xs) :
     (ReplacementRest.convertRepl K k.v k.vb CV k.ul xs).1 = lenRepl k.v xs ∧
     (ReplacementRest.convertRepl K k.v k.vb CV k.ul xs).2 ≤ lenRepl k.v xs :=
-  have o := kernels8_ok h k hk
+  have o := kernels8_ok h addr k hk
   convertRepl_generic k.xm k.ps o.1 K hK k.v o.2.2.1 k.vb o.2.2.2 d m hdm CV hCV k.ul o.2.1 xs hb
 
 /-- **`transcode_utf8_to_utf16_with_replacement`**, the same kernels: returns
 `count xs`, stores inside it. -/
-theorem trRun_kernels (h : List Nat → Nat) (k : Kernel8) (hk : k ∈ kernels8 h)
+theorem trRun_kernels (h addr : List Nat → Nat) (k : Kernel8) (hk : k ∈ kernels8 h addr)
     (K : List Nat → ReplacementRest.BRes)
     (hK : ∀ win, Bytes win → win ≠ [] → BOut k.xm k.ps win (K win))
     (d m : Nat) (hdm : CVMargin d m) (CV : List Nat → Nat × Nat)
     (hCV : ∀ v, ValidExact.Valid8 v → CVOut d m v (CV v)) (xs : List Nat) (hb : Bytes xs) :
     ∃ w h, ReplacementRest.trRun K k.v k.vb CV k.ul xs = some (w, h) ∧
       w = count xs ∧ h ≤ count xs :=
-  have o := kernels8_ok h k hk
+  have o := kernels8_ok h addr k hk
   trRun_generic k.xm k.ps o.1 K hK k.v o.2.2.1 k.vb o.2.2.2 d m hdm CV hCV k.ul o.2.1 xs hb
 
 end SafetyMargins.ReplacementLengths

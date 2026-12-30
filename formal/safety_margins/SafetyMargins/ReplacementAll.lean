@@ -61,20 +61,20 @@ theorem iceVA_spec2 (addr : List Nat → Nat) : ReplacementRest.VSpec2 (iceVA ad
 length and every store is inside it, on every byte input, for every buffer
 address. -/
 theorem convertRepl_icelake (addr h : List Nat → Nat) (xs : List Nat) (hb : Bytes xs) :
-    (ReplacementRest.convertRepl IcelakeReplacement.iceK (iceVA addr) ShortValidate.iceVB IcelakeReplacement.iceCV
+    (ReplacementRest.convertRepl IcelakeReplacement.iceK (iceVA addr) (fun ys => ShortValidate.iceVB (addr ys) ys) IcelakeReplacement.iceCV
       (LengthsTail.cut h LengthsIcelake.ice16of8) xs).1 = ReplacementMore.lenRepl (iceVA addr) xs ∧
-    (ReplacementRest.convertRepl IcelakeReplacement.iceK (iceVA addr) ShortValidate.iceVB IcelakeReplacement.iceCV
+    (ReplacementRest.convertRepl IcelakeReplacement.iceK (iceVA addr) (fun ys => ShortValidate.iceVB (addr ys) ys) IcelakeReplacement.iceCV
       (LengthsTail.cut h LengthsIcelake.ice16of8) xs).2 ≤ ReplacementMore.lenRepl (iceVA addr) xs := by
   rw [ReplacementMore.lenRepl_eq _ (iceVA_spec2 addr).1 xs hb]
-  exact ReplacementRest.convertRepl_safe _ _ _ _ _ IcelakeReplacement.iceK_bspec (iceVA_spec2 addr) ValidateUtf8.iceVB_spec
+  exact ReplacementRest.convertRepl_safe _ _ _ _ _ IcelakeReplacement.iceK_bspec (iceVA_spec2 addr) (ValidateUtf8.iceVB_spec addr)
     IcelakeReplacement.iceCV_cvspec (LengthsSpec.ULSpec_icelake h) xs hb
 
 /-- **`transcode_utf8_to_utf16_with_replacement<endian>` on icelake**
 (src/utf8_to_utf16_with_replacement.inl.h:125-196). -/
 theorem trRun_icelake (addr h : List Nat → Nat) (xs : List Nat) (hb : Bytes xs) :
-    ∃ w hi, ReplacementRest.trRun IcelakeReplacement.iceK (iceVA addr) ShortValidate.iceVB IcelakeReplacement.iceCV
+    ∃ w hi, ReplacementRest.trRun IcelakeReplacement.iceK (iceVA addr) (fun ys => ShortValidate.iceVB (addr ys) ys) IcelakeReplacement.iceCV
       (LengthsTail.cut h LengthsIcelake.ice16of8) xs = some (w, hi) ∧ w = count xs ∧ hi ≤ count xs :=
-  ReplacementRest.trRun_safe _ _ _ _ _ IcelakeReplacement.iceK_bspec (iceVA_spec2 addr) ValidateUtf8.iceVB_spec
+  ReplacementRest.trRun_safe _ _ _ _ _ IcelakeReplacement.iceK_bspec (iceVA_spec2 addr) (ValidateUtf8.iceVB_spec addr)
     IcelakeReplacement.iceCV_cvspec (LengthsSpec.ULSpec_icelake h) xs hb
 
 end SafetyMargins.ReplacementAll
