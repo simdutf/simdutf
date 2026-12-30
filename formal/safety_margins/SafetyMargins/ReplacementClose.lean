@@ -1,6 +1,7 @@
 import SafetyMargins.ReplacementRest
 import SafetyMargins.ValidatorSound
 import SafetyMargins.ValidMargin
+import SafetyMargins.ValidateUtf8
 /-
 The hypotheses of the conversions with replacement, discharged from the loop
 models, and the two `_safe` entry points not modelled before.
@@ -13,8 +14,8 @@ Here, for the kernels built from src/generic (westmere, haswell, arm64, ppc64,
 lsx, lasx), each of the first four is proved for every function whose
 results are results of a loop model, composing the existing models:
 
-* **`VSpec2`** (`vecV_spec2`): `ValidatorSound.vecV` meets it; a flagged
-  input never succeeds (`flag_complete`, `vecV_spec`).
+* **`VSpec2`** and **`VBSpec`** (`validate_utf8` on fewer than 256 bytes): in
+  `ValidateUtf8`, for the validators as each kernel runs them.
 * **`BSpec`** (`bspec_of_model`): the bulk kernel's returns are
   `ValidatorSound.KOut` (`kout_spec`); its stores (`KStore`) are the calls of
   `ValidatorSound.KR` (a path of the kernel's list, overshoot at most 4,
@@ -33,7 +34,8 @@ results are results of a loop model, composing the existing models:
 End to end (each from the entry point, on every input, every store inside
 the documented buffer):
 * `convertRepl_generic`: `convert_utf8_to_utf16*_with_replacement`; the
-  buffer is `utf16_length_from_utf8_with_replacement`. Hypothesis: `ULSpec`.
+  buffer is `utf16_length_from_utf8_with_replacement`. Hypotheses: `VSpec2`,
+  `VBSpec`, `ULSpec`.
   `trRun_generic`: the driver `transcode_utf8_to_utf16_with_replacement`.
 * `replSafe_generic`: `convert_utf16_to_utf8_with_replacement_safe`;
   `dSafe_generic`: `convert_utf16_to_utf8_safe_with_details`; the buffer is
@@ -71,27 +73,10 @@ open SafetyMargins.Utf8 (w16 MPath)
 set_option autoImplicit false
 set_option linter.unusedSimpArgs false
 
-/-! # 1. The vector validator meets `VSpec2` -/
+/-! # 1. The vector validator meets `VSpec2`
 
-/-- **`generic_validate_utf8_with_counts` meets `ReplacementRest.VSpec2`**
-(westmere, haswell, ppc64: `xm = false`; arm64, lsx, lasx: `xm = true`): on
-success `input_count` is the whole input. The flagged path never succeeds:
-a flag means the input is not valid (`flag_complete`), and a successful
-rewind means it is (`rewind_spec`). -/
-theorem vecV_spec2 (xm : Bool) : ReplacementRest.VSpec2 (ValidatorSound.vecV xm) := by
-  refine ⟨ValidatorSound.vecV_spec xm, fun ys hb hne hok => ?_⟩
-  unfold ValidatorSound.vecV at hok ⊢
-  by_cases hf : (ValidatorSound.checkAll xm ys).1 = true
-  · exfalso
-    simp only [hf, ↓reduceIte] at hok
-    have h1 := ((ValidatorSound.vecV_spec xm) ys hb hne).1
-    unfold ValidatorSound.vecV at h1
-    simp only [hf, ↓reduceIte] at h1
-    have hv := (h1 hok).1
-    have := ValidatorSound.flag_complete xm ys hb hv
-    rw [hf] at this; cases this
-  · have hf' : (ValidatorSound.checkAll xm ys).1 = false := by simpa using hf
-    simp only [hf', Bool.false_eq_true, ↓reduceIte]
+`ValidateUtf8.vecV_spec2` for the long path, `genericV_spec2` and `x86V_spec2`
+with the short inputs. -/
 
 /-! # 2. The bulk UTF-8 → UTF-16 `_with_errors` kernel meets `BSpec`
 
@@ -355,42 +340,43 @@ theorem cvspec_of_model (d m : Nat) (hdm : CVMargin d m) (CV : List Nat → Nat 
 /-! # 4. UTF-8 → UTF-16 with replacement, end to end (generic kernels) -/
 
 /-- **`convert_utf8_to_utf16{le,be,}_with_replacement`
-(src/utf8_to_utf16_with_replacement.inl.h@00cb6c7b:332-377) on westmere, haswell,
-arm64, ppc64, lsx and lasx, from the entry point, on every input.** With the
-vector validator `vecV xm` (`validate_utf8_with_counts`, which also computes
-the buffer size), a bulk kernel `K` and a `convert_valid_prefix` `CV` whose
+(src/utf8_to_utf16_with_replacement.inl.h:328-373) on westmere, haswell,
+arm64, ppc64, lsx and lasx, from the entry point, on every input.** With a
+`validate_utf8_with_counts` `V` (which also computes the buffer size) and a
+`validate_utf8` `VB` that meet their contracts (`ValidateUtf8` proves them for
+every kernel), a bulk kernel `K` and a `convert_valid_prefix` `CV` whose
 results are those of the models (`BOut`, `CVOut`), the conversion returns the
-buffer size `utf16_length_from_utf8_with_replacement` (`lenRepl (vecV xm)`)
-and every store ends inside it. Remaining hypothesis: `ULSpec UL`
-(`utf16_length_from_utf8` exact on valid input). -/
+buffer size `utf16_length_from_utf8_with_replacement` (`lenRepl V`) and every
+store ends inside it. `ULSpec UL`: `utf16_length_from_utf8` is exact on valid
+input. `ReplacementLengths.convertRepl_kernels` has none of these hypotheses
+but the models. -/
 theorem convertRepl_generic (xm : Bool) (ps : List MPath) (hg : gap4 ps = true)
     (K : List Nat → ReplacementRest.BRes)
     (hK : ∀ win, Bytes win → win ≠ [] → BOut xm ps win (K win))
+    (V : List Nat → VRes) (hV : ReplacementRest.VSpec2 V)
+    (VB : List Nat → Bool) (hVB : ReplacementRest.VBSpec VB)
     (d m : Nat) (hdm : CVMargin d m) (CV : List Nat → Nat × Nat)
     (hCV : ∀ v, Valid8 v → CVOut d m v (CV v))
-    (VB : List Nat → Bool) (hVB : ReplacementRest.VBSpec VB)
     (UL : List Nat → Nat) (hUL : ReplacementRest.ULSpec UL) (xs : List Nat) (hb : Bytes xs) :
-    (ReplacementRest.convertRepl K (ValidatorSound.vecV xm) VB CV UL xs).1 =
-      lenRepl (ValidatorSound.vecV xm) xs ∧
-    (ReplacementRest.convertRepl K (ValidatorSound.vecV xm) VB CV UL xs).2 ≤
-      lenRepl (ValidatorSound.vecV xm) xs := by
-  rw [ValidatorSound.lenRepl_vec xm xs hb]
-  exact ReplacementRest.convertRepl_safe K _ VB CV UL (bspec_of_model xm ps hg K hK) (vecV_spec2 xm) hVB
+    (ReplacementRest.convertRepl K V VB CV UL xs).1 = lenRepl V xs ∧
+    (ReplacementRest.convertRepl K V VB CV UL xs).2 ≤ lenRepl V xs := by
+  rw [lenRepl_eq V hV.1 xs hb]
+  exact ReplacementRest.convertRepl_safe K V VB CV UL (bspec_of_model xm ps hg K hK) hV hVB
     (cvspec_of_model d m hdm CV hCV) hUL xs hb
 
-/-- **`transcode_utf8_to_utf16_with_replacement<endian, true>`** (:110-214), the
+/-- **`transcode_utf8_to_utf16_with_replacement<endian>`** (:125-196), the
 driver `convert_using_locations` hands the rest to, on its own: it returns
-`count xs` and stores inside it, under the same models and `ULSpec`. -/
+`count xs` and stores inside it, under the same hypotheses. -/
 theorem trRun_generic (xm : Bool) (ps : List MPath) (hg : gap4 ps = true)
     (K : List Nat → ReplacementRest.BRes)
     (hK : ∀ win, Bytes win → win ≠ [] → BOut xm ps win (K win))
+    (V : List Nat → VRes) (hV : ReplacementRest.VSpec2 V)
+    (VB : List Nat → Bool) (hVB : ReplacementRest.VBSpec VB)
     (d m : Nat) (hdm : CVMargin d m) (CV : List Nat → Nat × Nat)
     (hCV : ∀ v, Valid8 v → CVOut d m v (CV v))
-    (VB : List Nat → Bool) (hVB : ReplacementRest.VBSpec VB)
     (UL : List Nat → Nat) (hUL : ReplacementRest.ULSpec UL) (xs : List Nat) (hb : Bytes xs) :
-    ∃ w h, ReplacementRest.trRun K (ValidatorSound.vecV xm) VB CV UL xs = some (w, h) ∧
-      w = count xs ∧ h ≤ count xs :=
-  ReplacementRest.trRun_safe K _ VB CV UL (bspec_of_model xm ps hg K hK) (vecV_spec2 xm) hVB
+    ∃ w h, ReplacementRest.trRun K V VB CV UL xs = some (w, h) ∧ w = count xs ∧ h ≤ count xs :=
+  ReplacementRest.trRun_safe K V VB CV UL (bspec_of_model xm ps hg K hK) hV hVB
     (cvspec_of_model d m hdm CV hCV) hUL xs hb
 
 /-! # 5. The vector UTF-16 → UTF-8 `_with_errors` kernel meets `VKSpec`
@@ -1182,17 +1168,15 @@ theorem cvScalar_out (d m : Nat) (v : List Nat) : CVOut d m v (cvScalar v) :=
   ⟨⟨0, 0, ValidMargin.HX.start, by simp [cvScalar]⟩, Or.inl rfl⟩
 
 /-- **The UTF-8 → UTF-16 entry point with these kernels**: no hypothesis
-but `ULSpec`. -/
-theorem convertRepl_scalarKernels (xm : Bool) (VB : List Nat → Bool)
-    (hVB : ReplacementRest.VBSpec VB) (UL : List Nat → Nat)
-    (hUL : ReplacementRest.ULSpec UL) (xs : List Nat) (hb : Bytes xs) :
-    (ReplacementRest.convertRepl kScalar (ValidatorSound.vecV xm) VB cvScalar UL xs).1 =
-      lenRepl (ValidatorSound.vecV xm) xs ∧
-    (ReplacementRest.convertRepl kScalar (ValidatorSound.vecV xm) VB cvScalar UL xs).2 ≤
-      lenRepl (ValidatorSound.vecV xm) xs :=
+on the kernels but `VSpec2`, `VBSpec` and `ULSpec`. -/
+theorem convertRepl_scalarKernels (xm : Bool) (V : List Nat → VRes)
+    (hV : ReplacementRest.VSpec2 V) (VB : List Nat → Bool) (hVB : ReplacementRest.VBSpec VB)
+    (UL : List Nat → Nat) (hUL : ReplacementRest.ULSpec UL) (xs : List Nat) (hb : Bytes xs) :
+    (ReplacementRest.convertRepl kScalar V VB cvScalar UL xs).1 = lenRepl V xs ∧
+    (ReplacementRest.convertRepl kScalar V VB cvScalar UL xs).2 ≤ lenRepl V xs :=
   convertRepl_generic xm Utf8.x86_utf16 gap_all.1 kScalar
-    (fun win _ hne => kScalar_out xm _ win hne) 4 12 ⟨Or.inl rfl, rfl⟩ cvScalar
-    (fun v _ => cvScalar_out 4 12 v) VB hVB UL hUL xs hb
+    (fun win _ hne => kScalar_out xm _ win hne) V hV VB hVB 4 12 ⟨Or.inl rfl, rfl⟩ cvScalar
+    (fun v _ => cvScalar_out 4 12 v) UL hUL xs hb
 
 /-- Westmere, UTF-16 → UTF-8 with replacement, `_safe`: the instance of
 `replSafe_generic` for its table, any path choice and any error offset below

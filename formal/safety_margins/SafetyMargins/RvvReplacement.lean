@@ -1,3 +1,4 @@
+import SafetyMargins.ValidateUtf8
 import SafetyMargins.ReplacementLengths
 import SafetyMargins.RvvExact
 /-
@@ -1506,26 +1507,24 @@ def rvvUL (pickL : Nat → Nat) (v : List Nat) : Nat := LengthsRvv.rvvSum pickL 
 /-- **`convert_utf8_to_utf16{le,be}_with_replacement` on rvv**
 (src/utf8_to_utf16_with_replacement.inl.h@00cb6c7b:332-377 with the rvv kernels), from the entry point, on every
 input, for every `vl` each `vsetvl` returns (`pick` for the conversion
-kernels, `pickL` for the length) and every `M1`: it returns
+kernels, `pickL` for the length, `pickV` for `validate_utf8`) and every `M1`: it returns
 `utf16_length_from_utf8_with_replacement` (the rvv `validate_utf8_with_counts`
 is the scalar one) and every store ends inside it. No hypothesis. -/
-theorem convertRepl_rvv (pick pickL : Nat → Nat) (M1 : Nat)
-    (VB : List Nat → Bool) (hVB : ReplacementRest.VBSpec VB) (xs : List Nat) (hb : Bytes xs) :
-    (ReplacementRest.convertRepl (rvvK pick M1) (rvvV pick) VB (rvvCV pick M1) (rvvUL pickL) xs).1 =
+theorem convertRepl_rvv (pick pickL pickV : Nat → Nat) (M1 : Nat) (xs : List Nat) (hb : Bytes xs) :
+    (ReplacementRest.convertRepl (rvvK pick M1) (rvvV pick) (ShortValidate.rvvVB pickV) (rvvCV pick M1) (rvvUL pickL) xs).1 =
       lenRepl (rvvV pick) xs ∧
-    (ReplacementRest.convertRepl (rvvK pick M1) (rvvV pick) VB (rvvCV pick M1) (rvvUL pickL) xs).2 ≤
+    (ReplacementRest.convertRepl (rvvK pick M1) (rvvV pick) (ShortValidate.rvvVB pickV) (rvvCV pick M1) (rvvUL pickL) xs).2 ≤
       lenRepl (rvvV pick) xs := by
   rw [show lenRepl (rvvV pick) xs = Replacement.count xs from lenRepl_scalar xs hb]
-  exact ReplacementRest.convertRepl_safe _ _ _ _ _ (rvvK_bspec pick M1) (rvvV_spec2 pick) hVB
+  exact ReplacementRest.convertRepl_safe _ _ _ _ _ (rvvK_bspec pick M1) (rvvV_spec2 pick) (ValidateUtf8.rvvVB_spec pickV)
     (rvvCV_cvspec pick M1) (LengthsSpec.ULSpec_rvv pickL) xs hb
 
 /-- **`transcode_utf8_to_utf16_with_replacement` on rvv**: returns `count xs`
 and every store ends inside it. No hypothesis. -/
-theorem trRun_rvv (pick pickL : Nat → Nat) (M1 : Nat)
-    (VB : List Nat → Bool) (hVB : ReplacementRest.VBSpec VB) (xs : List Nat) (hb : Bytes xs) :
-    ∃ w h, ReplacementRest.trRun (rvvK pick M1) (rvvV pick) VB (rvvCV pick M1) (rvvUL pickL) xs =
+theorem trRun_rvv (pick pickL pickV : Nat → Nat) (M1 : Nat) (xs : List Nat) (hb : Bytes xs) :
+    ∃ w h, ReplacementRest.trRun (rvvK pick M1) (rvvV pick) (ShortValidate.rvvVB pickV) (rvvCV pick M1) (rvvUL pickL) xs =
         some (w, h) ∧ w = Replacement.count xs ∧ h ≤ Replacement.count xs :=
-  ReplacementRest.trRun_safe _ _ _ _ _ (rvvK_bspec pick M1) (rvvV_spec2 pick) hVB
+  ReplacementRest.trRun_safe _ _ _ _ _ (rvvK_bspec pick M1) (rvvV_spec2 pick) (ValidateUtf8.rvvVB_spec pickV)
     (rvvCV_cvspec pick M1) (LengthsSpec.ULSpec_rvv pickL) xs hb
 
 /-! ## The model runs
