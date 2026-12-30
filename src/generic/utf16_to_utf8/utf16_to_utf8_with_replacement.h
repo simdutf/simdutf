@@ -34,7 +34,9 @@ template <endianness big_endian, typename ConvertWithDetails>
 simdutf_really_inline size_t convert_with_replacement_short_or_via(
     ConvertWithDetails convert_with_details, const char16_t *buf, size_t len,
     char *utf8_output) {
-  if (len < scalar::utf16_short::limit) {
+  // The SIMD loops need 16 units, plus 12 so that their 16-byte stores stay
+  // within the output.
+  if (len < 16 + 12) {
     return scalar::utf16_short::to_utf8_with_replacement<big_endian>(
         buf, len, utf8_output);
   }
