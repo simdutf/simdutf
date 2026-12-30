@@ -5,6 +5,21 @@ namespace utf16 {
 
 using namespace simd;
 
+simdutf_unused simdutf_really_inline simd16<uint16_t> keep_last(size_t n) {
+  constexpr size_t N = simd16<uint16_t>::ELEMENTS;
+  static_assert(N <= 32, "the table holds two 32-element halves");
+  static const uint16_t keep[64] = {
+      0,      0,      0,      0,      0,      0,      0,      0,
+      0,      0,      0,      0,      0,      0,      0,      0,
+      0,      0,      0,      0,      0,      0,      0,      0,
+      0,      0,      0,      0,      0,      0,      0,      0,
+      0xffff, 0xffff, 0xffff, 0xffff, 0xffff, 0xffff, 0xffff, 0xffff,
+      0xffff, 0xffff, 0xffff, 0xffff, 0xffff, 0xffff, 0xffff, 0xffff,
+      0xffff, 0xffff, 0xffff, 0xffff, 0xffff, 0xffff, 0xffff, 0xffff,
+      0xffff, 0xffff, 0xffff, 0xffff, 0xffff, 0xffff, 0xffff, 0xffff};
+  return simd16<uint16_t>::load(keep + 32 - N + n);
+}
+
 template <endianness big_endian>
 simdutf_really_inline size_t utf8_length_from_utf16_bytemask(const char16_t *in,
                                                              size_t size) {
@@ -81,22 +96,12 @@ simdutf_really_inline size_t utf8_length_from_utf16_bytemask(const char16_t *in,
   }
 
   if (pos != size && size >= N) {
-    static_assert(N <= 32, "the table holds two 32-element halves");
-    static const uint16_t keep[64] = {
-        0,      0,      0,      0,      0,      0,      0,      0,
-        0,      0,      0,      0,      0,      0,      0,      0,
-        0,      0,      0,      0,      0,      0,      0,      0,
-        0,      0,      0,      0,      0,      0,      0,      0,
-        0xffff, 0xffff, 0xffff, 0xffff, 0xffff, 0xffff, 0xffff, 0xffff,
-        0xffff, 0xffff, 0xffff, 0xffff, 0xffff, 0xffff, 0xffff, 0xffff,
-        0xffff, 0xffff, 0xffff, 0xffff, 0xffff, 0xffff, 0xffff, 0xffff,
-        0xffff, 0xffff, 0xffff, 0xffff, 0xffff, 0xffff, 0xffff, 0xffff};
     auto input =
         vector_u16::load(reinterpret_cast<const uint16_t *>(in + size - N));
     if constexpr (!match_system(big_endian)) {
       input = input.swap_bytes();
     }
-    input = input & vector_u16::load(keep + 32 - N + (size - pos));
+    input = input & keep_last(size - pos);
     const auto is_surrogate = ((input & uint16_t(0xf800)) == uint16_t(0xd800));
     auto tail = min(input & uint16_t(0xff80), one);
     tail += min(input & uint16_t(0xf800), one);
@@ -108,12 +113,50 @@ simdutf_really_inline size_t utf8_length_from_utf16_bytemask(const char16_t *in,
                                                                    size - pos);
 }
 
+simdutf_unused simdutf_really_inline uint32_t join_ends(uint32_t bitmask,
+                                                        size_t size) {
+  return (bitmask & 0xffff) | (((bitmask >> 16) >> (32 - 2 * size)) << 16);
+}
+
+template <endianness big_endian, class vec = simd8<uint8_t>>
+simdutf_really_inline result
+utf8_length_from_utf16_with_replacement_ends(const char16_t *in, size_t size) {
+  simd16<uint16_t> input(
+      vec::load_ends(reinterpret_cast<const uint8_t *>(in), 2 * size));
+  if constexpr (!match_system(big_endian)) {
+    input = input.swap_bytes();
+  }
+  const uint32_t c0 = join_ends(
+      ~uint32_t(((input & uint16_t(0xff80)) == uint16_t(0)).to_bitmask()),
+      size);
+  const uint32_t c1 = join_ends(
+      ~uint32_t(((input & uint16_t(0xf800)) == uint16_t(0)).to_bitmask()),
+      size);
+  const size_t count = size + (count_ones(c0) + count_ones(c1)) / 2;
+  const auto is_surrogate = (input & uint16_t(0xf800)) == uint16_t(0xd800);
+  if (is_surrogate.to_bitmask() == 0) {
+    return {SUCCESS, count};
+  }
+  const uint32_t is_high = join_ends(
+      uint32_t(((input & uint16_t(0xfc00)) == uint16_t(0xd800)).to_bitmask()),
+      size);
+  const uint32_t is_low = join_ends(
+      uint32_t(((input & uint16_t(0xfc00)) == uint16_t(0xdc00)).to_bitmask()),
+      size);
+  return {SURROGATE, count - count_ones(is_high & (is_low >> 2))};
+}
+
 template <endianness big_endian>
 simdutf_really_inline result
 utf8_length_from_utf16_with_replacement(const char16_t *in, size_t size) {
   using vector_u16 = simd16<uint16_t>;
   constexpr size_t N = vector_u16::ELEMENTS;
-  if (N + 1 > size) {
+  if constexpr (N == 16) {
+    if (size >= N / 2 && size < N) {
+      return utf8_length_from_utf16_with_replacement_ends<big_endian>(in, size);
+    }
+  }
+  if (size < N) {
     return scalar::utf16::utf8_length_from_utf16_with_replacement<big_endian>(
         in, size);
   } // special case for short inputs
@@ -123,28 +166,18 @@ utf8_length_from_utf16_with_replacement(const char16_t *in, size_t size) {
   const auto one = vector_u16::splat(1);
 
   auto v_count = vector_u16::zero();
-  auto v_mismatched_count = vector_u16::zero();
 
-  size_t count = 0;
-  size_t mismatched_count = 0;
+  size_t count = size;
 
-  // in a single iteration the increment is 0, 1 or 2, despite we have
-  // three additions
+  // in a single iteration the increment is 0, 1 or 2
   constexpr size_t max_iterations = 65535 / 2;
   size_t iteration = max_iterations;
 
-  if (scalar::utf16::is_low_surrogate<big_endian>(in[0])) {
-    any_surrogates = true;
-    mismatched_count += 1;
-  }
-
-  for (; pos < (size - 1) / N * N; pos += N) {
+  for (; pos + N < size; pos += N) {
     auto input = vector_u16::load(reinterpret_cast<const uint16_t *>(in + pos));
     if constexpr (!match_system(big_endian)) {
       input = input.swap_bytes();
     }
-    // 0xd800 .. 0xdbff - low surrogate
-    // 0xdc00 .. 0xdfff - high surrogate
     const auto is_surrogate = ((input & uint16_t(0xf800)) == uint16_t(0xd800));
 
     // c0 - chars that yield 2- or 3-byte UTF-8 codes
@@ -155,66 +188,46 @@ utf8_length_from_utf16_with_replacement(const char16_t *in, size_t size) {
 
     v_count += c0;
     v_count += c1;
-    v_count += vector_u16(is_surrogate);
-    if (is_surrogate.to_bitmask() != 0 ||
-        scalar::utf16::is_low_surrogate<big_endian>(in[pos + N])) {
+    if (is_surrogate.to_bitmask() != 0) {
       any_surrogates = true;
       auto input_next =
           vector_u16::load(reinterpret_cast<const uint16_t *>(in + pos + 1));
       if constexpr (!match_system(big_endian)) {
         input_next = input_next.swap_bytes();
       }
-
-      const auto lb_masked = input & (0xfc00);
-      const auto block_masked = input_next & (0xfc00);
-
-      const auto lb_is_high = lb_masked == (0xd800);
-      const auto block_is_low = block_masked == (0xdc00);
-
-      const auto illseq = min(vector_u16(lb_is_high ^ block_is_low), one);
-
-      v_mismatched_count += illseq;
+      const auto is_high = (input & uint16_t(0xfc00)) == uint16_t(0xd800);
+      const auto next_is_low =
+          (input_next & uint16_t(0xfc00)) == uint16_t(0xdc00);
+      v_count += vector_u16(is_high & next_is_low) & uint16_t(0xfffe);
     }
 
     iteration -= 1;
     if (iteration == 0) {
       count += v_count.sum();
       v_count = vector_u16::zero();
-      mismatched_count += v_mismatched_count.sum();
-      v_mismatched_count = vector_u16::zero();
       iteration = max_iterations;
     }
   }
+  count += v_count.sum();
 
-  if (iteration > 0) {
-    count += v_count.sum();
-    mismatched_count += v_mismatched_count.sum();
+  auto input =
+      vector_u16::load(reinterpret_cast<const uint16_t *>(in + size - N));
+  if constexpr (!match_system(big_endian)) {
+    input = input.swap_bytes();
   }
-
-  if (scalar::utf16::is_low_surrogate<big_endian>(in[pos])) {
+  input = input & keep_last(size - pos);
+  auto tail = min(input & uint16_t(0xff80), one);
+  tail += min(input & uint16_t(0xf800), one);
+  count += tail.sum();
+  const auto is_surrogate = ((input & uint16_t(0xf800)) == uint16_t(0xd800));
+  if (is_surrogate.to_bitmask() != 0) {
     any_surrogates = true;
-    if (!scalar::utf16::is_high_surrogate<big_endian>(in[pos - 1])) {
-      mismatched_count -= 1;
-      count += 2;
-      pos += 1;
-    }
+    const auto is_high = (input & uint16_t(0xfc00)) == uint16_t(0xd800);
+    const auto is_low = (input & uint16_t(0xfc00)) == uint16_t(0xdc00);
+    count -= count_ones(uint32_t(is_high.to_bitmask()) &
+                        (uint32_t(is_low.to_bitmask()) >> 2));
   }
-  count += pos;
-  count += mismatched_count;
-  if (scalar::utf16::is_high_surrogate<big_endian>(in[pos - 1])) {
-    any_surrogates = true;
-    if (pos == size) {
-      count += 2;
-    } else if (scalar::utf16::is_low_surrogate<big_endian>(in[pos])) {
-      pos += 1;
-      count += 2;
-    }
-  }
-  result scalar_result =
-      scalar::utf16::utf8_length_from_utf16_with_replacement<big_endian>(
-          in + pos, size - pos);
-  return {any_surrogates ? SURROGATE : scalar_result.error,
-          count + scalar_result.count};
+  return {any_surrogates ? SURROGATE : SUCCESS, count};
 }
 
 } // namespace utf16

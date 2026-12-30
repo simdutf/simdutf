@@ -5,7 +5,7 @@ Ice Lake `utf8_length_from_utf16_with_replacement`, the whole `result`.
 `ReplacementMore.icelake_identity` proves `L (xs.map iw) = countRepl xs +
 2 * prs xs` and says that the three loops of
 `icelake_utf8_length_from_utf16_with_replacement`
-(src/icelake/icelake_utf8_length_from_utf16.inl.cpp:111-266) count each unit
+(src/icelake/icelake_utf8_length_from_utf16.inl.cpp@00cb6c7b:111-266) count each unit
 once and each adjacent (high, low) pair once "is read from the C++, not
 proved". That statement is stale: `ReplacementRest` transcribes the function
 (`iceLen`, with `iceLoop1`, `iceStepN`, `iceTail` for the three loops, the
@@ -36,7 +36,7 @@ set_option linter.unusedSimpArgs false
 
 /-! ## The tiling -/
 
-/-- The state after the three loops (src/icelake/icelake_utf8_length_from_utf16.inl.cpp:144-260), for an input of 33 units or
+/-- The state after the three loops (src/icelake/icelake_utf8_length_from_utf16.inl.cpp@00cb6c7b:144-260), for an input of 33 units or
 more. -/
 def iceFinal (sw : Bool) (rs : List Nat) : IceSt :=
   iceTail sw rs rs.length (iceStepN sw rs rs.length (iceLoop1 sw rs ((rs.length - 1) / 64)))
@@ -249,7 +249,7 @@ abbrev Res := Bool × Nat
 on the flipped units: `countRepl` (transcribed in `Replacement`) and `scAny`. -/
 def scRes (xs : List Nat) : Res := (scAny false xs, countRepl xs)
 
-/-- **`icelake_utf8_length_from_utf16_with_replacement`** (src/icelake/icelake_utf8_length_from_utf16.inl.cpp:111-266), the whole
+/-- **`icelake_utf8_length_from_utf16_with_replacement`** (src/icelake/icelake_utf8_length_from_utf16.inl.cpp@00cb6c7b:111-266), the whole
 `result`: short inputs return the scalar result (:122-125); otherwise
 `any_surrogates` (:139, set at :175, :216, :251) and `count` (:262, :264). -/
 def iceRes (sw : Bool) (rs : List Nat) : Res :=

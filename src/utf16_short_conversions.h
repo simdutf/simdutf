@@ -71,6 +71,35 @@ simdutf_never_inline size_t to_utf8(const char16_t *in, size_t len, char *out) {
   }
   return len;
 }
+
+template <endianness big_endian>
+simdutf_never_inline size_t to_utf8_with_replacement(const char16_t *in,
+                                                     size_t len, char *out) {
+  if (len < 4 || len >= limit) {
+    return utf16_to_utf8::convert_with_replacement<big_endian>(in, len, out);
+  }
+  if (len <= 8) {
+    const uint64_t first = load4(in);
+    const uint64_t last = load4(in + len - 4);
+    if ((first | last) & mask_above<big_endian>(0xff80)) {
+      return utf16_to_utf8::convert_with_replacement<big_endian>(in, len, out);
+    }
+    narrow4<big_endian>(first, out);
+    narrow4<big_endian>(last, out + len - 4);
+    return len;
+  }
+  const size_t groups = len <= 16 ? 4 : limit / 4;
+  for (size_t k = 0; k < groups; k++) {
+    const size_t p = position(k, len);
+    const uint64_t w = load4(in + p);
+    if (w & mask_above<big_endian>(0xff80)) {
+      return p + utf16_to_utf8::convert_with_replacement<big_endian>(
+                     in + p, len - p, out + p);
+    }
+    narrow4<big_endian>(w, out + p);
+  }
+  return len;
+}
 #endif // SIMDUTF_FEATURE_UTF8
 
 #if SIMDUTF_FEATURE_LATIN1

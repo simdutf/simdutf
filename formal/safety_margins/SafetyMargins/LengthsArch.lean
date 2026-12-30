@@ -128,7 +128,7 @@ theorem armTail16of32_eq (xs : List Nat) (hu : U32 xs) (i : Nat)
   · rfl
 
 /-- arm64 `utf8_length_from_utf16`, the units left at `i` of an input of at
-least 16 units (src/arm64/arm_convert_utf16_to_utf8.cpp:675-692): the high and the low
+least 16 units (src/arm64/arm_convert_utf16_to_utf8.cpp@00cb6c7b:675-692): the high and the low
 bytes are masked, then the three terms are added in 8-bit lanes (`armLane`). -/
 def armTail8of16 (xs : List Nat) (i : Nat) : Nat :=
   if i ≠ xs.length then

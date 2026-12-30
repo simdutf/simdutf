@@ -1049,7 +1049,7 @@ endianness (applied to the loaded vectors and to the scalar reads alike).
 `size_t` sums are `Nat`. -/
 
 /-- Lane `min(input & 0xff80, 1)`,
-src/generic/utf16/utf8_length_from_utf16_bytemask.h:151. -/
+src/generic/utf16/utf8_length_from_utf16_bytemask.h@00cb6c7b:151. -/
 def c0 (u : Nat) : Nat := min (u &&& 0xff80) 1
 /-- Lane `min(input & 0xf800, 1)` (:154). -/
 def c1 (u : Nat) : Nat := min (u &&& 0xf800) 1
@@ -1246,7 +1246,7 @@ def loM (v : Nat) : Nat := if v &&& 0xfc00 == 0xdc00 then 0xFFFF else 0
 def illM (u v : Nat) : Nat := min (hiM u ^^^ loM v) 1
 
 /-- The state of the loop of `utf8_length_from_utf16_with_replacement`
-(src/generic/utf16/utf8_length_from_utf16_bytemask.h:111-218): the lanes of
+(src/generic/utf16/utf8_length_from_utf16_bytemask.h@00cb6c7b:111-218): the lanes of
 `v_count` and `v_mismatched_count` (as functions of the lane index),
 `count`, `mismatched_count`, `iteration`. -/
 structure BM where
@@ -1284,8 +1284,8 @@ def bmLoop (N : Nat) (xs : List Nat) : Nat → BM
   | b + 1 => bmStep N xs (bmLoop N xs b) (b * N)
 
 /-- After the loop
-(src/generic/utf16/utf8_length_from_utf16_bytemask.h:189-217, and
-src/arm64/arm_convert_utf16_to_utf8.cpp:796-821), the final flush done: the
+(src/generic/utf16/utf8_length_from_utf16_bytemask.h@00cb6c7b:189-217, and
+src/arm64/arm_convert_utf16_to_utf8.cpp@00cb6c7b:796-821), the final flush done: the
 low surrogate at `pos`, `count += pos + mismatched_count`, the high
 surrogate at `pos - 1`, and the scalar
 `utf8_length_from_utf16_with_replacement` (`countRepl`) on the rest. The
@@ -1305,11 +1305,11 @@ def tailRepl (xs : List Nat) (P count1 mism1 : Nat) : Nat :=
   count4 + countRepl (xs.drop pos4)
 
 /-- **The generic `utf8_length_from_utf16_with_replacement`**
-(src/generic/utf16/utf8_length_from_utf16_bytemask.h:111-218; westmere
+(src/generic/utf16/utf8_length_from_utf16_bytemask.h@00cb6c7b:111-218; westmere
 `N = 8`, haswell `N = 16`, src/westmere/implementation.cpp@00cb6c7b:1242-1252,
 src/haswell/implementation.cpp@00cb6c7b:1223-1233) on the units after the byte swap.
 The loop runs `(size - 1) / N` times
-(src/generic/utf16/utf8_length_from_utf16_bytemask.h:141). -/
+(src/generic/utf16/utf8_length_from_utf16_bytemask.h@00cb6c7b:141). -/
 def bytemask (N : Nat) (xs : List Nat) : Nat :=
   if N + 1 > xs.length then countRepl xs else
   let st := bmLoop N xs ((xs.length - 1) / N)
@@ -1351,7 +1351,7 @@ theorem illv_le (xs : List Nat) (j : Nat) : illv xs j ≤ 1 := by
   unfold illv illvB; split <;> omega
 
 /-- A block with no surrogate and no low surrogate after it has no `illseq`:
-skipping it (src/generic/utf16/utf8_length_from_utf16_bytemask.h:159-160)
+skipping it (src/generic/utf16/utf8_length_from_utf16_bytemask.h@00cb6c7b:159-160)
 changes nothing. -/
 theorem ill_zero (xs : List Nat) (N pos : Nat)
     (hs : ∀ i, i < N → isSur (g xs (pos + i)) = false) (hl : isLow (g xs (pos + N)) = false) :
@@ -1605,7 +1605,7 @@ theorem armLen_eq (xs : List Nat) (hu : U16 xs) : armLen xs = countRepl xs := by
 /-! ## Ice Lake -/
 
 /-- Ice Lake per-unit count: `1 + c0 + c1` (`_mm512_test_epi16_mask` with
-0xff80 and 0xf800, src/icelake/icelake_utf8_length_from_utf16.inl.cpp:162-169,
+0xff80 and 0xf800, src/icelake/icelake_utf8_length_from_utf16.inl.cpp@00cb6c7b:162-169,
 :209-212, :243-246, and `count += pos` :262); a surrogate counts 3. -/
 def iw (u : Nat) : Nat := 1 + (if u > 0x7F then 1 else 0) + (if u > 0x7FF then 1 else 0)
 

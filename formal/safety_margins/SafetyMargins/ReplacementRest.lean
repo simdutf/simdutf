@@ -4,7 +4,7 @@ import SafetyMargins.SawError
 The remaining pieces of the conversions "with replacement".
 
 * **(a)** Ice Lake `utf8_length_from_utf16_with_replacement`
-  (src/icelake/icelake_utf8_length_from_utf16.inl.cpp:111-266), its three
+  (src/icelake/icelake_utf8_length_from_utf16.inl.cpp@00cb6c7b:111-266), its three
   loops transcribed at the level of 16-bit lanes and 32-lane masks (the byte
   flip of the non-native endianness, the 32-bit straddle words read with
   `memcpy`, the masked tail load): `iceLen_eq` proves it equals `countRepl`

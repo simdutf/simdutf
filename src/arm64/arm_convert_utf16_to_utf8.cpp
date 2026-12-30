@@ -591,6 +591,14 @@ simdutf_really_inline uint8x16_t arm64_add_extra_utf8_bytes(
   return vaddq_u8(acc, vqtbl2q_u8(table, vshrq_n_u8(high, 3)));
 }
 
+simdutf_really_inline uint8x16_t arm64_keep_last(size_t n) {
+  static const uint8_t keep[32] = {
+      0,    0,    0,    0,    0,    0,    0,    0,    0,    0,    0,
+      0,    0,    0,    0,    0,    0xff, 0xff, 0xff, 0xff, 0xff, 0xff,
+      0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff};
+  return vld1q_u8(keep + n);
+}
+
 template <endianness big_endian>
 simdutf_really_inline size_t
 arm64_utf8_length_from_utf16_bytemask(const char16_t *in, size_t size);
@@ -673,15 +681,11 @@ arm64_utf8_length_from_utf16_bytemask(const char16_t *in, size_t size) {
     count += vaddlvq_u8(v_count); // sum the counts in the vector
   }
   if (pos != size) {
-    static const uint8_t keep[32] = {
-        0,    0,    0,    0,    0,    0,    0,    0,    0,    0,    0,
-        0,    0,    0,    0,    0,    0xff, 0xff, 0xff, 0xff, 0xff, 0xff,
-        0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff};
     const size_t rem = size - pos;
     auto base_input =
         vld2q_u8(reinterpret_cast<const uint8_t *>(in + size - N));
     const size_t idx = big_endian == endianness::BIG ? 0 : 1;
-    const uint8x16_t lanes = vld1q_u8(keep + rem);
+    const uint8x16_t lanes = arm64_keep_last(rem);
     const uint8x16_t hi = vandq_u8(base_input.val[idx], lanes);
     const uint8x16_t lo = vandq_u8(base_input.val[idx ^ 1], lanes);
     auto c0 = vminq_u8(vorrq_u8(vandq_u8(lo, vdupq_n_u8(0x80)), hi), one);
@@ -694,49 +698,68 @@ arm64_utf8_length_from_utf16_bytemask(const char16_t *in, size_t size) {
   return count;
 }
 
+simdutf_really_inline result arm64_finish_utf8_length_with_replacement(
+    uint8x16_t high, uint8x16_t low, size_t count, bool any_surrogates) {
+  const auto one = vmovq_n_u8(1);
+  const auto two = vmovq_n_u8(2);
+  const uint8x16_t is_surrogate =
+      vcleq_u8(vsubq_u8(high, vdupq_n_u8(0xd8)), vdupq_n_u8(7));
+  const uint8x16_t c0 =
+      vminq_u8(vorrq_u8(vandq_u8(low, vdupq_n_u8(0x80)), high), one);
+  const uint8x16_t c1 = vminq_u8(vandq_u8(high, vdupq_n_u8(0xf8)), one);
+  uint8x16_t v_count = vaddq_u8(c1, c0);
+  if (vmaxvq_u8(is_surrogate) != 0) {
+    any_surrogates = true;
+    const uint8x16_t high_masked = vandq_u8(high, vdupq_n_u8(0xfc));
+    const uint8x16_t is_high = vceqq_u8(high_masked, vdupq_n_u8(0xd8));
+    const uint8x16_t is_low = vceqq_u8(high_masked, vdupq_n_u8(0xdc));
+    const uint8x16_t next_is_low = vextq_u8(is_low, vdupq_n_u8(0), 1);
+    v_count = vsubq_u8(v_count, vandq_u8(vandq_u8(is_high, next_is_low), two));
+  }
+  count += vaddlvq_u8(v_count);
+  return {any_surrogates ? SURROGATE : SUCCESS, count};
+}
+
+template <endianness big_endian>
+simdutf_really_inline result arm64_utf8_length_from_utf16_with_replacement_ends(
+    const char16_t *in, size_t size) {
+  static const uint8_t lanes[16] = {0, 1, 2,  3,  4,  5,  6,  7,
+                                    8, 9, 10, 11, 12, 13, 14, 15};
+  const uint8x16_t shift =
+      vcombine_u8(vdup_n_u8(0), vdup_n_u8(uint8_t(16 - size)));
+  const uint8x16_t index = vaddq_u8(vld1q_u8(lanes), shift);
+  const uint8x16_t b0 = vld1q_u8(reinterpret_cast<const uint8_t *>(in));
+  const uint8x16_t b1 =
+      vld1q_u8(reinterpret_cast<const uint8_t *>(in + size - 8));
+  const uint8x16_t even = vqtbl1q_u8(vuzp1q_u8(b0, b1), index);
+  const uint8x16_t odd = vqtbl1q_u8(vuzp2q_u8(b0, b1), index);
+  const uint8x16_t high = big_endian == endianness::BIG ? even : odd;
+  const uint8x16_t low = big_endian == endianness::BIG ? odd : even;
+  return arm64_finish_utf8_length_with_replacement(high, low, size, false);
+}
+
 template <endianness big_endian>
 simdutf_really_inline result
 arm64_utf8_length_from_utf16_with_replacement(const char16_t *in, size_t size) {
   constexpr size_t N =
       16; // we process 16 char16_t at a time, this is NEON specific
 
-  if (N + 1 > size) {
+  if (size >= N / 2 && size < N) {
+    return arm64_utf8_length_from_utf16_with_replacement_ends<big_endian>(in,
+                                                                          size);
+  }
+  if (size < N) {
     return scalar::utf16::utf8_length_from_utf16_with_replacement<big_endian>(
         in, size);
   } // special case for short input
-  size_t count = 0;
-  bool any_surrogates = false;
   const auto one = vmovq_n_u8(1);
+  const auto two = vmovq_n_u8(2);
+  constexpr size_t idx = big_endian == endianness::BIG ? 0 : 1;
+  constexpr size_t idx_lsb = idx ^ 1;
 
-  // The general strategy is as follows:
-  // 1. each code unit yields at least one byte, we can account for that by
-  // adding the size of the input to the count.
-  // 2. ASCII bytes then count for zero.
-  // 3. Values that yield 2 or 3 bytes in UTF-8 add 1 or 2 to the count.
-  // 4. Surrogate pairs are handled by adding 1 for each surrogate code unit
-  //    for a total of 4 bytes for the pair.
-  // 5. Unpaired surrogate elements have value 0xfffd in UTF-8, which is 3
-  // bytes,
-  //    so we need to add 2 more bytes for each unpaired surrogate. In effect,
-  //    an unpaired surrogate should count for 1 (+1 for the )
-  //
-  // Our strategy is to proceed like the arm64_utf8_length_from_utf16_bytemask
-  // function, but, at the same time, to record the number of unpaired
-  // surrogates. and then adjust the count accordingly.
-
-  // If we start with a low surrogate, it is unpaired and the SIMD code won't
-  // detect it, so we handle that here.
-  size_t number_of_unpaired_surrogates = 0;
-  if (scalar::utf16::is_low_surrogate<big_endian>(in[0])) {
-    number_of_unpaired_surrogates += 1;
-    any_surrogates = true;
-  }
+  size_t count = size;
+  bool any_surrogates = false;
   size_t pos = 0;
-  size_t idx = 1;
-  if constexpr (big_endian == endianness::BIG) {
-    idx = 0;
-  }
-  const size_t idx_lsb = idx ^ 1;
   while (size - pos >= N + 1) {
     uint16x8_t acc = vdupq_n_u16(0);
     size_t blocks = (size - pos - 1) / N;
@@ -749,74 +772,33 @@ arm64_utf8_length_from_utf16_with_replacement(const char16_t *in, size_t size) {
       const uint8x16_t high = base_input.val[idx];
       const uint8x16_t is_surrogate =
           vcleq_u8(vsubq_u8(high, vdupq_n_u8(0xd8)), vdupq_n_u8(7));
-      const bool next_is_low_surrogate =
-          scalar::utf16::is_low_surrogate<big_endian>(in[pos + N]);
-      uint8x16_t unpaired = vdupq_n_u8(0);
-      if (vmaxvq_u8(is_surrogate) != 0 || next_is_low_surrogate) {
-        any_surrogates = true;
-        const uint8x16_t high_masked = vandq_u8(high, vdupq_n_u8(0xfc));
-        const uint8x16_t is_high = vceqq_u8(high_masked, vdupq_n_u8(0xd8));
-        const uint8x16_t is_low = vceqq_u8(high_masked, vdupq_n_u8(0xdc));
-        const uint8x16_t next_is_low =
-            vextq_u8(is_low, vdupq_n_u8(next_is_low_surrogate ? 0xff : 0), 1);
-        // illseq will mark every low surrogate in the offset block.
-        // that is not preceded by a high surrogate
-        //
-        // It will also mark every high surrogate in the main block
-        // that is not followed by a low surrogate
-        //
-        // This means that it will miss undetectable errors, like a high
-        // surrogate at the last index of the main block. And similarly a low
-        // surrogate at the index prior to the main block that was not preceded
-        // by a high surrogate.
-        //
-        // The interpretation of the values is that they start with the end
-        // value of the prior block, and end just before the end of the main
-        // block (minus one).
-        const uint8x16_t illseq = veorq_u8(is_high, next_is_low);
-        unpaired = vandq_u8(illseq, one);
-      }
       const uint8x16_t c0 = vminq_u8(
           vorrq_u8(vandq_u8(base_input.val[idx_lsb], vdupq_n_u8(0x80)), high),
           one);
       const uint8x16_t c1 = vminq_u8(vandq_u8(high, vdupq_n_u8(0xf8)), one);
       uint8x16_t v_count = vaddq_u8(c1, c0);
-      v_count = vaddq_u8(v_count, is_surrogate);
-      v_count = vaddq_u8(v_count, unpaired);
+      if (vmaxvq_u8(is_surrogate) != 0) {
+        any_surrogates = true;
+        const uint8x16_t high_masked = vandq_u8(high, vdupq_n_u8(0xfc));
+        const uint8x16_t is_high = vceqq_u8(high_masked, vdupq_n_u8(0xd8));
+        const uint8x16_t is_low = vceqq_u8(high_masked, vdupq_n_u8(0xdc));
+        const bool next_block_is_low =
+            scalar::utf16::is_low_surrogate<big_endian>(in[pos + N]);
+        const uint8x16_t next_is_low =
+            vextq_u8(is_low, vdupq_n_u8(next_block_is_low ? 0xff : 0), 1);
+        v_count =
+            vsubq_u8(v_count, vandq_u8(vandq_u8(is_high, next_is_low), two));
+      }
       acc = vpadalq_u8(acc, v_count);
     }
     count += vaddlvq_u16(acc);
   }
-  //!!!!!!!!!!!!!!!
-  // Here, we have processed up to pos - 1 (inclusive) code units. Except for
-  // the case where the value at pos is a low surrogate not preceded by a high
-  // surrogate. In this special case, we have already added one to the count for
-  // the unpaired low surrogate.
-  //!!!!!!!!!!!!!!!
-  if (scalar::utf16::is_low_surrogate<big_endian>(in[pos])) {
-    any_surrogates = true;
-    if (!scalar::utf16::is_high_surrogate<big_endian>(in[pos - 1])) {
-      number_of_unpaired_surrogates -= 1;
-      count += 2;
-      pos += 1;
-    }
-  }
-  count += pos;
-  count += number_of_unpaired_surrogates;
-  // If we end with a high surrogate, it might be unpaired or not, we
-  // don't know. It counts as a pair suggarate for now.
-  if (scalar::utf16::is_high_surrogate<big_endian>(in[pos - 1])) {
-    any_surrogates = true;
-    if (pos == size) {
-      count += 2;
-    } else if (scalar::utf16::is_low_surrogate<big_endian>(in[pos])) {
-      pos += 1;
-      count += 2;
-    }
-  }
-  result scalar_result =
-      scalar::utf16::utf8_length_from_utf16_with_replacement<big_endian>(
-          in + pos, size - pos);
-  return {any_surrogates ? SURROGATE : scalar_result.error,
-          count + scalar_result.count};
+
+  const auto base_input =
+      vld2q_u8(reinterpret_cast<const uint8_t *>(in + size - N));
+  const uint8x16_t lanes = arm64_keep_last(size - pos);
+  const uint8x16_t high = vandq_u8(base_input.val[idx], lanes);
+  const uint8x16_t low = vandq_u8(base_input.val[idx_lsb], lanes);
+  return arm64_finish_utf8_length_with_replacement(high, low, count,
+                                                   any_surrogates);
 }
