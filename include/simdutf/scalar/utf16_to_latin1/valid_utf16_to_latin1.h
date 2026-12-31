@@ -3,7 +3,6 @@
 
 namespace simdutf {
 namespace scalar {
-namespace {
 namespace utf16_to_latin1 {
 
 template <endianness big_endian, class InputIterator, class OutputIterator>
@@ -33,7 +32,6 @@ simdutf_really_inline size_t convert_valid(const char16_t *buf, size_t len,
                                         len, latin_output);
 }
 } // namespace utf16_to_latin1
-} // unnamed namespace
 } // namespace scalar
 } // namespace simdutf
 

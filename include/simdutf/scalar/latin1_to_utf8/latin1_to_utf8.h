@@ -5,7 +5,6 @@
 
 namespace simdutf {
 namespace scalar {
-namespace {
 namespace latin1_to_utf8 {
 
 template <typename InputPtr, typename OutputPtr>
@@ -279,7 +278,6 @@ utf8_length_from_latin1(InputPtr input, size_t length) noexcept {
 }
 
 } // namespace latin1_to_utf8
-} // unnamed namespace
 } // namespace scalar
 } // namespace simdutf
 

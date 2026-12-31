@@ -5,7 +5,7 @@ The ASCII probe of the scalar UTF-16 → UTF-8 tail, discharged.
 `ReplacementLengths.vkspec'_of_model` and the end-to-end theorem
 `dSafe_kernels` take `ProbeOK probe` as a hypothesis. The
 probe is the 4-unit test of
-include/simdutf/scalar/utf16_to_utf8/utf16_to_utf8.h:116-124: the 64-bit word
+include/simdutf/scalar/utf16_to_utf8/utf16_to_utf8.h:115-123: the 64-bit word
 of the four units at the cursor, rotated by 8 bits for the other byte order,
 masked with `0xFF80FF80FF80FF80`. `Scalar.probeU16` transcribes it and
 `Scalar.probeU16_ascii` proves that it passes only on four units below

@@ -5,7 +5,6 @@
 
 namespace simdutf {
 namespace scalar {
-namespace {
 namespace utf16_to_utf8 {
 
 template <endianness big_endian, typename InputPtr, typename OutputPtr>
@@ -383,7 +382,6 @@ simdutf_constexpr23 full_result convert_with_replacement_safe(
 }
 
 } // namespace utf16_to_utf8
-} // unnamed namespace
 } // namespace scalar
 } // namespace simdutf
 

@@ -60,23 +60,23 @@ theorem masks : ∀ b, b < 256 →
     ((b &&& 0xF0 == 0xE0) = decide (0xE0 ≤ b ∧ b < 0xF0)) ∧
     ((b &&& 0xF8 == 0xF0) = decide (0xF0 ≤ b ∧ b < 0xF8)) := by decide +kernel
 
-/-- Code point of a 2-byte sequence as include/simdutf/scalar/utf8.h:313 computes
+/-- Code point of a 2-byte sequence as include/simdutf/scalar/utf8.h:312 computes
 it (`x & (2^k - 1)` is `x % 2^k`; `<<` and `|` of disjoint fields are `*` and
 `+`). -/
 def cp2 (b b1 : Nat) : Nat := (b % 32) * 64 + b1 % 64
-/-- Code point of a 3-byte sequence, include/simdutf/scalar/utf8.h:333-335. -/
+/-- Code point of a 3-byte sequence, include/simdutf/scalar/utf8.h:332-334. -/
 def cp3 (b b1 b2 : Nat) : Nat := (b % 16) * 4096 + (b1 % 64) * 64 + b2 % 64
-/-- Code point of a 4-byte sequence, include/simdutf/scalar/utf8.h:362-364. -/
+/-- Code point of a 4-byte sequence, include/simdutf/scalar/utf8.h:361-363. -/
 def cp4 (b b1 b2 b3 : Nat) : Nat :=
   (b % 8) * 262144 + (b1 % 64) * 4096 + (b2 % 64) * 64 + b3 % 64
 
 /-- One iteration of the loop of the scalar `validate_with_counts`
-(include/simdutf/scalar/utf8.h:261-385) at the head of `ys`: `some (bytes,
+(include/simdutf/scalar/utf8.h:260-384) at the head of `ys`: `some (bytes,
 units)` for a character it accepts (`units` is its share of
 `utf16_length()`, include/simdutf/error.h:144-146: bytes minus continuation
 bytes plus four-byte leads), `none` where it returns an error (at the head).
-The ASCII loop (include/simdutf/scalar/utf8.h:295-300) and the 16-byte
-ASCII probe (:276-290) accept
+The ASCII loop (include/simdutf/scalar/utf8.h:294-299) and the 16-byte
+ASCII probe (:275-289) accept
 ASCII bytes one character each, as here. -/
 def vchar : List Nat → Option (Nat × Nat)
   | [] => none
@@ -113,7 +113,7 @@ def vchar : List Nat → Option (Nat × Nat)
     else none
 
 /-- The same acceptance in the terms of the decoder's `lo`/`hi` bounds (`lead`
-of `Replacement`, include/simdutf/scalar/utf8_to_utf16/utf8_to_utf16_with_replacement.h:149-180). -/
+of `Replacement`, include/simdutf/scalar/utf8_to_utf16/utf8_to_utf16_with_replacement.h:148-179). -/
 def dchar : List Nat → Option (Nat × Nat)
   | [] => none
   | b :: r =>
@@ -186,7 +186,7 @@ theorem vchar_eq_dchar (ys : List Nat) (h : Bytes ys) : vchar ys = dchar ys := b
     repeat' (first | rfl | omega | split)
 
 
-/-- The final U+FFFD of a pending sequence (include/simdutf/scalar/utf8_to_utf16/utf8_to_utf16_with_replacement.h:204-206). -/
+/-- The final U+FFFD of a pending sequence (include/simdutf/scalar/utf8_to_utf16/utf8_to_utf16_with_replacement.h:203-205). -/
 def pend (s : St) : Nat := if s.needed = 0 then 0 else 1
 
 /-- `count` from any decoder state. -/
@@ -203,7 +203,7 @@ theorem cnt_nil (s : St) : cnt s [] = pend s := by simp [cnt, run]
 theorem step_init (b : Nat) : step init b = lead b := rfl
 
 /-- A byte outside `[lo, hi]` in a pending sequence: one U+FFFD, then the byte
-is processed from the initial state (include/simdutf/scalar/utf8_to_utf16/utf8_to_utf16_with_replacement.h:183-191,
+is processed from the initial state (include/simdutf/scalar/utf8_to_utf16/utf8_to_utf16_with_replacement.h:182-190,
 `continue` without `i++`). -/
 theorem cnt_bad (s : St) (x : Nat) (r : List Nat) (hn : s.needed ≠ 0)
     (hx : x < s.lo ∨ s.hi < x) : cnt s (x :: r) = 1 + cnt init (x :: r) := by
@@ -297,22 +297,22 @@ theorem dchar_run (ys : List Nat) (k u : Nat) (h : dchar ys = some (k, u)) :
           ⟨by omega, by omega⟩ ⟨by omega, by omega⟩]
 
 
-/-- The `while` of `maximal_subpart` (include/simdutf/scalar/utf8_to_utf16/utf8_to_utf16_with_replacement.h:63-67):
+/-- The `while` of `maximal_subpart` (include/simdutf/scalar/utf8_to_utf16/utf8_to_utf16_with_replacement.h:62-66):
 continuation bytes (`(x & 0xC0) == 0x80`), at most `k` of them. -/
 def contRun : Nat → List Nat → Nat
   | 0, _ => 0
   | _ + 1, [] => 0
   | k + 1, x :: r => if x &&& 0xC0 == 0x80 then 1 + contRun k r else 0
 
-/-- `maximal_subpart` after the lead (include/simdutf/scalar/utf8_to_utf16/utf8_to_utf16_with_replacement.h:59-68): `n < 2`
+/-- `maximal_subpart` after the lead (include/simdutf/scalar/utf8_to_utf16/utf8_to_utf16_with_replacement.h:58-67): `n < 2`
 or the second byte outside `[lo, hi]` gives 1, else 2 plus the continuation
 bytes. -/
 def msubTail (need lo hi : Nat) : List Nat → Nat
   | [] => 1
   | b1 :: r => if b1 < lo ∨ hi < b1 then 1 else 2 + contRun (need - 1) r
 
-/-- **`maximal_subpart`** (include/simdutf/scalar/utf8_to_utf16/utf8_to_utf16_with_replacement.h:27-69), transcribed: the
-lead classes and `lo`/`hi` of :38-58, then `msubTail`. -/
+/-- **`maximal_subpart`** (include/simdutf/scalar/utf8_to_utf16/utf8_to_utf16_with_replacement.h:26-68), transcribed: the
+lead classes and `lo`/`hi` of :37-57, then `msubTail`. -/
 def msub : List Nat → Nat
   | [] => 1
   | b :: r =>
@@ -672,7 +672,7 @@ theorem bytes_take {ys : List Nat} (h : Bytes ys) (k : Nat) : Bytes (ys.take k) 
 
 /-! # B1: the buffer size is `count` -/
 
-/-- **The scalar `validate_with_counts`** (include/simdutf/scalar/utf8.h:261-385)
+/-- **The scalar `validate_with_counts`** (include/simdutf/scalar/utf8.h:260-384)
 with fuel: `(error == SUCCESS, input_count, utf16_length())`. -/
 def vwcF : Nat → List Nat → Bool × Nat × Nat
   | 0, _ => (true, 0, 0)
@@ -986,7 +986,7 @@ def lenReplF (V : List Nat → VRes) : Nat → List Nat → Nat × Nat → Nat �
 def lenRepl (V : List Nat → VRes) (ys : List Nat) : Nat := lenReplF V ys.length ys (0, 1024) 0
 
 /-- The scalar copy
-(include/simdutf/scalar/utf8_to_utf16/utf8_to_utf16_with_replacement.h:240-288,
+(include/simdutf/scalar/utf8_to_utf16/utf8_to_utf16_with_replacement.h:239-287,
 with `scalarV`) has neither the dense stretches nor the runs of continuation bytes. -/
 def lenReplSF (V : List Nat → VRes) : Nat → List Nat → Nat
   | 0, _ => 0
@@ -1426,11 +1426,11 @@ theorem icelake_identity (xs : List Nat) : L (xs.map iw) = countRepl xs + 2 * pr
 /-! # A1: the UTF-16 → UTF-8 kernel stops at the first unpaired surrogate -/
 
 /-- **The scalar `convert_with_errors`** for UTF-16 → UTF-8
-(include/simdutf/scalar/utf16_to_utf8/utf16_to_utf8.h:99-206, `check_output`
+(include/simdutf/scalar/utf16_to_utf8/utf16_to_utf8.h:98-205, `check_output`
 false): `(error == SURROGATE, pos, bytes written)`. The ASCII probe
-(:115-135) writes one byte per unit, as `w8`. The surrogate branch fails at
+(:114-134) writes one byte per unit, as `w8`. The surrogate branch fails at
 `pos` when there is no next unit, when the unit is a low surrogate, or when
-the next unit is not a low surrogate (:177-189). -/
+the next unit is not a low surrogate (:176-188). -/
 def sc8 : List Nat → Bool × Nat × Nat
   | [] => (false, 0, 0)
   | u :: r =>
@@ -1592,7 +1592,7 @@ theorem compose_tail (r : List Nat) (q o : Nat) (hq : q ≤ r.length)
   · rw [et, List.map_append, L_append, ho, c]
 
 /-- **The scalar `convert_with_replacement`** of the fallback kernel
-(include/simdutf/scalar/utf16_to_utf8/utf16_to_utf8.h:214-296,
+(include/simdutf/scalar/utf16_to_utf8/utf16_to_utf8.h:213-295,
 src/fallback/implementation.cpp:500-510): bytes written. -/
 def scRepl : List Nat → Nat
   | [] => 0

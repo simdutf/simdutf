@@ -3,7 +3,6 @@
 
 namespace simdutf {
 namespace scalar {
-namespace {
 namespace utf32_to_utf16 {
 
 template <endianness big_endian>
@@ -37,7 +36,6 @@ simdutf_constexpr23 size_t convert_valid(const char32_t *data, size_t len,
 }
 
 } // namespace utf32_to_utf16
-} // unnamed namespace
 } // namespace scalar
 } // namespace simdutf
 

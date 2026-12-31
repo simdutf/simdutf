@@ -500,7 +500,7 @@ theorem maskedLoadEnd_le (us : List Nat) (hn : us.length < 32) : maskedLoadEnd u
 /-- The furthest unit read by a vector load of `conv32`, from `buf`: the
 32-lane load at the cursor, `_mm512_loadu_si512` (:146), after which the
 cursor moves by 31 or 32; the masked load of the tail (:17). The scalar tail
-reads unit `pos + 1` only after returning when `pos + 1 >= len` (include/simdutf/scalar/utf16_to_utf32/utf16_to_utf32.h:27). -/
+reads unit `pos + 1` only after returning when `pos + 1 >= len` (include/simdutf/scalar/utf16_to_utf32/utf16_to_utf32.h:26). -/
 def loadEnd32 (c : Bool) (us : List Nat) : Nat :=
   if h : 32 ≤ us.length then
     let l := us.take 32

@@ -4,7 +4,6 @@
 #define PPC64_SIMDUTF_UTF16_TO_UTF8_TABLES_H
 
 namespace simdutf {
-namespace {
 namespace tables {
 namespace ppc64_utf16_to_utf8 {
 
@@ -1005,7 +1004,6 @@ const uint8_t pack_1_2_3_utf8_bytes[256][17] = {
 #endif // SIMDUTF_IS_BIG_ENDIAN
 } // namespace ppc64_utf16_to_utf8
 } // namespace tables
-} // unnamed namespace
 } // namespace simdutf
 
 #endif // PPC64_SIMDUTF_UTF16_TO_UTF8_TABLES_H

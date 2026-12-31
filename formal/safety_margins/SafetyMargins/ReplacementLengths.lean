@@ -22,7 +22,7 @@ units before a `SURROGATE` the kernel reported
   writes only valid pairs, :471-494), a stopping one reports its first
   failed surrogate (:476-487, `ek`); the scalar tail `cwfLoop` is transcribed,
   and its ASCII probe is sound (`ProbeOK`, the 64-bit test of
-  include/simdutf/scalar/utf16_to_utf8/utf16_to_utf8.h:116-124).
+  include/simdutf/scalar/utf16_to_utf8/utf16_to_utf8.h:115-123).
 * `dLoop_safe'`, `dSafe_spec'`: `ReplacementRest.dLoop_safe` with these two.
 
 End to end, with the driver and the length function each kernel runs

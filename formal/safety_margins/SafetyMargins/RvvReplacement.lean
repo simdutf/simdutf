@@ -74,7 +74,7 @@ Read from the C++ and the RVV specification, not checked by Lean:
   every store and undone at the load of `dst[-1]`, so the model keeps the
   native values;
 * the scalar code: the step transcription `Scalar.u8to16` (as in
-  `Scalar`); `scalar::utf8::validate` (include/simdutf/scalar/utf8.h:13-111),
+  `Scalar`); `scalar::utf8::validate` (include/simdutf/scalar/utf8.h:12-110),
   used by the prologue, makes the tests of that step without storing, so its
   result is `(sconv ·).1`.
 
@@ -450,7 +450,7 @@ theorem hunits_ok (b n1 n2 n3 k u : Nat) (h : dchar [b, n1, n2, n3] = some (k, u
 `convert_with_errors` (the same tests and stores). `sconv` is the loop of
 both with what they return: `(SUCCESS?, bytes accepted, units written)`, the
 units being `Scalar.run` (`sconvF_run`). `scalar::utf8::validate`
-(include/simdutf/scalar/utf8.h:13-111) makes the same tests without the stores,
+(include/simdutf/scalar/utf8.h:12-110) makes the same tests without the stores,
 so its result is `(sconv ·).1`. On bytes, `sconv` is the scalar validator
 `vwc` of `ReplacementMore` (`sconv_eq`): a non-ASCII step makes the tests of
 `vchar` (`u8to16_eq`; the code points by shifts and ors are `cp2`, `cp3`,
@@ -714,7 +714,7 @@ byte (`back`, :255-256), `--dst` when `dst[-1]` is a high surrogate
 `S` is the scalar code (`(ok, accepted bytes, units written)`): `sconv`, the
 transcription (`rvvConv`), or `vwc`, equal to it on bytes (`sconv_eq`), in the
 proofs. The scalar `convert` returns the units on success, 0 on error
-(include/simdutf/scalar/utf8_to_utf16/utf8_to_utf16.h:15-138). -/
+(include/simdutf/scalar/utf8_to_utf16/utf8_to_utf16.h:14-137). -/
 def rvvConvS (S : List Nat → Bool × Nat × Nat) (validate : Bool) (pick : Nat → Nat) (M1 : Nat)
     (xs : List Nat) : Nat × Nat :=
   if xs.length < 32 then (if (S xs).1 then (S xs).2.2 else 0, (S xs).2.2)
@@ -732,7 +732,7 @@ def rvvConvS (S : List Nat → Bool × Nat × Nat) (validate : Bool) (pick : Nat
 /-- **`convert_utf8_to_utf16{le,be}_with_errors`** (src/rvv/rvv_utf8_to.inl.cpp:380-396): the
 validating `rvv_utf8_to_common`; a nonzero result is `SUCCESS` with that
 count; otherwise the scalar `convert_with_errors`
-(include/simdutf/scalar/utf8_to_utf16/utf8_to_utf16.h:140-278: `SUCCESS` with
+(include/simdutf/scalar/utf8_to_utf16/utf8_to_utf16.h:139-277: `SUCCESS` with
 the units, or a validation error, all of whose codes are validation errors,
 at the accepted bytes). The stores of both calls count (`se`). -/
 def rvvKS (S : List Nat → Bool × Nat × Nat) (pick : Nat → Nat) (M1 : Nat) (win : List Nat) :

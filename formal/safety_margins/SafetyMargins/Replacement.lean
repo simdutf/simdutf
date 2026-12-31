@@ -206,7 +206,7 @@ theorem wR_append (a b : List Nat) (h : ¬ (endsHigh a = true ∧ startsLow b = 
 `r` is an unpaired surrogate, a low one not preceded by a high one, or a high
 one not followed by a low one. From src/westmere/sse_convert_utf16_to_utf8.cpp
 :476-487 (`buf - start + k - 1`, the index of the first unit of the failed
-pair) and include/simdutf/scalar/utf16_to_utf8/utf16_to_utf8.h:177-189
+pair) and include/simdutf/scalar/utf16_to_utf8/utf16_to_utf8.h:176-188
 (`SURROGATE, pos`). -/
 def UnpairedAt (r : List Nat) (ic : Nat) : Prop :=
   ∃ u rest, r.drop ic = u :: rest ∧
@@ -378,9 +378,9 @@ theorem path_overshoot (ps : List MPath) (hg : gap4 ps = true) (q : MPath)
 /-! ## (ii) The scalar decoder with replacement
 
 `transcode_with_replacement`
-(include/simdutf/scalar/utf8_to_utf16/utf8_to_utf16_with_replacement.h:78-208)
+(include/simdutf/scalar/utf8_to_utf16/utf8_to_utf16_with_replacement.h:77-207)
 transcribed as an automaton over bytes (`Nat`). The 16-byte ASCII fast path
-(:121-138) stores one unit per ASCII byte and leaves the state as is, which is
+(:120-137) stores one unit per ASCII byte and leaves the state as is, which is
 what `lead` does for each of those bytes. `x & 0x3F` is `x % 64` etc. -/
 
 structure St where
@@ -393,10 +393,10 @@ deriving DecidableEq, Repr
 
 def init : St := ⟨0, 0, 0, 0x80, 0xBF⟩
 
-/-- Units stored by `store(c)` (:91-113). -/
+/-- Units stored by `store(c)` (:90-112). -/
 def units (c : Nat) : Nat := if 0x10000 ≤ c then 2 else 1
 
-/-- The `needed == 0` branch (:149-181): new state and units stored. -/
+/-- The `needed == 0` branch (:148-180): new state and units stored. -/
 def lead (b : Nat) : St × Nat :=
   if b < 0x80 then (init, 1)
   else if b ≤ 0xDF then
@@ -407,9 +407,9 @@ def lead (b : Nat) : St × Nat :=
     (⟨3, 0, b % 8, if b = 0xF0 then 0x90 else 0x80, if b = 0xF4 then 0x8F else 0xBF⟩, 0)
   else (init, 1)
 
-/-- One byte. Out of range (:183-191): store U+FFFD, reset, and process the
+/-- One byte. Out of range (:182-190): store U+FFFD, reset, and process the
 same byte again (`continue` without `i++`), which is `lead b`. Otherwise
-(:192-202) accumulate, and store when the sequence is complete. -/
+(:191-201) accumulate, and store when the sequence is complete. -/
 def step (s : St) (b : Nat) : St × Nat :=
   if s.needed = 0 then lead b
   else if b < s.lo ∨ s.hi < b then ((lead b).1, 1 + (lead b).2)
@@ -420,8 +420,8 @@ def run : St → List Nat → St × Nat
   | s, [] => (s, 0)
   | s, b :: bs => ((run (step s b).1 bs).1, (step s b).2 + (run (step s b).1 bs).2)
 
-/-- `count_with_replacement` (:223-238): the units of the loop plus the final
-U+FFFD of a pending sequence (:204-206). -/
+/-- `count_with_replacement` (:222-237): the units of the loop plus the final
+U+FFFD of a pending sequence (:203-205). -/
 def count (bs : List Nat) : Nat :=
   (run init bs).2 + (if (run init bs).1.needed = 0 then 0 else 1)
 
@@ -625,7 +625,7 @@ theorem held_back (bs : List Nat) (pos : Nat) (hr : 32 + 64 < bs.length - pos) :
 
 /-- One U+FFFD for the `m`-byte maximal subpart at the head of `ys`, after
 which the decoder restarts: `maximal_subpart`
-(include/simdutf/scalar/utf8_to_utf16/utf8_to_utf16_with_replacement.h:33-69)
+(include/simdutf/scalar/utf8_to_utf16/utf8_to_utf16_with_replacement.h:32-68)
 follows the same `lo`/`hi` automaton as `transcode_with_replacement`. -/
 def Subpart (ys : List Nat) (m : Nat) : Prop := count ys = 1 + count (ys.drop m)
 

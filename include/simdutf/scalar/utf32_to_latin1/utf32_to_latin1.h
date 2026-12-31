@@ -5,7 +5,6 @@
 
 namespace simdutf {
 namespace scalar {
-namespace {
 namespace utf32_to_latin1 {
 
 template <typename OutputPtr>
@@ -70,7 +69,6 @@ simdutf_constexpr23 result convert_with_errors(const char32_t *data, size_t len,
 }
 
 } // namespace utf32_to_latin1
-} // unnamed namespace
 } // namespace scalar
 } // namespace simdutf
 

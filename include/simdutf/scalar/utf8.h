@@ -5,7 +5,6 @@
 
 namespace simdutf {
 namespace scalar {
-namespace {
 namespace utf8 {
 
 // credit: based on code from Google Fuchsia (Apache Licensed)
@@ -525,7 +524,6 @@ trim_partial_utf8(InputPtr input, size_t length) {
 }
 
 } // namespace utf8
-} // unnamed namespace
 } // namespace scalar
 } // namespace simdutf
 

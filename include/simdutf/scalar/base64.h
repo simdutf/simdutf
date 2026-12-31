@@ -9,7 +9,6 @@
 
 namespace simdutf {
 namespace scalar {
-namespace {
 namespace base64 {
 
 simdutf_really_inline simdutf_constexpr23 void
@@ -1162,7 +1161,7 @@ base64_to_binary_details_safe_impl(
       find_end(input, length, options));
 }
 
-simdutf_warn_unused simdutf_constexpr23 size_t
+simdutf_warn_unused inline simdutf_constexpr23 size_t
 base64_length_from_binary(size_t length, base64_options options) noexcept {
   // By default, we use padding if we are not using the URL variant.
   // This is check with ((options & base64_url) == 0) which returns true if we
@@ -1182,7 +1181,7 @@ base64_length_from_binary(size_t length, base64_options options) noexcept {
          4; // We use padding to make the length a multiple of 4.
 }
 
-simdutf_warn_unused simdutf_constexpr23 size_t
+simdutf_warn_unused inline simdutf_constexpr23 size_t
 base64_length_from_binary_with_lines(size_t length, base64_options options,
                                      size_t line_length) noexcept {
   if (length == 0) {
@@ -1235,7 +1234,6 @@ simdutf_warn_unused size_t prefix_length(size_t count,
 }
 
 } // namespace base64
-} // unnamed namespace
 } // namespace scalar
 } // namespace simdutf
 

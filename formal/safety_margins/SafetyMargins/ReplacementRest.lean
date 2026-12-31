@@ -756,7 +756,7 @@ theorem run_inv2 (bs : List Nat) : ∀ (s : St) (n w : Nat), Inv2 s n w →
     rw [e1, e2]; exact h2
 
 /-- **A buffer of `length` units is always large enough**
-(include/simdutf/implementation.h:1527-1528, :2113-2114): `count ≤ length`. -/
+(include/simdutf/implementation.h:1525-1526, :2111-2112): `count ≤ length`. -/
 theorem count_le_length (bs : List Nat) : count bs ≤ bs.length := by
   have h := run_inv2 bs init 0 0 ⟨fun _ => by omega, fun h => absurd rfl h⟩
   simp only [Nat.zero_add] at h
@@ -802,10 +802,10 @@ section
 variable (xs : List Nat) (probe : Nat → Bool)
 
 /-- **`scalar::utf16_to_utf8::convert_with_replacement`**
-(include/simdutf/scalar/utf16_to_utf8/utf16_to_utf8.h:214-296), with fuel:
+(include/simdutf/scalar/utf16_to_utf8/utf16_to_utf8.h:213-295), with fuel:
 the number of bytes written (it writes them in order, so the end of its
-stores). `probe pos` is the 8-byte ASCII test (:229-236): it writes one byte
-for each of 4 units (:237-244). -/
+stores). `probe pos` is the 8-byte ASCII test (:228-235): it writes one byte
+for each of 4 units (:236-243). -/
 def scr : Nat → Nat → Nat → Nat
   | 0, _, out => out
   | f + 1, pos, out =>
@@ -963,12 +963,12 @@ section
 variable (xs : List Nat) (cap : Nat) (probe : Nat → Bool)
 
 /-- **`scalar::utf16_to_utf8::convert_with_errors<big_endian, true>`**
-(include/simdutf/scalar/utf16_to_utf8/utf16_to_utf8.h:93-206), the loop with
-fuel; `burst` is what is left of the 4-unit ASCII block (:116-136), each
+(include/simdutf/scalar/utf16_to_utf8/utf16_to_utf8.h:92-205), the loop with
+fuel; `burst` is what is left of the 4-unit ASCII block (:115-135), each
 unit checked `end - utf8_output < 1` before its store. Every other unit is
 checked for the room its encoding needs before storing. For a surrogate, there
-must be room for one byte (:172-175), then the pairing is examined, and a pair
-needs four bytes (:191-194). -/
+must be room for one byte (:171-174), then the pairing is examined, and a pair
+needs four bytes (:190-193). -/
 def cweLoop : Nat → Nat → Nat → Nat → Nat → FR
   | 0, _, pos, out, hi => ⟨3, pos, out, hi⟩
   | f + 1, burst, pos, out, hi =>
@@ -998,7 +998,7 @@ def cweLoop : Nat → Nat → Nat → Nat → Nat → FR
 end
 
 /-- `convert_with_errors<big_endian, true>(data, len, out, utf8_len)`:
-`utf8_len == 0` returns at once (:102-104). `probe ys pos` is the ASCII test
+`utf8_len == 0` returns at once (:101-103). `probe ys pos` is the ASCII test
 on the call's input. -/
 def cwe (probe : List Nat → Nat → Bool) (ys : List Nat) (cap : Nat) : FR :=
   if cap = 0 then ⟨2, 0, 0, 0⟩ else cweLoop ys cap (probe ys) (2 * ys.length + 2) 0 0 0 0
@@ -1048,11 +1048,11 @@ bytes in order, so its stores end at `out`. -/
 def crsEnd (pos out : Nat) : FR := ⟨if pos = xs.length then 0 else 2, pos, out, out⟩
 
 /-- **`scalar::utf16_to_utf8::convert_with_replacement_safe`**
-(include/simdutf/scalar/utf16_to_utf8/utf16_to_utf8.h:302-383), the loop with
+(include/simdutf/scalar/utf16_to_utf8/utf16_to_utf8.h:301-382), the loop with
 fuel. `probe pos` is the 8-byte ASCII test, tried on an ASCII unit when 4
-units and 4 bytes are left (:314-332). Every other unit, and the U+FFFD of an
+units and 4 bytes are left (:313-331). Every other unit, and the U+FFFD of an
 unpaired surrogate, is written only if it fits whole. `data[pos + 1]` is read
-only when 2 units are left (:354-357). -/
+only when 2 units are left (:353-356). -/
 def crsLoop : Nat → Nat → Nat → FR
   | 0, pos, out => ⟨3, pos, out, out⟩
   | f + 1, pos, out =>
@@ -1601,7 +1601,7 @@ theorem replSafe_safe (R : List Nat → Nat × Nat) (hR : RSpec R) (probe : List
   tLoop_safe R hR probe xs hu cap (xs.length + 1) 0 0 0 (by omega) (by omega) (by omega) (by omega)
 
 /-- **(c) The scalar counterpart** (`scalar::utf16_to_utf8::convert_with_replacement_safe`,
-used by the `consteval` branch of include/simdutf/implementation.h:2874-2890)
+used by the `consteval` branch of include/simdutf/implementation.h:2872-2888)
 never writes past `utf8_len`. -/
 theorem crs_safe (probe : List Nat → Nat → Bool) (xs : List Nat) (cap : Nat) :
     (crs probe xs cap).hi ≤ cap ∧ (crs probe xs cap).outp ≤ cap :=

@@ -7,19 +7,19 @@ include/simdutf/base64_implementation.h
   91d22e612b7af150 base64_to_binary_safe_impl
 
 include/simdutf/base64_tables.h
-  6de4da2430385e81 BitsSetTable256mul2
-  d213e7dcc5857ced d0
-  09be2acd42838573 d1
-  d76c102ac406905d d2
-  e0894ff25a4e8c19 d3
-  55aeb597c3f45ca6 e0
-  1cd9d00738cecc66 e1
-  46d2d39faa1e01a6 e2
-  8810a079a392ef12 pshufb_combine_table
-  59076ce9164c46ae thintable_epi8
-  71ce0b08e2aa72ef to_base64_default_or_url_value
-  f2b775b8346610df to_base64_url_value
-  2bfb9211c5a080c6 to_base64_value
+  34d61779186d3be0 BitsSetTable256mul2
+  ad6eb29e0344f83b d0
+  24440cceb175016a d1
+  3c6ee8f93f098714 d2
+  1e7fe8a94779a132 d3
+  75b24ae1ed258adf e0
+  9d42677514202c2d e1
+  96ffc97496509365 e2
+  4d104832b6b74743 pshufb_combine_table
+  9ed485250ae68838 thintable_epi8
+  8e2f2ebc2946f23c to_base64_default_or_url_value
+  f42673b0f8e5a9d8 to_base64_url_value
+  22925edfb0c9c6e6 to_base64_value
 
 include/simdutf/common_defs.h
   cd60301a609d11aa SIMDUTF_DISABLE_DEPRECATED_WARNING
@@ -34,7 +34,7 @@ include/simdutf/common_defs.h
   009c24594d8c182e simdutf_indeterminate
   7b6c481cb8bc7ae1 simdutf_likely
   2eeefef3213d6064 simdutf_log_assert
-  f4b2688c4e9e9f86 simdutf_never_inline
+  fa01b97837ab48e4 simdutf_never_inline
   ef563cba28dcc0ea simdutf_really_inline
   96a030e8fd3d928f simdutf_unlikely
   5b3a3b675f9c0ec2 simdutf_unused
@@ -289,7 +289,7 @@ include/simdutf/scalar/atomic_util.h
   d2d30f1c547d2039 memcpy_atomic_write
 
 include/simdutf/scalar/base64.h
-  5f4dd18c54cbaefe base64_length_from_binary
+  1818ca5b28cf8a13 base64_length_from_binary
   537069a0c3bc7ac5 base64_tail_decode
   3a42267ec68ff9cc base64_tail_decode_impl
   2ca6df52f90cc532 base64_tail_decode_safe

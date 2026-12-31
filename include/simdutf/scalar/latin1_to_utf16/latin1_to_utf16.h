@@ -5,7 +5,6 @@
 
 namespace simdutf {
 namespace scalar {
-namespace {
 namespace latin1_to_utf16 {
 
 template <endianness big_endian, typename InputPtr>
@@ -101,7 +100,6 @@ inline result convert_with_errors(const char *buf, size_t len,
 }
 
 } // namespace latin1_to_utf16
-} // unnamed namespace
 } // namespace scalar
 } // namespace simdutf
 

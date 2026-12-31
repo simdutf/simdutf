@@ -3,7 +3,6 @@
 #include <cstdint>
 
 namespace simdutf {
-namespace {
 namespace tables {
 namespace utf8_to_latin1 {
 constexpr uint64_t pack_8[256] = {
@@ -95,7 +94,6 @@ constexpr uint64_t pack_8[256] = {
     0x0706050403020100};
 } // namespace utf8_to_latin1
 } // namespace tables
-} // unnamed namespace
 } // namespace simdutf
 
 #endif // SIMDUTF_UTF8_TO_LATIN1_TABLES_H

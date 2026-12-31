@@ -54,14 +54,12 @@
 /// helpers placed in namespace detail are not a part of the public API
 namespace simdutf {
 namespace detail {
-namespace {
 // this is to avoid including <algorithm> just for min
 constexpr std::size_t min(std::size_t a, std::size_t b) {
   return a < b ? a : b;
 }
 template <typename T, typename U>
 constexpr std::size_t min(const T &a, const U &b) = delete;
-} // namespace
 } // namespace detail
 } // namespace simdutf
 

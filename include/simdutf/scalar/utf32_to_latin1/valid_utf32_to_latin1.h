@@ -5,7 +5,6 @@
 
 namespace simdutf {
 namespace scalar {
-namespace {
 namespace utf32_to_latin1 {
 
 template <typename ReadPtr, typename WritePtr>
@@ -62,7 +61,6 @@ simdutf_really_inline size_t convert_valid(const char32_t *buf, size_t len,
 }
 
 } // namespace utf32_to_latin1
-} // unnamed namespace
 } // namespace scalar
 } // namespace simdutf
 

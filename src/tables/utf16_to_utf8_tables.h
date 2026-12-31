@@ -3,7 +3,6 @@
 #define SIMDUTF_UTF16_TO_UTF8_TABLES_H
 
 namespace simdutf {
-namespace {
 namespace tables {
 namespace utf16_to_utf8 {
 
@@ -762,7 +761,6 @@ const uint8_t pack_1_2_3_utf8_bytes[256][17] = {
 
 } // namespace utf16_to_utf8
 } // namespace tables
-} // unnamed namespace
 } // namespace simdutf
 
 #endif // SIMDUTF_UTF16_TO_UTF8_TABLES_H
