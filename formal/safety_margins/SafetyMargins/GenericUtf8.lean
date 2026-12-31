@@ -759,7 +759,7 @@ theorem L1Checked.endsTwo {bs : List Nat} (hb : Bytes bs) {t : Nat} (h : L1Check
 If the rewind ran at a head right after a complete 2-byte (or 4-byte)
 character, with the cursor at `L` of the consumed bytes and a stray
 continuation byte next, it would step back and convert that character again
-(include/simdutf/scalar/utf8_to_utf16/utf8_to_utf16.h:308-321, :337), one
+(include/simdutf/scalar/utf8_to_utf16/utf8_to_utf16.h:307-320, :336), one
 unit (two) past `L`. `HeadOK` excludes that head: the vector loop leaves a
 block on a leading byte (`XStep` ends before one), after an ASCII byte, or at
 0. So `Scalar.rewind_total`'s hypothesis (the cursor at most `L` of the
@@ -915,7 +915,7 @@ theorem gen_utf32_safe (T : Target) (hT : T ∈ targets) (f : Nat) {bs : List Na
 /-- **`convert_utf8_to_utf32_with_errors`**
 (src/generic/utf8_to_utf32/utf8_to_utf32.h:298-401); the rewind looks back at
 most `min(3, pos)` bytes
-(include/simdutf/scalar/utf8_to_utf32/utf8_to_utf32.h:252-255). -/
+(include/simdutf/scalar/utf8_to_utf32/utf8_to_utf32.h:251-254). -/
 theorem gen_utf32_errors_safe (T : Target) (hT : T ∈ targets) (f : Nat) {bs : List Nat}
     (hb : Bytes bs) :
     (∀ s, Store w01 T.k32 false false (fun _ => False) T.p32 (Scalar.run Scalar.u8to32 f)

@@ -866,7 +866,7 @@ theorem mulpop (h0 h1 h2 h3 h4 h5 h6 h7 : Nat) (e0 : h0 ≤ 1) (e1 : h1 ≤ 1) (
   rcases (show h6 = 0 ∨ h6 = 1 by omega) with rfl | rfl <;>
   rcases (show h7 = 0 ∨ h7 = 1 by omega) with rfl | rfl <;> decide
 
-/-- `pop` (include/simdutf/scalar/latin1_to_utf8/latin1_to_utf8.h:253-257):
+/-- `pop` (include/simdutf/scalar/latin1_to_utf8/latin1_to_utf8.h:252-256):
 the product is a `uint64_t`, modulo `2^64`. -/
 def pop (v : Nat) : Nat := ((v >>> 7 &&& 0x0101010101010101) * 0x0101010101010101 % 2 ^ 64) >>> 56
 
@@ -899,15 +899,15 @@ theorem pop8 (xs : List Nat) (hb : Bytes xs) (o : Nat) :
   omega
 
 /-- **The fallback `utf8_length_from_latin1`**
-(include/simdutf/scalar/latin1_to_utf8/latin1_to_utf8.h:244-279, used by
+(include/simdutf/scalar/latin1_to_utf8/latin1_to_utf8.h:243-278, used by
 src/fallback/implementation.cpp:448-451): `answer = length`
-(include/simdutf/scalar/latin1_to_utf8/latin1_to_utf8.h:246); the loop
-`for (; i + 32 <= length; i += 32)` (include/simdutf/scalar/latin1_to_utf8/latin1_to_utf8.h:258)
-adds `pop` of four words (include/simdutf/scalar/latin1_to_utf8/latin1_to_utf8.h:259-267);
-the loop `for (; i + 8 <= length; i += 8)` (include/simdutf/scalar/latin1_to_utf8/latin1_to_utf8.h:269)
-one word (include/simdutf/scalar/latin1_to_utf8/latin1_to_utf8.h:270-272); the loop
-`for (; i + 1 <= length; i += 1)` (include/simdutf/scalar/latin1_to_utf8/latin1_to_utf8.h:275)
-adds `byte >> 7` (include/simdutf/scalar/latin1_to_utf8/latin1_to_utf8.h:276). -/
+(include/simdutf/scalar/latin1_to_utf8/latin1_to_utf8.h:245); the loop
+`for (; i + 32 <= length; i += 32)` (include/simdutf/scalar/latin1_to_utf8/latin1_to_utf8.h:257)
+adds `pop` of four words (include/simdutf/scalar/latin1_to_utf8/latin1_to_utf8.h:258-266);
+the loop `for (; i + 8 <= length; i += 8)` (include/simdutf/scalar/latin1_to_utf8/latin1_to_utf8.h:268)
+one word (include/simdutf/scalar/latin1_to_utf8/latin1_to_utf8.h:269-271); the loop
+`for (; i + 1 <= length; i += 1)` (include/simdutf/scalar/latin1_to_utf8/latin1_to_utf8.h:274)
+adds `byte >> 7` (include/simdutf/scalar/latin1_to_utf8/latin1_to_utf8.h:275). -/
 def swarLatin1 (xs : List Nat) : Nat :=
   let B32 := xs.length / 32
   let B8 := (xs.length - B32 * 32) / 8
@@ -953,7 +953,7 @@ theorem swarLatin1_eq (xs : List Nat) (hb : Bytes xs) : swarLatin1 xs = L (xs.ma
 
 `scL1` is its per-byte specification; from 9 bytes on it counts 8 bytes at a time. -/
 
-/-- `high_bytes` (include/simdutf/scalar/latin1.h:18-20). -/
+/-- `high_bytes` (include/simdutf/scalar/latin1.h:17-19). -/
 def highBytes (v : Nat) : Nat :=
   ((v &&& 0x8080808080808080) >>> 7 * 0x0101010101010101 % 2 ^ 64) >>> 56
 
@@ -965,7 +965,7 @@ theorem highBytes_pop (v : Nat) : highBytes v = pop v := by
 def load64 (be : Bool) (xs : List Nat) (o : Nat) : Nat :=
   wordLo (if be then (bytes8 xs o).reverse else bytes8 xs o)
 
-/-- `drop_first` (include/simdutf/scalar/latin1.h:21-27). -/
+/-- `drop_first` (include/simdutf/scalar/latin1.h:20-26). -/
 def dropFirst (be : Bool) (w k : Nat) : Nat :=
   if be then w <<< (8 * k) % 2 ^ 64 else w >>> (8 * k)
 
@@ -1003,11 +1003,11 @@ theorem highBytes_drop (be : Bool) (xs : List Nat) (hb : Bytes xs) (o k : Nat) (
       obtain ⟨j, -, rfl⟩ := h; exact b j
   · cases be <;> simp [bytes8] <;> omega
 
-/-- **`scalar::latin1::utf8_length_from_latin1`** (include/simdutf/scalar/latin1.h:28-44):
-above 16 bytes, the loop `for (; i + 8 < len; i += 8)` (:31), which runs
+/-- **`scalar::latin1::utf8_length_from_latin1`** (include/simdutf/scalar/latin1.h:27-43):
+above 16 bytes, the loop `for (; i + 8 < len; i += 8)` (:30), which runs
 `(len - 1) / 8` times (`wordL1_count`), then the last 8 bytes without the
-`i + 8 - len` already counted (:34); above 8 bytes, the first 8 and the last 8
-without the `16 - len` common ones (:36-37); else `c[i] >> 7` (:41). -/
+`i + 8 - len` already counted (:33); above 8 bytes, the first 8 and the last 8
+without the `16 - len` common ones (:35-36); else `c[i] >> 7` (:40). -/
 def wordL1 (be : Bool) (xs : List Nat) : Nat :=
   let n := xs.length
   if n > 16 then

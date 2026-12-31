@@ -8,7 +8,7 @@ runs the AVX-512 loop `utf16_to_utf8_avx512i`
 (src/icelake/icelake_convert_utf16_to_utf8.inl.cpp:9-206) and, when it did not
 consume every unit (`inlen != len`), the scalar
 `convert_with_errors<big_endian, false>`
-(include/simdutf/scalar/utf16_to_utf8/utf16_to_utf8.h:93-206) on the rest; it
+(include/simdutf/scalar/utf16_to_utf8/utf16_to_utf8.h:92-205) on the rest; it
 returns `full_result(res.error, inlen + res.input_count, outlen + res.output_count)`
 or `full_result(SUCCESS, len, outlen)`. It is the kernel of
 `convert_utf16{le,be}_to_utf8_with_errors` (src/icelake/implementation.cpp:1396-1406)

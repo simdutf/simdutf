@@ -1182,8 +1182,8 @@ def run16 (v : Bool) (xs : List Nat) : Nat → Nat → Nat → Run
 
 /-- The search of `rewind_and_convert_with_errors` for a byte that is not a
 continuation byte, `i = 0, 1, ..., how_far_back`
-(include/simdutf/scalar/utf8_to_utf16/utf8_to_utf16.h:308-321,
-include/simdutf/scalar/utf8_to_utf32/utf8_to_utf32.h:258-271). -/
+(include/simdutf/scalar/utf8_to_utf16/utf8_to_utf16.h:307-320,
+include/simdutf/scalar/utf8_to_utf32/utf8_to_utf32.h:257-270). -/
 def rwSearch (xs : List Nat) (pos : Nat) : Nat → Nat → Option Nat
   | i, rem =>
     if isCont (xs.getD (pos - i) 0) = false then some i
@@ -1202,7 +1202,7 @@ theorem rwSearch_eq (xs : List Nat) (pos i : Nat) (h : isCont (xs.getD (pos - i)
 /-- Units stored by `rewind_and_convert_with_errors` called at `pos` with
 `how_far_back = hfb`: none if no leading byte is found or if it is ASCII and
 `i > 0`; otherwise the scalar `convert_with_errors` from `pos - i`
-(include/simdutf/scalar/utf8_to_utf16/utf8_to_utf16.h:296-342: `how_far_back = prior_bytes`; include/simdutf/scalar/utf8_to_utf32/utf8_to_utf32.h:247-293:
+(include/simdutf/scalar/utf8_to_utf16/utf8_to_utf16.h:295-341: `how_far_back = prior_bytes`; include/simdutf/scalar/utf8_to_utf32/utf8_to_utf32.h:246-292:
 `min(3, prior_bytes)`). -/
 def rewind (k : SK) (xs : List Nat) (pos hfb : Nat) : Nat :=
   match rwSearch xs pos 0 hfb with

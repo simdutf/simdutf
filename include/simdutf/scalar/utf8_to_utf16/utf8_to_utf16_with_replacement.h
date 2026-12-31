@@ -5,7 +5,6 @@
 
 namespace simdutf {
 namespace scalar {
-namespace {
 namespace utf8_to_utf16 {
 
 // Pointer-like view so validate_with_counts can run during constant
@@ -287,7 +286,6 @@ utf16_length_from_utf8_with_replacement(InputPtr data, size_t len) noexcept {
 }
 
 } // namespace utf8_to_utf16
-} // unnamed namespace
 } // namespace scalar
 } // namespace simdutf
 

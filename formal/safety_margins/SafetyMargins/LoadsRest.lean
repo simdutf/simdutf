@@ -176,10 +176,10 @@ theorem rvv_reparse_in (len tail : Nat) (ht : tail ≤ len)
 
 /-! ## 2. Backward scans -/
 
-/-- **`rewind_and_validate_with_errors`** (include/simdutf/scalar/utf8.h:236-256)
+/-- **`rewind_and_validate_with_errors`** (include/simdutf/scalar/utf8.h:235-255)
 and the rvv scan (src/rvv/rvv_validate.inl.cpp:145): read `byte[c - k]` for
 `k = 0, 1, ...`, and step again only on a continuation byte. If the first byte
-of the input is not a continuation byte (checked at include/simdutf/scalar/utf8.h:239; for
+of the input is not a continuation byte (checked at include/simdutf/scalar/utf8.h:238; for
 rvv, `scalar::utf8::validate(src, idx)` of the prologue rejects a first
 continuation byte), every step `k` reached has `k ≤ c`: the scan never reads
 before the input, whatever its step bound (5 there, none for rvv). `byte` is
@@ -191,10 +191,10 @@ theorem walk_errors (byte : Int → Nat) (cont : Nat → Bool) (h0 : cont (byte 
   rw [Int.sub_self] at this
   rw [h0] at this; cases this
 
-/-- **`rewind_and_validate_with_counts`** (include/simdutf/scalar/utf8.h:405-454): when
+/-- **`rewind_and_validate_with_counts`** (include/simdutf/scalar/utf8.h:404-453): when
 `buf ≠ start` it steps back first and reads `byte[c - k]`, `k = 1, 2, 3, 4`,
 stepping again only on a continuation byte; the first byte is checked at
-:408-410. Every step reached has `k ≤ c`. The comment at :424-427 says callers
+:407-409. Every step reached has `k ≤ c`. The comment at :423-426 says callers
 pass a block boundary at least 64 bytes in; Ice Lake does not
 (src/icelake/implementation.cpp:392 sets `count = 64 - misalignment`, which can be 1, 2
 or 3, and :405-407 rewinds from it), but this theorem, which needs only `1 ≤ c`,
@@ -208,7 +208,7 @@ theorem walk_counts (byte : Int → Nat) (cont : Nat → Bool) (h0 : cont (byte 
   rw [h0] at this; cases this
 
 /-- After the scan, `validate_with_errors(buf, len + extra_len)` /
-`validate_with_counts(buf, len + extra_len)` (include/simdutf/scalar/utf8.h:254, :450)
+`validate_with_counts(buf, len + extra_len)` (include/simdutf/scalar/utf8.h:253, :449)
 reads `[c - extra, c - extra + (n - c) + extra) = [c - extra, n)`. -/
 theorem rewind_validate_range (n c extra : Nat) (hc : c ≤ n) (he : extra ≤ c) :
     c - extra + ((n - c) + extra) = n := by omega
@@ -220,9 +220,9 @@ the first read `byte[count]` of `rewind_and_validate_with_errors` is inside. -/
 theorem rewind_caller (len idx : Nat) (h : idx < len) : idx - 1 < len := by omega
 
 /-- **`rewind_and_convert_with_errors`**
-(include/simdutf/scalar/utf8_to_utf16/utf8_to_utf16.h:306-321) reads `buf[-i]` for
-`i ≤ how_far_back = prior_bytes = pos` (:303-306): index `pos - i ≥ 0`; then
-`convert_with_errors(buf - i, len + i)` (:337) reads `[pos - i, pos + len)`.
+(include/simdutf/scalar/utf8_to_utf16/utf8_to_utf16.h:305-320) reads `buf[-i]` for
+`i ≤ how_far_back = prior_bytes = pos` (:302-305): index `pos - i ≥ 0`; then
+`convert_with_errors(buf - i, len + i)` (:336) reads `[pos - i, pos + len)`.
 The callers pass `pos < size` and `len = size - pos`
 (src/generic/utf8_to_utf16/utf8_to_utf16.h:565-566, :614-615). -/
 theorem rewind_convert_in (pos size i : Nat) (hp : pos < size) (hi : i ≤ pos) :
@@ -232,11 +232,11 @@ theorem rewind_convert_in (pos size i : Nat) (hp : pos < size) (hi : i ≤ pos) 
 
 /-- The scalar validators and decoders read `data[pos + i]`, `i < w`, only after
 a guard `pos + w <= len` (`next_pos > len` returns:
-include/simdutf/scalar/utf8.h:51-55, :64-71, :83-93 and the same in `validate_with_errors`
-and `validate_with_counts`; the 16-byte ASCII probe :26-31; the ASCII loop
-`if (++pos == len) return` before `data[pos]` at :44-47;
-include/simdutf/scalar/utf16_to_utf8/utf16_to_utf8.h:116-119 for its 4-unit probe and :177-186 for
-`data[pos + 1]`; include/simdutf/scalar/latin1_to_utf8/latin1_to_utf8.h:125-131, :147). -/
+include/simdutf/scalar/utf8.h:50-54, :63-70, :82-92 and the same in `validate_with_errors`
+and `validate_with_counts`; the 16-byte ASCII probe :25-30; the ASCII loop
+`if (++pos == len) return` before `data[pos]` at :43-46;
+include/simdutf/scalar/utf16_to_utf8/utf16_to_utf8.h:115-118 for its 4-unit probe and :176-185 for
+`data[pos + 1]`; include/simdutf/scalar/latin1_to_utf8/latin1_to_utf8.h:124-130, :146). -/
 theorem guarded_read (pos w i len : Nat) (h : pos + w ≤ len) (hi : i < w) : pos + i < len := by
   omega
 
@@ -552,7 +552,7 @@ section
 variable (g : Nat → Nat) (n : Nat)
 
 /-- The `while` of `maximal_subpart`
-(include/simdutf/scalar/utf8_to_utf16/utf8_to_utf16_with_replacement.h:63-67):
+(include/simdutf/scalar/utf8_to_utf16/utf8_to_utf16_with_replacement.h:62-66):
 `i <= need && i < n && (ptr[i] & 0xC0) == 0x80`, reading `ptr[i]` only when the
 first two hold. Result: final `i` and the indices read. -/
 def contRun (need : Nat) : Nat → Nat → Nat × List Nat
@@ -563,16 +563,16 @@ def contRun (need : Nat) : Nat → Nat → Nat × List Nat
       else (i, [i])
     else (i, [])
 
-/-- `need` of :38-58 (0 for the classes that return 1 at once). -/
+/-- `need` of :37-57 (0 for the classes that return 1 at once). -/
 def mNeed (b : Nat) : Nat := if b < 0xE0 then 1 else if b < 0xF0 then 2 else 3
-/-- `lo` of :36-58. -/
+/-- `lo` of :35-57. -/
 def mLo (b : Nat) : Nat := if b = 0xE0 then 0xA0 else if b = 0xF0 then 0x90 else 0x80
-/-- `hi` of :37-58. -/
+/-- `hi` of :36-57. -/
 def mHi (b : Nat) : Nat := if b = 0xED then 0x9F else if b = 0xF4 then 0x8F else 0xBF
 
-/-- **`maximal_subpart(ptr, n)`** (:33-69), transcribed: `(result, indices read)`.
-`ptr[0]` (:34); `C0`-`C1`, continuation, ASCII and `F5`-`FF` return 1 (:38-39,
-:56-57); `n < 2 ||` short-circuits the read of `ptr[1]` (:59-61); then the loop. -/
+/-- **`maximal_subpart(ptr, n)`** (:32-68), transcribed: `(result, indices read)`.
+`ptr[0]` (:33); `C0`-`C1`, continuation, ASCII and `F5`-`FF` return 1 (:37-38,
+:55-56); `n < 2 ||` short-circuits the read of `ptr[1]` (:58-60); then the loop. -/
 def msubC : Nat × List Nat :=
   if g 0 < 0xC2 ∨ 0xF5 ≤ g 0 then (1, [0])
   else if n < 2 then (1, [0])
@@ -602,7 +602,7 @@ theorem contRun_spec (g : Nat → Nat) (n need : Nat) : ∀ f i, i ≤ n →
     · simp; omega
 
 /-- **`maximal_subpart` reads only `ptr[0 .. n - 1]` and returns `1 ≤ skip ≤ n`**,
-for every `n ≥ 1` (its precondition, :27) and every byte values. -/
+for every `n ≥ 1` (its precondition, :26) and every byte values. -/
 theorem msubC_spec (g : Nat → Nat) (n : Nat) (hn : 1 ≤ n) :
     1 ≤ (msubC g n).1 ∧ (msubC g n).1 ≤ n ∧ ∀ j ∈ (msubC g n).2, j < n := by
   unfold msubC
@@ -759,8 +759,8 @@ theorem repl_safe_step (len ic r : Nat) (hr : r ≤ len - ic) (hic : ic ≤ len)
     ic + r ≤ len ∧ (ic + r < len → ic + r + 1 ≤ len) := by omega
 
 /-- `scalar::latin1_to_utf8::convert_safe`
-(include/simdutf/scalar/latin1_to_utf8/latin1_to_utf8.h:117-163): the 16-byte probe
-when `pos + 16 <= len` (:125-131), `data[pos]` under `pos < len` (:123, :147). -/
+(include/simdutf/scalar/latin1_to_utf8/latin1_to_utf8.h:116-162): the 16-byte probe
+when `pos + 16 <= len` (:124-130), `data[pos]` under `pos < len` (:122, :146). -/
 theorem latin1_safe_in (pos len : Nat) (h : pos + 16 ≤ len) : ∀ i, i < 16 → pos + i < len := by
   intro i hi; omega
 

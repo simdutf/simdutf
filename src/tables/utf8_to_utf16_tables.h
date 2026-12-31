@@ -3,7 +3,6 @@
 #include <cstdint>
 
 namespace simdutf {
-namespace {
 namespace tables {
 namespace utf8_to_utf16 {
 /**
@@ -820,7 +819,6 @@ const uint8_t utf8bigindex[4096][2] = {
     {0, 6}};
 } // namespace utf8_to_utf16
 } // namespace tables
-} // unnamed namespace
 } // namespace simdutf
 
 #endif // SIMDUTF_UTF8_TO_UTF16_TABLES_H

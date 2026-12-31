@@ -5,7 +5,6 @@
 
 namespace simdutf {
 namespace scalar {
-namespace {
 namespace latin1_to_utf32 {
 
 template <typename InputPtr>
@@ -73,7 +72,6 @@ inline size_t convert_tail(const char *in, size_t len, char32_t *out) {
 }
 
 } // namespace latin1_to_utf32
-} // unnamed namespace
 } // namespace scalar
 } // namespace simdutf
 

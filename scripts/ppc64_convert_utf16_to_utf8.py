@@ -98,14 +98,12 @@ CPP_HEADER = """// Code generated automatically; DO NOT EDIT
 #define PPC64_SIMDUTF_UTF16_TO_UTF8_TABLES_H
 
 namespace simdutf {
-namespace {
 namespace tables {
 namespace ppc64_utf16_to_utf8 {
 """
 
 CPP_FOOTER = """} // ppc64_utf16_to_utf8 namespace
 } // tables namespace
-} // unnamed namespace
 } // namespace simdutf
 
 #endif // PPC64_SIMDUTF_UTF16_TO_UTF8_TABLES_H"""

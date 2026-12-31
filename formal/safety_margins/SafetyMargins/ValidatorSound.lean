@@ -35,7 +35,7 @@ and both directions are proved for it.
   states, bits, `p1` and `c`, that a byte that passes keeps `H`.
 * **`validate_utf8_with_counts` (`vecV`, `vecV_spec`).** On an error the C++
   rewinds at most 4 bytes to a leading byte and runs the scalar
-  `validate_with_counts` from there (include/simdutf/scalar/utf8.h:405-455,
+  `validate_with_counts` from there (include/simdutf/scalar/utf8.h:404-454,
   transcribed as `rewindV`, the scalar loop as `vwc4F`), then adds back the
   counts of the blocks before. `vecV_spec` proves `ReplacementMore.VSpec`
   for it: on success the input is valid and `utf16_length()` is `L` of its
@@ -72,7 +72,7 @@ validators and kernels have their own code and are not modelled here; the
 fallback kernel is the scalar code (`vwcF`).
 
 The C++ computes the counts in `size_t` and lets the subtractions of the
-rewind wrap (include/simdutf/scalar/utf8.h:397-404: "the unsigned wraparound cancels exactly"); the
+rewind wrap (include/simdutf/scalar/utf8.h:396-403: "the unsigned wraparound cancels exactly"); the
 model computes them in `Int`, which is the same value whenever the result
 lies in `[0, 2^64)`, as it does for any input that fits in memory.
 
@@ -647,10 +647,10 @@ theorem flag_iff (xm : Bool) (bs : List Nat) (hb : Bytes bs) :
 
 /-! ## The error position: `validate_utf8_with_counts` -/
 
-/-- The scalar `validate_with_counts` (include/simdutf/scalar/utf8.h:261-384)
+/-- The scalar `validate_with_counts` (include/simdutf/scalar/utf8.h:260-383)
 with all four fields: `(error == SUCCESS, pos, continuations, four_byte)`. A
 character of `k` bytes adds `k - 1` continuations and, for `k = 4`, one
-four-byte lead (:317, :342, :371-372). `ReplacementMore.vwcF` is the same loop
+four-byte lead (:316, :341, :370-371). `ReplacementMore.vwcF` is the same loop
 with `utf16_length()` in place of the two counters (`vwc4F_eq`). -/
 def vwc4F : Nat → List Nat → Bool × Nat × Nat × Nat
   | 0, _ => (true, 0, 0, 0)
@@ -720,7 +720,7 @@ theorem vwc4F_spec (ys : List Nat) (hb : Bytes ys) :
 
 /-- `rewind_and_validate_with_counts` steps back over at most 4 bytes: to the
 first byte before `buf` that is not a continuation byte, or 4 bytes
-(include/simdutf/scalar/utf8.h:428-448; `(b & 0xC0) != 0x80` is `!isCont b`
+(include/simdutf/scalar/utf8.h:427-447; `(b & 0xC0) != 0x80` is `!isCont b`
 on bytes, `ReplacementMore.masks`). -/
 def ext (bs : List Nat) (idx : Nat) : Nat :=
   if isCont (bs.getD (idx - 1) 0) = false then 1
@@ -728,12 +728,12 @@ def ext (bs : List Nat) (idx : Nat) : Nat :=
   else if isCont (bs.getD (idx - 3) 0) = false then 3 else 4
 
 /-- `rewind_and_validate_with_counts(input, input + count, length - count)`
-(include/simdutf/scalar/utf8.h:405-455) followed by the caller's additions
+(include/simdutf/scalar/utf8.h:404-454) followed by the caller's additions
 (utf8_validator.h@00cb6c7b:163-170, :182-190): `C` and `F` are the counters of the
 blocks before `count`. A first byte that is a continuation byte gives
-`TOO_LONG` at 0 (include/simdutf/scalar/utf8.h:408-410); at `count = 0` the scalar validator runs on the
-whole input (:413-415); otherwise it runs from `count - ext`, and the counts
-of the bytes stepped over are subtracted (:428-454). Every error of the
+`TOO_LONG` at 0 (include/simdutf/scalar/utf8.h:407-409); at `count = 0` the scalar validator runs on the
+whole input (:412-414); otherwise it runs from `count - ext`, and the counts
+of the bytes stepped over are subtracted (:427-453). Every error of the
 scalar validator is a validation error (`verr`). The `size_t` arithmetic is
 done in `Int` (see the header). -/
 def rewindV (bs : List Nat) (count C F : Nat) : VRes :=
@@ -1226,7 +1226,7 @@ theorem kr_inv (xm : Bool) (bs : List Nat) (hb : Bytes bs) :
     · exact checked_lead xm bs t 63 hchk i2 (by omega) (Block12.lead_ge h63)
 
 /-- The backward search of `rewind_and_convert_with_errors`
-(include/simdutf/scalar/utf8_to_utf16/utf8_to_utf16.h:306-321): the least
+(include/simdutf/scalar/utf8_to_utf16/utf8_to_utf16.h:305-320): the least
 `i` in `[i0, i0 + n]` with `buf[-i]` not a continuation byte. -/
 def findBack (bs : List Nat) (t : Nat) : Nat → Nat → Option Nat
   | i, 0 => if isCont (bs.getD (t - i) 0) = false then some i else none
@@ -1272,10 +1272,10 @@ theorem findBack_spec (bs : List Nat) (t : Nat) : ∀ n i,
 caller's `res.count += pos` on an error
 (src/generic/utf8_to_utf16/utf8_to_utf16.h:567, :366-369): `(success, units
 written)` or `(false, absolute error offset)`. In
-include/simdutf/scalar/utf8_to_utf16/utf8_to_utf16.h:296-342, no leading
-byte back to the start gives `TOO_LONG` at `0 - pos` (:330-336); an ASCII
-leading byte found after going back gives `TOO_LONG` at `1 - i` (:312-316);
-otherwise the scalar `convert_with_errors` (:140-277, the checks of `vchar` with one unit per
+include/simdutf/scalar/utf8_to_utf16/utf8_to_utf16.h:295-341, no leading
+byte back to the start gives `TOO_LONG` at `0 - pos` (:329-335); an ASCII
+leading byte found after going back gives `TOO_LONG` at `1 - i` (:311-315);
+otherwise the scalar `convert_with_errors` (:139-276, the checks of `vchar` with one unit per
 character of at most 3 bytes and two for 4 bytes, so `vwcF`) runs from the
 leading byte. -/
 def rewindK (bs : List Nat) (t : Nat) : Bool × Nat :=

@@ -7,15 +7,15 @@ open SafetyMargins SafetyMargins.Replacement
 /-! ## The error flag of `transcode_with_replacement`
 
 With `record_error` the decoder also sets `*saw_error` at each `replace()`
-(include/simdutf/scalar/utf8_to_utf16/utf8_to_utf16_with_replacement.h:114-119).
+(include/simdutf/scalar/utf8_to_utf16/utf8_to_utf16_with_replacement.h:113-118).
 A dense tail records the flag as `more_errors`; when it is false, the tail goes
 to `convert_valid_prefix`, so it must be valid. -/
 
-/-- Whether `step s b` calls `replace()` (:156-157, :178-179, :183-190). -/
+/-- Whether `step s b` calls `replace()` (:155-156, :177-178, :182-189). -/
 def badStep (s : St) (b : Nat) : Bool :=
   if s.needed = 0 then decide ((0x80 ≤ b ∧ b < 0xC2) ∨ 0xF5 ≤ b) else decide (b < s.lo ∨ s.hi < b)
 
-/-- `*saw_error` from state `s`, with the final `replace()` (:204-206). -/
+/-- `*saw_error` from state `s`, with the final `replace()` (:203-205). -/
 def saw : St → List Nat → Bool
   | s, [] => decide (s.needed ≠ 0)
   | s, b :: r => badStep s b || saw (step s b).1 r

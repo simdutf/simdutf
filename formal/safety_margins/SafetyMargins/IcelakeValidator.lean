@@ -18,7 +18,7 @@ through the checker); the masked tail load, zero past `end` (:449-456);
 `check_eof` (:457) and the rewind from `count` with the counters before the
 tail (:458-467), or success with the final counters (:468). The rewind is
 `ValidatorSound.rewindV` (`rewind_and_validate_with_counts`,
-include/simdutf/scalar/utf8.h:405-455, and the caller's additions), and the scalar
+include/simdutf/scalar/utf8.h:404-454, and the caller's additions), and the scalar
 validator its `vwc4F`, both reused unchanged. The checker
 `avx512_utf8_checker` (src/icelake/icelake_utf8_validation.inl.cpp:65-116) is
 transcribed on bytes: `check_special_cases` with the three tables as the
@@ -64,9 +64,9 @@ and `_mm512_maskz_loadu_epi8` with the masks `~0 << misalignment` and
   callers pass a block boundary at least 64 bytes into the stream, which
   does not hold for this caller; the backward scan still stays in the
   buffer: it runs only when the first byte is not a continuation byte
-  (include/simdutf/scalar/utf8.h:408-410) and stops at the first byte that
+  (include/simdutf/scalar/utf8.h:407-409) and stops at the first byte that
   is not one (`ext_le`). The pull request corrects the comment
-  (include/simdutf/scalar/utf8.h:427-430).
+  (include/simdutf/scalar/utf8.h:426-429).
 
 **The result** (`iceV_spec2`): for every `misal`, `iceV misal` meets
 `ReplacementRest.VSpec2`: on success the input is `Valid8`, `utf16_length()`
@@ -535,8 +535,8 @@ caller's additions. Its proof (`ValidatorSound.rewind_spec`) assumes the
 offset is a multiple of 64 and at least 64 when nonzero, as the generic
 callers pass. The Ice Lake `count` after the misaligned
 head is `64 - misalignment + 64 k`, which can be 1, 2 or 3. The backward
-scan (include/simdutf/scalar/utf8.h:431-447) still stays inside the buffer: it is reached only when the
-first byte is not a continuation byte (:408-410), and it stops at the first
+scan (include/simdutf/scalar/utf8.h:430-446) still stays inside the buffer: it is reached only when the
+first byte is not a continuation byte (:407-409), and it stops at the first
 byte that is not one (`ext_le`). Here the rewind is proved at every offset
 `count ≤ len` whose prefix the checker passed. -/
 

@@ -5,7 +5,6 @@
 
 namespace simdutf {
 namespace scalar {
-namespace {
 namespace utf8_to_utf32 {
 
 template <typename InputPtr>
@@ -293,7 +292,6 @@ inline result rewind_and_convert_with_errors(size_t prior_bytes,
 }
 
 } // namespace utf8_to_utf32
-} // unnamed namespace
 } // namespace scalar
 } // namespace simdutf
 

@@ -106,8 +106,8 @@ its stores, every one of them (`KStore`):
   ASCII bytes (the last, backward, store ends at the end of the input,
   `Exact.tail_last`);
 * `rewind`: `rewind_and_convert_with_errors`
-  (include/simdutf/scalar/utf8_to_utf16/utf8_to_utf16.h:296-342) runs the
-  scalar `convert_with_errors` (:140-277) at the cursor `o` from the leading
+  (include/simdutf/scalar/utf8_to_utf16/utf8_to_utf16.h:295-341) runs the
+  scalar `convert_with_errors` (:139-276) at the cursor `o` from the leading
   byte `t - i` it finds; that loop writes one unit at a time, the units of the
   characters it accepts (`vwcF`), so every store ends at most at `o` plus
   those units. -/
@@ -399,7 +399,7 @@ haswell (src/haswell/implementation.cpp@00cb6c7b:791-809), arm64
 (src/lsx/implementation.cpp@00cb6c7b:714-731), lasx (src/lasx/implementation.cpp@00cb6c7b:816-833): the
 vector loop (e.g. src/westmere/sse_convert_utf16_to_utf8.cpp:282-500), then, if it
 did not consume everything, the scalar `convert_with_errors<…, false>`
-(include/simdutf/scalar/utf16_to_utf8/utf16_to_utf8.h:93-206) on the rest. The
+(include/simdutf/scalar/utf16_to_utf8/utf16_to_utf8.h:92-205) on the rest. The
 returned `result` is the error and the input position on an error, else
 the output count (include/simdutf/error.h:117-123).
 
@@ -433,9 +433,9 @@ section
 variable (xs : List Nat) (probe : Nat → Bool)
 
 /-- **`scalar::utf16_to_utf8::convert_with_errors<big_endian, false>`**
-(include/simdutf/scalar/utf16_to_utf8/utf16_to_utf8.h:93-206) with fuel; as
+(include/simdutf/scalar/utf16_to_utf8/utf16_to_utf8.h:92-205) with fuel; as
 `ReplacementRest.cweLoop` with `check_output = false` (no capacity test).
-The plain `scalar::utf16_to_utf8::convert` (:11-91) stores the same bytes and
+The plain `scalar::utf16_to_utf8::convert` (:10-90) stores the same bytes and
 returns 0 where this one returns `SURROGATE`. -/
 def cwfLoop : Nat → Nat → Nat → Nat → Nat → ReplacementRest.FR
   | 0, _, pos, out, hi => ⟨3, pos, out, hi⟩
@@ -840,7 +840,7 @@ theorem pSafe_generic (N : Nat) (paths : List Iter) (hT : TableOK N paths)
 
 /-! # 7. `convert_latin1_to_utf8_safe` -/
 
-/-- `utf8_length_from_latin1` per byte (include/simdutf/scalar/latin1.h:11-45):
+/-- `utf8_length_from_latin1` per byte (include/simdutf/scalar/latin1.h:10-44):
 1, plus 1 when the top bit is set. -/
 def wl8 (b : Nat) : Nat := if b < 0x80 then 1 else 2
 
@@ -879,7 +879,7 @@ def lkStages (fuel : Nat) : List (Nat × (List Nat → Iter)) → Nat × Nat × 
   | (N, ch) :: rest, st => lkStages fuel rest (lkLoop ys N ch fuel st.1 st.2.1 st.2.2)
 
 /-- **`convert_latin1_to_utf8`** of a kernel: its loops, then the scalar
-`latin1_to_utf8::convert` on the rest (include/simdutf/scalar/latin1_to_utf8/latin1_to_utf8.h:11-62,
+`latin1_to_utf8::convert` on the rest (include/simdutf/scalar/latin1_to_utf8/latin1_to_utf8.h:10-61,
 one or two bytes per byte, `L` of the rest; e.g. src/westmere/implementation.cpp@00cb6c7b:445-459),
 or on Ice Lake the two masked calls (src/icelake/icelake_convert_latin1_to_utf8.inl.cpp:85-107),
 which store exactly what they produce. `(returned, end of stores)`. -/
@@ -987,10 +987,10 @@ section
 variable (xs : List Nat) (cap : Nat)
 
 /-- **`scalar::latin1_to_utf8::convert_safe`**
-(include/simdutf/scalar/latin1_to_utf8/latin1_to_utf8.h:117-163) with fuel:
-`(utf8_pos, end of stores)`. The 16-byte block (:125-145) is copied only when
+(include/simdutf/scalar/latin1_to_utf8/latin1_to_utf8.h:116-162) with fuel:
+`(utf8_pos, end of stores)`. The 16-byte block (:124-144) is copied only when
 `utf8_pos + 16 <= utf8_len`; otherwise one byte, or two when
-`utf8_pos + 2 <= utf8_len` (:147-159). -/
+`utf8_pos + 2 <= utf8_len` (:146-158). -/
 def csLoop : Nat → Nat → Nat → Nat → Nat → Nat × Nat
   | 0, _, _, upos, hi => (upos, hi)
   | f + 1, pos, skip, upos, hi =>

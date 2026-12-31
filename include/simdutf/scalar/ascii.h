@@ -5,7 +5,6 @@
 
 namespace simdutf {
 namespace scalar {
-namespace {
 namespace ascii {
 
 template <class InputPtr>
@@ -81,7 +80,6 @@ validate_with_errors(InputPtr data, size_t len) noexcept {
 }
 
 } // namespace ascii
-} // unnamed namespace
 } // namespace scalar
 } // namespace simdutf
 

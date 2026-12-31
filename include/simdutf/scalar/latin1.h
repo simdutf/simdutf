@@ -5,7 +5,6 @@
 
 namespace simdutf {
 namespace scalar {
-namespace {
 namespace latin1 {
 
 simdutf_really_inline size_t utf8_length_from_latin1(const char *buf,
@@ -45,7 +44,6 @@ simdutf_really_inline size_t utf8_length_from_latin1(const char *buf,
 }
 
 } // namespace latin1
-} // unnamed namespace
 } // namespace scalar
 } // namespace simdutf
 
