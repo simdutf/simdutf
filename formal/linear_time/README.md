@@ -40,7 +40,7 @@ made no effort to get small constants.
 | `convert_latin1_to_utf8_safe`, `..._with_details` | `latin1_linear` | `18 n + 17` |
 | `convert_utf16_to_utf8_safe` | `utf16_linear` | `6 n + 7` |
 | `convert_utf16_to_utf8_safe_with_details` | `utf16_details_spec` | `6 c + 7`, `c` units consumed |
-| `convert_utf16_to_utf8_with_replacement_safe` | `replacement_linear` | `17 n + 12` |
+| `convert_utf16_to_utf8_with_replacement_safe` | `replacement_linear` | `8 n + 2` |
 | `base64_to_binary_safe` | `safe_linear` | `182 n + 6200` |
 | `atomic_base64_to_binary_safe` | `atomic_linear` | `561 n + 10300` |
 
@@ -55,7 +55,7 @@ decodes a long input into a small buffer, such as the atomic function, takes lin
 |---|---|
 | `LinearTime/Scalar.lean` | `include/simdutf/scalar/base64.h`: `find_end`, `base64_tail_decode_impl`, `base64_to_binary_details_safe_*` |
 | `LinearTime/Base64.lean` | `include/simdutf/base64_implementation.h`; `atomic_base64_to_binary_safe_impl` in `src/implementation.cpp` |
-| `LinearTime/Transcode.lean` | the `_safe` loops of `src/implementation.cpp`; `convert_safe` in `scalar/latin1_to_utf8/latin1_to_utf8.h`; `convert_with_errors`, `convert_with_replacement_safe` in `scalar/utf16_to_utf8/utf16_to_utf8.h` |
+| `LinearTime/Transcode.lean` | the `_safe` loops of `src/implementation.cpp`; `convert_safe` in `scalar/latin1_to_utf8/latin1_to_utf8.h`; `convert_with_errors`, `convert_with_replacement_safe` in `scalar/utf16_to_utf8/utf16_to_utf8.h`; `convert_with_replacement_via` in `src/generic/utf16_to_utf8/utf16_to_utf8_with_replacement.h` |
 | `LinearTime/ScalarKernel.lean` | none: a decoder that meets the hypotheses on the base64 kernels, so that they are not contradictory |
 
 The main argument for base64: a pass may consume only a few characters of its window, because the
@@ -71,6 +71,7 @@ pay for a window.
   (with garbage accepted, before the first `=`), writes three bytes per quantum, and stops at the
   start, at the end or right after a base64 character.
 - `Kernel16` (`Transcode.lean`): `convert_utf16_to_utf8_with_errors` stops near the first error.
-  Otherwise `convert_utf16_to_utf8_with_replacement_safe` would be quadratic on lone surrogates.
+  Otherwise `convert_utf16_to_utf8_with_replacement`, which calls it again after each lone
+  surrogate, would be quadratic, and `convert_utf16_to_utf8_with_replacement_safe` with it.
 - Integers do not overflow. The atomic function uses its buffer of 4096 bytes, not the smaller one
   of the fuzzers. The paths for constant evaluation are not covered.

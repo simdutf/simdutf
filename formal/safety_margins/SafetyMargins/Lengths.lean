@@ -5,8 +5,9 @@ The length functions: the shared part.
 
 The safety theorems size the output buffer as `L (xs.map w)`, the sum of a
 per-unit weight `w` over the input. simdutf documents the result of the
-ordinary length functions as implementation defined on invalid input
-(include/simdutf/implementation.h@0c96a1cb:2064-2065). `Lengths*.lean` prove, for the
+ordinary length functions as implementation defined on invalid input, and
+the ones from UTF-8 and to UTF-8 from UTF-16 as a safe buffer size there
+(include/simdutf/implementation.h:2068-2070, :3446-3448). `Lengths*.lean` prove, for the
 scalar code and for every SIMD kernel, which value each one returns on every
 input of its type (bytes, 16-bit units, 32-bit units), valid or not.
 
@@ -45,7 +46,7 @@ This file holds what the other `Lengths*.lean` files share:
   iterations; `fLoop_inv`: if no increment exceeds `c` and `c * M < W`, no
   lane wraps and the flushed total plus the lanes is the sum of the
   increments. `fLoopDown` is the count-down form of the same loop
-  (src/generic/utf16/utf8_length_from_utf16_bytemask.h@00cb6c7b:28-76).
+  (src/generic/utf16/utf8_length_from_utf16_bytemask.h:43-91).
 * **Scalar functions** (`scal`): the scalar loops of include/simdutf/scalar
   add a per-unit term (`sc8of16`, `sc32of16`, `scCount8`, `sc16of8`,
   `sc8of32`, `sc16of32`, `scL1`); each term equals the weight
@@ -258,7 +259,7 @@ theorem fLoop_final (N W M c : Nat) (inc : Nat → Nat → Nat) (hM : 0 < M) (hW
       sumTo_eq_zero _ _ (fun i hi => by have := i2 i hi; rw [show (fLoop N W M inc B).it = 0 by omega] at this; omega)
     omega
 
-/-- The count-down form (src/generic/utf16/utf8_length_from_utf16_bytemask.h@00cb6c7b:25-76):
+/-- The count-down form (src/generic/utf16/utf8_length_from_utf16_bytemask.h:40-91):
 `iteration` starts at `M`, goes down by one per iteration, and the flush
 happens when it reaches 0, after which it is `M` again. -/
 def fStepDown (N W M : Nat) (inc : Nat → Nat) (s : FS) : FS :=

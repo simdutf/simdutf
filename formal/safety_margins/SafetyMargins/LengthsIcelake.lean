@@ -5,12 +5,12 @@ src/icelake/icelake_utf8_length_from_utf16.inl.cpp).
 
 | model | C++ (src/icelake/implementation.cpp unless noted) | theorem |
 |---|---|---|
-| `iceCount16` | `count_utf16le/be` = `utf32_length_from_utf16le/be` (src/icelake/implementation.cpp@0c96a1cb:1629-1700, :1793-1801) | `iceCount16_eq` |
-| `iceCount8` | `count_utf8` = `latin1_length_from_utf8` = `utf32_length_from_utf8` (src/icelake/implementation.cpp:1704-1772, :1776-1779, :2087-2090) | `iceCount8_eq` |
-| `ice8of16` | `icelake_utf8_length_from_utf16` (src/icelake/icelake_utf8_length_from_utf16.inl.cpp@0c96a1cb:1-112), for `utf8_length_from_utf16le/be` (src/icelake/implementation.cpp@0c96a1cb:1781-1789) | `ice8of16_eq`: the per-unit sum on 33 units or more, **`countRepl`** below |
+| `iceCount16` | `count_utf16le/be` = `utf32_length_from_utf16le/be` (src/icelake/implementation.cpp:1619-1700, :1807-1815) | `iceCount16_eq` |
+| `iceCount8` | `count_utf8` = `latin1_length_from_utf8` = `utf32_length_from_utf8` (src/icelake/implementation.cpp:1704-1771, :1776-1779, :2087-2090) | `iceCount8_eq` |
+| `ice8of16` | `icelake_utf8_length_from_utf16` (src/icelake/icelake_utf8_length_from_utf16.inl.cpp:1-111), for `utf8_length_from_utf16le/be` (src/icelake/implementation.cpp:1783-1803) | `ice8of16_eq` |
 | `ice16of8` | `utf16_length_from_utf8` (src/icelake/implementation.cpp:1909-1983) | `ice16of8_eq` |
-| `iceLatin1` | `utf8_length_from_latin1` (src/icelake/implementation.cpp@0c96a1cb:1805-1886) | `iceLatin1_eq` |
-| `ice16of32` | `utf16_length_from_utf32` (src/icelake/implementation.cpp@0c96a1cb:2006-2037) | `ice16of32_eq` |
+| `iceLatin1` | `utf8_length_from_latin1` (src/icelake/implementation.cpp:1819-1905) | `iceLatin1_eq` |
+| `ice16of32` | `utf16_length_from_utf32` (src/icelake/implementation.cpp:2047-2083) | `ice16of32_eq` |
 | `genU8of32 false 16` | `utf8_length_from_utf32` (src/icelake/implementation.cpp:2041-2044) | `LengthsGeneric.genU8of32_eq` |
 
 Masked tails: `_bzhi_u32/_u64(~0, r)` keeps lanes `0 .. r - 1`;
@@ -19,21 +19,15 @@ Masked tails: `_bzhi_u32/_u64(~0, r)` keeps lanes `0 .. r - 1`;
 whose compares are not masked, a zero lane contributes nothing
 (`lane16_zero`, `neg8 0 = false`).
 
-**`icelake_utf8_length_from_utf16` on short inputs (`ice8of16_eq`).** For
-fewer than 33 units it returns
-`scalar::utf16::utf8_length_from_utf16_with_replacement(...).count`
-(src/icelake/icelake_utf8_length_from_utf16.inl.cpp@0c96a1cb:7-12), which counts an
-unpaired surrogate as 3 bytes (U+FFFD) instead of 2: `[0xD800]` gives 3, the
-per-unit sum is 2 (`ice8of16_witness`). It is never below the per-unit sum
-(`Replacement.std_le_repl`), so buffers sized with it are large enough, but
-`ReplacementRest.SLSpec` fails for it (`icelake_not_SLSpec`). On valid
-UTF-16 the two agree.
-
 The byte table of `utf16_length_from_utf8`
 (src/icelake/implementation.cpp:1914-1937, `iceTbl`) is indexed
 by the high nibble: `_mm512_srli_epi32(utf8, 4)` then `& 0xf` leaves in each
 byte its own high nibble (the bits shifted in from the next byte are
 cleared); that is read from the C++.
+
+The models are the `_unsplit` functions. The entry points of all but
+`count_utf8` and `utf8_length_from_utf32` cut long inputs with
+`aligned_split::sum`: `LengthsSpec.lengths_split`.
 -/
 namespace SafetyMargins.LengthsIcelake
 open SafetyMargins SafetyMargins.ReplacementMore SafetyMargins.RvvExact SafetyMargins.Lengths
@@ -43,11 +37,11 @@ set_option autoImplicit false
 /-! ## `count_utf16` -/
 
 /-- `ptr` advances by 32 while `ptr <= end`, `end = input + length - 32`, when
-`length >= 32` (src/icelake/implementation.cpp@0c96a1cb:1636-1647): `length / 32`
+`length >= 32` (src/icelake/implementation.cpp:1626-1637): `length / 32`
 iterations, each `count += count_ones(cmpgt_epu16(utf16, 0xdfff) |
-cmplt_epu16(utf16, 0xdc00))` (:1640-1645); return if nothing is left (:1648-1650);
-the masked tail on `r = length - 32 B` lanes (:1652-1658). The big-endian
-function (:1661-1700) applies the byte flip to the vectors (masked-off lanes
+cmplt_epu16(utf16, 0xdc00))` (:1632-1635); return if nothing is left (:1638-1640);
+the masked tail on `r = length - 32 B` lanes (:1642-1648). The big-endian
+function (:1657-1694) applies the byte flip to the vectors (masked-off lanes
 are zero and stay zero, and are not compared). -/
 def iceCount16 (xs : List Nat) : Nat :=
   let B := xs.length / 32
@@ -93,7 +87,7 @@ theorem cont8_eq (b : Nat) (h : b < 256) : 1 - ind (cont8 b) = w01 b ∧ ind (co
 /-- The popcount of the continuation mask of 64-byte block `b`. -/
 def contBlk (xs : List Nat) (b _l : Nat) : Nat := sumTo (fun j => ind (cont8 (g xs (b * 64 + j)))) 64
 
-/-- **icelake `count_utf8`** (src/icelake/implementation.cpp:1704-1772).
+/-- **icelake `count_utf8`** (src/icelake/implementation.cpp:1704-1771).
 `answer = length / 64 * 64` (:1707-1709). The loop `while (i + 64 <= length)` (:1715)
 runs once when `length >= 64`: `iterations = (length - i) / 64` (:1716) and
 the two inner loops (`grp_sep`) end at `i + 64 iterations`, after which
@@ -154,7 +148,7 @@ theorem iceCount8_eq (xs : List Nat) (hb : Bytes xs) : iceCount8 xs = L (xs.map 
 /-! ## `utf8_length_from_utf16` -/
 
 /-- The lane of `count_ones32(c0) + count_ones32(c1) - count_ones32(is_surrogate)`
-(src/icelake/icelake_utf8_length_from_utf16.inl.cpp:32-54): `test(0xff80)`,
+(src/icelake/icelake_utf8_length_from_utf16.inl.cpp:1-15, :56-77): `test(0xff80)`,
 `test(0xf800)`, `(v & 0xf800) == 0xd800`. -/
 def iceA (u : Nat) : Nat := ind (u &&& 0xff80 != 0)
 def iceC (u : Nat) : Nat := ind (u &&& 0xf800 != 0)
@@ -194,35 +188,33 @@ theorem iceVec_eq' (count : Nat) (f : Nat → Nat) (hf : ∀ i, f i < 65536) :
     iceVec count f = count + sumTo (fun i => w8 (f i) - 1) 32 := iceVec_eq count f hf 32
 
 /-- **`icelake_utf8_length_from_utf16`**
-(src/icelake/icelake_utf8_length_from_utf16.inl.cpp@0c96a1cb:1-112), on the units after
-the byte flip. `N + 1 > size`: the scalar function with replacement, its
-`count` (:7-12, `countRepl`). Otherwise the loop
-`for (; pos < size / (2 * N) * (2 * N); pos += 2 * N)` (:22) over two vectors
-(:24-57); one more vector if `pos + N <= size` (:59-82); the masked tail of
-`size - pos` lanes, `remaining_mask = 0xFFFFFFFF >> (32 - (size - pos))`
-(:85-107); `pos = size`, `count += pos` (:108-111). -/
+(src/icelake/icelake_utf8_length_from_utf16.inl.cpp:15-111), on the units after
+the byte flip. At most 32 units: one masked load, `short_mask = 0xFFFFFFFF >>
+(N - size)`, and `icelake_finish_utf8_length` from `size` (:26-36; 0 for an
+empty input). Otherwise the loop
+`for (; pos < size / (2 * N) * (2 * N); pos += 2 * N)` (:40-76) over two
+vectors; one more vector if `pos + N <= size` (:77-100); the masked tail of
+`size - pos` lanes, `remaining_mask = 0xFFFFFFFF >> (32 - (size - pos))`,
+through the same `icelake_finish_utf8_length` from `size + count` (:103-110). -/
 def ice8of16 (xs : List Nat) : Nat :=
-  if 32 + 1 > xs.length then Replacement.countRepl xs else
+  if xs.length ≤ 32 then
+    if xs.length = 0 then 0
+    else iceVec xs.length (fun i => if (0xFFFFFFFF >>> (32 - xs.length)).testBit i then g xs i else 0)
+  else
   let B := xs.length / 64
   let c1 := sumTo (fun b => iceVec (iceVec 0 (fun i => g xs (b * 64 + i))) (fun i => g xs (b * 64 + 32 + i))) B
   let one := B * 64 + 32 ≤ xs.length
   let c2 := if one then iceVec c1 (fun i => g xs (B * 64 + i)) else c1
   let pos := if one then B * 64 + 32 else B * 64
   let r := xs.length - pos
-  let c3 := iceVec c2 (fun i => if (0xFFFFFFFF >>> (32 - r)).testBit i then g xs (pos + i) else 0)
-  c3 + xs.length
+  iceVec (xs.length + c2) (fun i => if (0xFFFFFFFF >>> (32 - r)).testBit i then g xs (pos + i) else 0)
 
 /-- `remaining_mask` has the lanes below `r` (all `r ≤ 32`). -/
 theorem remMask32 : ∀ r, r ≤ 32 → ∀ i, i < 32 → (0xFFFFFFFF >>> (32 - r)).testBit i = decide (i < r) := by
   decide +kernel
 
 theorem ice8of16_eq (xs : List Nat) (hu : U16 xs) :
-    ice8of16 xs = if 32 + 1 > xs.length then Replacement.countRepl xs else L (xs.map w8) := by
-  unfold ice8of16
-  split
-  · rfl
-  rename_i hlen
-  simp only
+    ice8of16 xs = L (xs.map w8) := by
   have hf : ∀ j, g xs j < 65536 := g_u16 hu
   have hB : xs.length / 64 * 64 ≤ xs.length := div_mul_le _ _
   generalize hBd : xs.length / 64 = B at *
@@ -259,6 +251,18 @@ theorem ice8of16_eq (xs : List Nat) (hu : U16 xs) :
     rw [e, z, Nat.add_zero, e2]
   have hp := sumTo_pred (fun j => w8 (g xs j)) xs.length (fun j _ => Replacement.w8_ge _)
   have hall := sum_all w8 xs
+  unfold ice8of16
+  split
+  · split
+    · rename_i h0
+      rw [List.length_eq_zero_iff.mp h0]; rfl
+    · rename_i h32 _
+      have h := htail xs.length 0 (by omega) (by omega)
+      simp only [Nat.zero_add, Nat.sub_zero] at h
+      rw [h]; omega
+  rename_i hlen
+  dsimp only
+  rw [hBd]
   split
   · rename_i hone
     rw [htail _ _ (by omega) (by omega), iceVec_eq' _ _ (fun i => hf _), hc1]
@@ -271,20 +275,6 @@ theorem ice8of16_eq (xs : List Nat) (hu : U16 xs) :
     have e2 := sumTo_add (fun j => w8 (g xs j) - 1) (B * 64) (xs.length - B * 64)
     rw [show B * 64 + (xs.length - B * 64) = xs.length by omega] at e2
     omega
-
-def iceWit : List Nat := [0xD800]
-
-theorem ice8of16_witness : ice8of16 iceWit = 3 ∧ L (iceWit.map w8) = 2 := by
-  refine ⟨?_, by decide⟩
-  rw [ice8of16_eq iceWit (by intro u hu; simp [iceWit] at hu; omega)]
-  decide
-
-/-- `ReplacementRest.SLSpec` does not hold for icelake. -/
-theorem icelake_not_SLSpec : ¬ ReplacementRest.SLSpec ice8of16 := by
-  intro h
-  have := h iceWit (by intro u hu; simp [iceWit] at hu; omega)
-  rw [ice8of16_witness.1, ice8of16_witness.2] at this
-  cases this
 
 /-! ## `utf16_length_from_utf8` -/
 
@@ -373,14 +363,14 @@ theorem ice16of8_eq (xs : List Nat) (hb : Bytes xs) : ice16of8 xs = L (xs.map w1
 theorem ice_lat4 (r : Nat) (p1 p2 p3 p4 : Bool) :
     lane4 r p1 p2 p3 p4 = (r + (ind p1 + ind p2 + ind p3 + ind p4)) % 256 := lane4_eq r p1 p2 p3 p4
 
-/-- **icelake `utf8_length_from_latin1`** (src/icelake/implementation.cpp@0c96a1cb:1805-1886).
-`answer = length / 64 * 64` (:1808); when `answer >= 2048` (:1810) the loop
-`while (i + 64 <= length)` (:1814) is `latOuter 64` (iterations capped at 255
-:1816-1819, the unrolled loop :1821, the single loop :1856, `sad` :1866-1868,
-`answer +=` :1870); else the loop `for (; i + 64 <= length; i += 64)` (:1872)
-adds `count_ones(movepi8_mask)` (:1873-1875); then return if `i == length`
-(:1878-1880), else `answer + (length - i) + count_ones` of the masked tail,
-whose masked-off bytes are zero (:1882-1884). -/
+/-- **icelake `utf8_length_from_latin1`** (src/icelake/implementation.cpp:1819-1899).
+`answer = length / 64 * 64` (:1822); when `answer >= 2048` (:1824) the loop
+`while (i + 64 <= length)` (:1828) is `latOuter 64` (iterations capped at 255
+:1830-1833, the unrolled loop :1835, the single loop :1870, `sad` :1880-1881,
+`answer +=` :1884); else the loop `for (; i + 64 <= length; i += 64)` (:1886)
+adds `count_ones(movepi8_mask)` (:1887-1889); then return if `i == length`
+(:1892-1894), else `answer + (length - i) + count_ones` of the masked tail,
+whose masked-off bytes are zero (:1896-1898). -/
 def iceLatin1 (xs : List Nat) : Nat :=
   let B := xs.length / 64
   let answer := if B * 64 ≥ 2048 then B * 64 + latOuter 64 xs B B 0 0
@@ -424,11 +414,11 @@ theorem iceLatin1_eq (xs : List Nat) (hb : Bytes xs) : iceLatin1 xs = L (xs.map 
 
 /-! ## `utf16_length_from_utf32` -/
 
-/-- **icelake `utf16_length_from_utf32`** (src/icelake/implementation.cpp@0c96a1cb:2006-2037):
-`ptr` advances by 16 while `ptr <= end` when `length >= 16` (:2012-2023),
-`count += 16 + count_ones(cmpgt_epu32(utf32, 0xffff))` (:2016-2021); return if
-nothing is left (:2026-2029); the masked tail of `remaining_count` lanes
-(:2030-2035). -/
+/-- **icelake `utf16_length_from_utf32`** (src/icelake/implementation.cpp:2047-2077):
+`ptr` advances by 16 while `ptr <= end` when `length >= 16` (:2053-2064),
+`count += 16 + count_ones(cmpgt_epu32(utf32, 0xffff))` (:2059-2062); return if
+nothing is left (:2067-2070); the masked tail of `remaining_count` lanes
+(:2071-2076). -/
 def ice16of32 (xs : List Nat) : Nat :=
   let B := xs.length / 16
   let count := sumTo (fun b => 16 + sumTo (fun i => ind (decide (g xs (b * 16 + i) > 0xffff))) 16) B

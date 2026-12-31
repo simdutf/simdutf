@@ -4,18 +4,13 @@ import SafetyMargins.LengthsSpec
 The length hypotheses of the conversions with replacement, removed.
 
 `ReplacementRest.SLSpec` (the vector `utf8_length_from_utf16` is the
-per-unit sum on every input) is false on arm64 and icelake
-(`LengthsSpec.arm64_not_SLSpec`, `icelake_not_SLSpec`): arm64 adds 2 when
-the input has `16 k ≥ 32` units and ends with a high surrogate
-(`LengthsArch.arm8of16_eq`), icelake returns the count with replacement below
-33 units (`LengthsIcelake.ice8of16_eq`). The drivers only apply it to the
+per-unit sum on every input) holds for every kernel
+(`LengthsSpec.SLSpec_*`). The drivers need less: they only apply it to the
 units before a `SURROGATE` the kernel reported
 (src/implementation.cpp:2067-2073), and those contain no unpaired surrogate:
 
 * **`SLSpec'`**: the length is the per-unit sum on inputs with no unpaired
-  surrogate (`Replacement.unp ys = 0`). Such an input does not end with a
-  high surrogate (`endsHigh_unp`), and its count with replacement is its
-  standard length (`Replacement.std_eq_repl`), so every kernel meets it:
+  surrogate (`Replacement.unp ys = 0`), so every kernel meets it:
   `SLSpec'_arm64`, `SLSpec'_icelake`, `SLSpec'_bytemask`, `SLSpec'_ppc64`,
   `SLSpec'_scalar`.
 * **`VKSpec'`**: `VKSpec`, and on an error the units before `count` have no
@@ -30,8 +25,8 @@ units before a `SURROGATE` the kernel reported
   include/simdutf/scalar/utf16_to_utf8/utf16_to_utf8.h:115-123).
 * `dLoop_safe'`, `dSafe_spec'`: `ReplacementRest.dLoop_safe` with these two.
 
-End to end, with the length function each kernel runs
-(`LengthsSpec` table): `replSafe_kernels` and `dSafe_kernels`
+End to end, with the driver and the length function each kernel runs
+(`kernels16Repl`, `LengthsSpec` table): `replSafe_kernels` and `dSafe_kernels`
 (`convert_utf16_to_utf8_with_replacement_safe`,
 `convert_utf16_to_utf8_safe_with_details`, westmere, haswell, arm64, ppc64,
 lsx, lasx), and `convertRepl_kernels`, `trRun_kernels` (UTF-8 → UTF-16 with
@@ -112,20 +107,14 @@ theorem SLSpec'_of (SL : List Nat → Nat) (h : ReplacementRest.SLSpec SL) : SLS
   fun ys hu _ => h ys hu
 
 /-- arm64 (`arm8of16`). -/
-theorem SLSpec'_arm64 : SLSpec' LengthsArch.arm8of16 := by
-  intro ys hu h0
-  rw [LengthsArch.arm8of16_eq ys hu]
-  by_cases hne : ys = []
-  · subst hne; simp
-  rw [last_not_high ys h0 hne]; simp
+theorem SLSpec'_arm64 : SLSpec' LengthsArm.arm8of16 := SLSpec'_of _ LengthsSpec.SLSpec_arm64
 
-/-- icelake (`ice8of16`). -/
-theorem SLSpec'_icelake : SLSpec' LengthsIcelake.ice8of16 := by
-  intro ys hu h0
-  rw [LengthsIcelake.ice8of16_eq ys hu]
-  split
-  · rw [countRepl_eq, std_eq_repl _ h0]
-  · rfl
+/-- icelake (`ice8of16`), long inputs cut at `h`. -/
+theorem SLSpec'_icelake (h : List Nat → Nat) : SLSpec' (LengthsTail.cut h LengthsIcelake.ice8of16) :=
+  SLSpec'_of _ (LengthsSpec.SLSpec_cut h _ LengthsSpec.SLSpec_icelake)
+/-- haswell, long inputs cut at `h`. -/
+theorem SLSpec'_haswell (h : List Nat → Nat) : SLSpec' (LengthsTail.cut h (LengthsGeneric.bmU8of16 16)) :=
+  SLSpec'_of _ (LengthsSpec.SLSpec_cut h _ (LengthsSpec.SLSpec_bytemask 16 (by decide) (by decide)))
 
 theorem SLSpec'_bytemask (N : Nat) (h0 : 0 < N) (hN : N ≤ 32) : SLSpec' (LengthsGeneric.bmU8of16 N) :=
   SLSpec'_of _ (LengthsSpec.SLSpec_bytemask N h0 hN)
@@ -370,56 +359,72 @@ theorem dSafe_spec' (VK : List Nat → ReplacementRest.KR) (SL : List Nat → Na
 /-- The six generic kernels: `(path table, utf8_length_from_utf16)`, as
 dispatched in their implementation.cpp (`LengthsSpec` table): westmere and lsx
 `bmU8of16 8`, haswell and lasx `bmU8of16 16`, arm64 `arm8of16`, ppc64
-`genU8of16`. -/
-def kernels16 : List (List Iter × (List Nat → Nat)) :=
+`genU8of16`. haswell cuts long inputs where `h` says (`LengthsTail.cut`). -/
+def kernels16 (h : List Nat → Nat) : List (List Iter × (List Nat → Nat)) :=
   [(Arch.Westmere.utf16to8, LengthsGeneric.bmU8of16 8),
-   (Arch.Haswell.utf16to8, LengthsGeneric.bmU8of16 16),
-   (Arch.Arm64.utf16to8, LengthsArch.arm8of16),
+   (Arch.Haswell.utf16to8, LengthsTail.cut h (LengthsGeneric.bmU8of16 16)),
+   (Arch.Arm64.utf16to8, LengthsArm.arm8of16),
    (Arch.Ppc64.utf16to8, LengthsGeneric.genU8of16),
    (Kernels.utf16to8_lsx, LengthsGeneric.bmU8of16 8),
    (Arch.Lasx.utf16to8, LengthsGeneric.bmU8of16 16)]
 
-theorem kernels16_ok : ∀ k ∈ kernels16, TableOK (need 16 12 false) k.1 ∧ SLSpec' k.2 := by
+theorem kernels16_ok (h : List Nat → Nat) : ∀ k ∈ kernels16 h, TableOK (need 16 12 false) k.1 ∧ SLSpec' k.2 := by
   intro k hk
   obtain ⟨t1, t2, t3, t4, t5, t6⟩ := tables_ok
   simp only [kernels16, List.mem_cons, List.mem_nil_iff, or_false] at hk
   rcases hk with rfl | rfl | rfl | rfl | rfl | rfl
   · exact ⟨t1, SLSpec'_bytemask 8 (by decide) (by decide)⟩
-  · exact ⟨t2, SLSpec'_bytemask 16 (by decide) (by decide)⟩
+  · exact ⟨t2, SLSpec'_haswell h⟩
   · exact ⟨t3, SLSpec'_arm64⟩
   · exact ⟨t4, SLSpec'_ppc64⟩
   · exact ⟨t5, SLSpec'_bytemask 8 (by decide) (by decide)⟩
   · exact ⟨t6, SLSpec'_bytemask 16 (by decide) (by decide)⟩
 
+/-- The UTF-16 → UTF-8 conversion with replacement of the same six kernels:
+`(short, path table)`. `short` is true where the kernel calls
+`convert_with_replacement_short_or_via`, which converts fewer than 28 units
+without the vector kernel (src/westmere/implementation.cpp:1259,
+src/haswell/implementation.cpp:1240, src/arm64/implementation.cpp:1325), and false
+where it calls `convert_with_replacement_via` (src/ppc64/implementation.cpp:810,
+src/lsx/implementation.cpp:1167, src/lasx/implementation.cpp:1285). -/
+def kernels16Repl : List (Bool × List Iter) :=
+  [(true, Arch.Westmere.utf16to8),
+   (true, Arch.Haswell.utf16to8),
+   (true, Arch.Arm64.utf16to8),
+   (false, Arch.Ppc64.utf16to8),
+   (false, Kernels.utf16to8_lsx),
+   (false, Arch.Lasx.utf16to8)]
+
+theorem kernels16Repl_ok : ∀ k ∈ kernels16Repl, TableOK (need 16 12 false) k.2 := by
+  intro k hk
+  obtain ⟨t1, t2, t3, t4, t5, t6⟩ := tables_ok
+  simp only [kernels16Repl, List.mem_cons, List.mem_nil_iff, or_false] at hk
+  rcases hk with rfl | rfl | rfl | rfl | rfl | rfl <;> assumption
+
 /-- **`convert_utf16_to_utf8_with_replacement_safe`
-(src/implementation.cpp@00cb6c7b:2500-2545) on westmere, haswell, arm64, ppc64, lsx and
-lasx, with each kernel's own `utf8_length_from_utf16`, from the entry point,
-on every input of 16-bit units and every `utf8_len`**: every store ends inside
-`utf8_len` and so does `output_count`. No length hypothesis; the model
-hypotheses are those of `vk` (`choose` into the table, `CleanChoice`, `ek`
-inside the input, a sound probe). -/
-theorem replSafe_kernels (k : List Iter × (List Nat → Nat)) (hk : k ∈ kernels16)
-    (choose : List Nat → Iter) (hc : ∀ us, need 16 12 false ≤ us.length → choose us ∈ k.1)
-    (ek : List Nat → Nat) (hek : ∀ us, ek us < 23) (hcl : CleanChoice (need 16 12 false) choose ek)
-    (probe : List Nat → Nat → Bool) (hpr : ProbeOK probe) (fuel : Nat)
+(src/implementation.cpp:2500-2526) on westmere, haswell, arm64, ppc64, lsx and
+lasx, from the entry point, on every input of 16-bit units and every
+`utf8_len`**, each with the driver that it calls (`kernels16Repl`): every store ends inside `utf8_len` and so does `output_count`;
+the error is `SUCCESS` when the whole input is consumed, else
+`OUTPUT_BUFFER_TOO_SMALL`. The driver does not call `utf8_length_from_utf16`,
+so its contract is not used, nor are `CleanChoice` and `ProbeOK`; the model
+hypotheses are `choose` into the table and `ek` inside the input. -/
+theorem replSafe_kernels (k : Bool × List Iter) (hk : k ∈ kernels16Repl)
+    (choose : List Nat → Iter) (hc : ∀ us, need 16 12 false ≤ us.length → choose us ∈ k.2)
+    (ek : List Nat → Nat) (hek : ∀ us, ek us < 23)
+    (ok : List Nat → Bool) (probe : List Nat → Nat → Bool) (fuel : Nat)
     (xs : List Nat) (hu : U16 xs) (cap : Nat) :
-    (ReplacementRest.tLoop (ReplacementRest.dSafe (vk (need 16 12 false) choose ek probe fuel) k.2
-        (ReplacementRest.cwe probe)) (ReplacementRest.crs (ReplacementRest.cwe probe))
-        xs cap (xs.length + 1) 0 0 0).hi ≤ cap ∧
-    (ReplacementRest.tLoop (ReplacementRest.dSafe (vk (need 16 12 false) choose ek probe fuel) k.2
-        (ReplacementRest.cwe probe)) (ReplacementRest.crs (ReplacementRest.cwe probe))
-        xs cap (xs.length + 1) 0 0 0).outp ≤ cap := by
-  obtain ⟨hT, hSL⟩ := kernels16_ok k hk
-  have hVK := vkspec'_of_model _ _ hT choose hc ek (ek_inside ek hek) hcl probe hpr fuel
-  have h := ReplacementRest.tLoop_safe _ _ (dSafe_spec' _ k.2 _ hVK hSL (ReplacementRest.cwe_spec probe))
-    (ReplacementRest.crs_spec _ (ReplacementRest.cwe_spec probe)) xs hu cap (xs.length + 1) 0 0 0
-    (by omega) (by omega) (by omega)
-  exact ⟨h.1, h.2.1⟩
+    let r := ReplacementRest.replSafe (ReplacementRest.replKernel k.1 ok probe
+      (vkFull (need 16 12 false) choose ek probe fuel)) probe xs cap
+    r.hi ≤ cap ∧ r.outp ≤ cap ∧
+      ((r.err = 0 ∧ r.inp = xs.length) ∨ (r.err = 2 ∧ r.inp < xs.length)) :=
+  replSafe_generic _ _ (kernels16Repl_ok k hk) choose hc ek (ek_inside ek hek) k.1 ok probe fuel
+    xs hu cap
 
 /-- **`convert_utf16_to_utf8_safe_with_details`** (src/implementation.cpp:2034-2097),
 same kernels and length functions: stores and `output_count` within
 `utf8_len`. No length hypothesis. -/
-theorem dSafe_kernels (k : List Iter × (List Nat → Nat)) (hk : k ∈ kernels16)
+theorem dSafe_kernels (h : List Nat → Nat) (k : List Iter × (List Nat → Nat)) (hk : k ∈ kernels16 h)
     (choose : List Nat → Iter) (hc : ∀ us, need 16 12 false ≤ us.length → choose us ∈ k.1)
     (ek : List Nat → Nat) (hek : ∀ us, ek us < 23) (hcl : CleanChoice (need 16 12 false) choose ek)
     (probe : List Nat → Nat → Bool) (hpr : ProbeOK probe) (fuel : Nat)
@@ -428,66 +433,82 @@ theorem dSafe_kernels (k : List Iter × (List Nat → Nat)) (hk : k ∈ kernels1
       (ReplacementRest.cwe probe) xs cap).hi ≤ cap ∧
     (ReplacementRest.dSafe (vk (need 16 12 false) choose ek probe fuel) k.2
       (ReplacementRest.cwe probe) xs cap).outp ≤ cap := by
-  obtain ⟨hT, hSL⟩ := kernels16_ok k hk
+  obtain ⟨hT, hSL⟩ := kernels16_ok h k hk
   have h := dSafe_spec' _ k.2 _ (vkspec'_of_model _ _ hT choose hc ek (ek_inside ek hek) hcl probe
     hpr fuel) hSL (ReplacementRest.cwe_spec probe) xs cap hu
   exact ⟨h.1, h.2.1⟩
 
-/-- The six generic kernels for UTF-8 → UTF-16: `(xm, path list,
-utf16_length_from_utf8)` (`LengthsSpec` table): westmere `bmU16of8 16`,
-haswell `bmU16of8 32`, ppc64 `genU16of8` (`xm = false`); arm64 `genU16of8`,
-lsx `bmU16of8 16`, lasx `bmU16of8 32` (`xm = true`). -/
-def kernels8 : List (Bool × List MPath × (List Nat → Nat)) :=
-  [(false, Utf8.x86_utf16, LengthsGeneric.bmU16of8 16),
-   (false, Arch.Haswell.utf8to16, LengthsGeneric.bmU16of8 32),
-   (false, Arch.Ppc64.ppc_utf16, LengthsGeneric.genU16of8),
-   (true, Utf8.arm_utf16, LengthsGeneric.genU16of8),
-   (true, Arch.Lsx.utf8to16, LengthsGeneric.bmU16of8 16),
-   (true, Arch.Lasx.lasx_utf16, LengthsGeneric.bmU16of8 32)]
+/-- What the driver runs besides the bulk kernel and `convert_valid_prefix`:
+the path list of the bulk kernel, `utf16_length_from_utf8`,
+`validate_utf8_with_counts` and `validate_utf8`. -/
+structure Kernel8 where
+  xm : Bool
+  ps : List MPath
+  ul : List Nat → Nat
+  v : List Nat → VRes
+  vb : List Nat → Bool
 
-theorem kernels8_ok : ∀ k ∈ kernels8, gap4 k.2.1 = true ∧ ReplacementRest.ULSpec k.2.2 := by
+/-- The six generic kernels for UTF-8 → UTF-16 (`LengthsSpec` table for the
+lengths, `ValidateUtf8` for the validators): westmere, haswell, ppc64
+(`xm = false`), arm64, lsx, lasx (`xm = true`). haswell cuts long inputs of the length
+function where `h` says; `addr` gives the address of the input of `validate_utf8`. -/
+def kernels8 (h addr : List Nat → Nat) : List Kernel8 :=
+  [⟨false, Utf8.x86_utf16, LengthsGeneric.bmU16of8 16, ValidateUtf8.x86V 16, fun ys => ValidateUtf8.westmereVB (addr ys) ys⟩,
+   ⟨false, Arch.Haswell.utf8to16, LengthsTail.cut h (LengthsGeneric.bmU16of8 32), ValidateUtf8.x86V 32,
+     fun ys => ValidateUtf8.haswellVB (addr ys) ys⟩,
+   ⟨false, Arch.Ppc64.ppc_utf16, LengthsGeneric.genU16of8, ValidateUtf8.genericV false 16,
+     ValidateUtf8.genericVB false 16⟩,
+   ⟨true, Utf8.arm_utf16, LengthsArm.arm16of8, ValidateUtf8.genericV true 16,
+     ValidateUtf8.armVB⟩,
+   ⟨true, Arch.Lsx.utf8to16, LengthsGeneric.bmU16of8 16, ValidateUtf8.genericV true 16,
+     ValidateUtf8.genericVB true 16⟩,
+   ⟨true, Arch.Lasx.lasx_utf16, LengthsGeneric.bmU16of8 32, ValidateUtf8.genericV true 32,
+     ValidateUtf8.genericVB true 32⟩]
+
+theorem kernels8_ok (h addr : List Nat → Nat) : ∀ k ∈ kernels8 h addr, gap4 k.ps = true ∧ ReplacementRest.ULSpec k.ul ∧
+    ReplacementRest.VSpec2 k.v ∧ ReplacementRest.VBSpec k.vb := by
   intro k hk
   obtain ⟨g1, g2, g3, -, g5, g6, g7⟩ := gap_all
   simp only [kernels8, List.mem_cons, List.mem_nil_iff, or_false] at hk
   rcases hk with rfl | rfl | rfl | rfl | rfl | rfl
-  · exact ⟨g1, LengthsSpec.ULSpec_bytemask 16⟩
-  · exact ⟨g2, LengthsSpec.ULSpec_bytemask 32⟩
-  · exact ⟨g3, LengthsSpec.ULSpec_generic⟩
-  · exact ⟨g7, LengthsSpec.ULSpec_generic⟩
-  · exact ⟨g5, LengthsSpec.ULSpec_bytemask 16⟩
-  · exact ⟨g6, LengthsSpec.ULSpec_bytemask 32⟩
+  · exact ⟨g1, LengthsSpec.ULSpec_bytemask 16 (by decide) (by decide), ValidateUtf8.x86V_spec2 16 (Or.inl rfl),
+      ValidateUtf8.westmereVB_spec addr⟩
+  · exact ⟨g2, LengthsSpec.ULSpec_haswell h, ValidateUtf8.x86V_spec2 32 (Or.inr rfl),
+      ValidateUtf8.haswellVB_spec addr⟩
+  · exact ⟨g3, LengthsSpec.ULSpec_generic, ValidateUtf8.genericV_spec2 false 16 (Or.inl rfl),
+      ValidateUtf8.genericVB_spec false 16 (Or.inl rfl)⟩
+  · exact ⟨g7, LengthsSpec.ULSpec_arm64, ValidateUtf8.genericV_spec2 true 16 (Or.inl rfl),
+      ValidateUtf8.armVB_spec⟩
+  · exact ⟨g5, LengthsSpec.ULSpec_bytemask 16 (by decide) (by decide), ValidateUtf8.genericV_spec2 true 16 (Or.inl rfl),
+      ValidateUtf8.genericVB_spec true 16 (Or.inl rfl)⟩
+  · exact ⟨g6, LengthsSpec.ULSpec_bytemask 32 (by decide) (by decide), ValidateUtf8.genericV_spec2 true 32 (Or.inr rfl),
+      ValidateUtf8.genericVB_spec true 32 (Or.inr rfl)⟩
 
 /-- **`convert_utf8_to_utf16*_with_replacement` on the six generic kernels,
-with each kernel's own `utf16_length_from_utf8`**: it returns
+with each kernel's own validators and `utf16_length_from_utf8`**: it returns
 `utf16_length_from_utf8_with_replacement` and every store ends inside it. No
-length hypothesis; the model hypotheses are `BOut` and `CVOut`. -/
-theorem convertRepl_kernels (k : Bool × List MPath × (List Nat → Nat)) (hk : k ∈ kernels8)
+hypothesis on the validators or the length; the model hypotheses are `BOut`
+and `CVOut`. -/
+theorem convertRepl_kernels (h addr : List Nat → Nat) (k : Kernel8) (hk : k ∈ kernels8 h addr)
     (K : List Nat → ReplacementRest.BRes)
-    (hK : ∀ win, Bytes win → win ≠ [] → BOut k.1 k.2.1 win (K win))
+    (hK : ∀ win, Bytes win → win ≠ [] → BOut k.xm k.ps win (K win))
     (d m : Nat) (hdm : CVMargin d m) (CV : List Nat → Nat × Nat)
     (hCV : ∀ v, ValidExact.Valid8 v → CVOut d m v (CV v)) (xs : List Nat) (hb : Bytes xs) :
-    (ReplacementRest.convertRepl K (ValidatorSound.vecV k.1) CV k.2.2 xs).1 =
-      lenRepl (ValidatorSound.vecV k.1) xs ∧
-    (ReplacementRest.convertRepl K (ValidatorSound.vecV k.1) CV k.2.2 xs).2 ≤
-      lenRepl (ValidatorSound.vecV k.1) xs :=
-  convertRepl_generic k.1 k.2.1 (kernels8_ok k hk).1 K hK d m hdm CV hCV k.2.2 (kernels8_ok k hk).2 xs hb
+    (ReplacementRest.convertRepl K k.v k.vb CV k.ul xs).1 = lenRepl k.v xs ∧
+    (ReplacementRest.convertRepl K k.v k.vb CV k.ul xs).2 ≤ lenRepl k.v xs :=
+  have o := kernels8_ok h addr k hk
+  convertRepl_generic k.xm k.ps o.1 K hK k.v o.2.2.1 k.vb o.2.2.2 d m hdm CV hCV k.ul o.2.1 xs hb
 
 /-- **`transcode_utf8_to_utf16_with_replacement`**, the same kernels: returns
-`count xs`, stores inside it. No length hypothesis. -/
-theorem trRun_kernels (k : Bool × List MPath × (List Nat → Nat)) (hk : k ∈ kernels8)
+`count xs`, stores inside it. -/
+theorem trRun_kernels (h addr : List Nat → Nat) (k : Kernel8) (hk : k ∈ kernels8 h addr)
     (K : List Nat → ReplacementRest.BRes)
-    (hK : ∀ win, Bytes win → win ≠ [] → BOut k.1 k.2.1 win (K win))
+    (hK : ∀ win, Bytes win → win ≠ [] → BOut k.xm k.ps win (K win))
     (d m : Nat) (hdm : CVMargin d m) (CV : List Nat → Nat × Nat)
     (hCV : ∀ v, ValidExact.Valid8 v → CVOut d m v (CV v)) (xs : List Nat) (hb : Bytes xs) :
-    ∃ w h, ReplacementRest.trRun K (ValidatorSound.vecV k.1) CV k.2.2 xs = some (w, h) ∧
+    ∃ w h, ReplacementRest.trRun K k.v k.vb CV k.ul xs = some (w, h) ∧
       w = count xs ∧ h ≤ count xs :=
-  trRun_generic k.1 k.2.1 (kernels8_ok k hk).1 K hK d m hdm CV hCV k.2.2 (kernels8_ok k hk).2 xs hb
-
-/-- `arm64_not_SLSpec` does not reach these theorems: on 32 units ending with
-a high surrogate arm64's length is 2 more than the per-unit sum, but that
-input has an unpaired surrogate, so `SLSpec'` does not constrain it. -/
-example : LengthsArch.arm8of16 (List.replicate 31 0x41 ++ [0xD800]) =
-      L ((List.replicate 31 0x41 ++ [0xD800]).map w8) + 2 ∧
-    unp (List.replicate 31 0x41 ++ [0xD800]) = 1 := by decide
+  have o := kernels8_ok h addr k hk
+  trRun_generic k.xm k.ps o.1 K hK k.v o.2.2.1 k.vb o.2.2.2 d m hdm CV hCV k.ul o.2.1 xs hb
 
 end SafetyMargins.ReplacementLengths

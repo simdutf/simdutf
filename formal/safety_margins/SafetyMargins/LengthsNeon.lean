@@ -1,7 +1,7 @@
 import SafetyMargins.Lengths
 import SafetyMargins.ValidatorSound
 /-
-arm64's `neon_counter` (src/arm64/arm_validate_utf8_with_counts.cpp@00cb6c7b:13-52)
+arm64's `neon_counter` (src/arm64/arm_validate_utf8_with_counts.cpp:13-52)
 counts what the generic `validate_utf8_with_counts` counts.
 
 `ValidatorSound.vecV` reads `arm_validate_utf8_with_counts` as the generic
@@ -18,7 +18,7 @@ adds per block (`ValidatorSound.bc`, `bf`). This file proves that.
   lanes read as `int8_t` and widened, then clears the lanes and `pending`.
 
 `neon_counts`: after any sequence of 64-byte blocks, each accumulated when
-it is not all ASCII (:74-76), and a final `reduce` (:65, :81, :92),
+it is not all ASCII (:75-77), and a final `reduce` (:66, :82, :93),
 `continuations` and `four_byte` are `Σ bc` and `Σ bf` of the blocks. A lane
 has gained at most `pending ≤ 124` since the last reduction, so it holds `-k`
 with `k ≤ 124 < 128` and the int8 lanes never wrap (`s8_neg`).
@@ -75,7 +75,7 @@ def accumulate (blk : List Nat) (s : NC) : NC :=
   let s' : NC := ⟨fun i => (s.cv i + cv i) % 256, fun i => (s.fv i + fv i) % 256, s.pend + 4, s.cont, s.four⟩
   if s'.pend ≥ 124 then reduce s' else s'
 
-/-- The loop body on one block: accumulate unless it is all ASCII (:74-76). -/
+/-- The loop body on one block: accumulate unless it is all ASCII (:75-77). -/
 def step (s : NC) (blk : List Nat) : NC := if allAscii blk then s else accumulate blk s
 
 theorem intSum_neg (k : Nat → Nat) (m : Nat) (hk : ∀ i, i < m → k i ≤ 128) :
