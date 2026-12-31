@@ -33,7 +33,12 @@ Lean 4.
 
 The Lean files are a hand transcription of the C++. `lake build` does not read
 the C++, so **it still passes when the C++ has changed and the proof no longer
-applies**. You must compare the two yourself.
+applies**. Run `python3 formal/check_transcription.py` after any change to the
+library code: it takes a few seconds and needs neither Lean nor a build. It fails
+when C++ code that a model describes, or a helper that it uses, is not the same as
+when somebody last compared them. CI does not run it, so nothing else will tell
+you. It cannot tell whether the model is still right: you must compare the two
+yourself.
 
 Check the proof when you change any of the following:
 
@@ -70,10 +75,15 @@ What to do:
    cd formal/safety_margins
    lake build
    python3 check_citations.py --quiet
+   python3 ../check_transcription.py
    ```
 
    `check_citations.py` only checks that the cited lines exist and that cited
    loop tests are loops. It does not check that the model matches the code.
+   `check_transcription.py` lists the changed definitions and the models that
+   use them (`--why NAME` gives the whole path). Once you have compared all of
+   them with their models, and only then, run it with `--update` and commit
+   `formal/transcription.txt`.
 7. Run the C++ tests with `-DSIMDUTF_SANITIZE=ON` on the kernels you changed.
 
 Do not use `sorry` or add axioms. If you cannot update the proof, say so in the
@@ -87,6 +97,7 @@ older version of the file: the current code is not covered (README, section 6).
 `formal/linear_time` has a Lean proof that the `_safe` functions (base64, atomic base64, Latin-1 to
 UTF-8, UTF-16 to UTF-8 with and without replacement) take linear time for every input. Lean does not
 read the C++: `lake build` still passes when the C++ changes, so the model must be updated by hand.
+`formal/check_transcription.py` reports the changes of these functions too.
 
 If you modify one of these functions, compare it with its model and check the proof again:
 

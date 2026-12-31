@@ -31,12 +31,18 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.normpath(os.path.join(HERE, '..', '..'))
 LEAN = os.path.join(HERE, 'SafetyMargins')
 
+
+def relative(path, top):
+    """`path` from `top`, with `/` on every system."""
+    return os.path.relpath(path, top).replace(os.sep, '/')
+
+
 BY_NAME = {}
 for d in ('src', 'include'):
     for p in glob.glob(os.path.join(ROOT, d, '**', '*'), recursive=True):
         if os.path.isfile(p):
             BY_NAME.setdefault(os.path.basename(p), []).append(
-                os.path.relpath(p, ROOT))
+                relative(p, ROOT))
 
 ARCH = {'Arm64': 'arm64', 'Haswell': 'haswell', 'Icelake': 'icelake',
         'Lasx': 'lasx', 'Lsx': 'lsx', 'Ppc64': 'ppc64', 'Rvv': 'rvv',
@@ -120,7 +126,7 @@ def citations(skip=()):
     for f in files:
         if os.path.basename(f) in skip:
             continue
-        txt = open(f).read()
+        txt = open(f, encoding='utf-8').read()
         cur = None
         for a, b in comments(txt):
             seg = txt[a:b]
@@ -151,7 +157,7 @@ def citations(skip=()):
                 loop = bool(COND.match(after) or LOOP_BEFORE.search(before)
                             or TEST_BEFORE.search(quoted)
                             or re.match(r'^[\s(]*`(?:while|for)\b', after))
-                yield dict(lean=os.path.relpath(f, HERE),
+                yield dict(lean=relative(f, HERE),
                            line=txt.count('\n', 0, a + pos) + 1,
                            file=cur, lo=lo, hi=hi, loop=loop)
 
@@ -160,10 +166,12 @@ def read_lines(path, rev):
     """Lines of `path` in the working tree, or at commit `rev`."""
     if rev:
         r = subprocess.run(['git', '-C', ROOT, 'show', rev + ':' + path],
-                           capture_output=True, text=True)
+                           capture_output=True, encoding='utf-8')
         return r.stdout.splitlines() if r.returncode == 0 else None
     full = os.path.join(ROOT, path)
-    return open(full).read().splitlines() if os.path.exists(full) else None
+    if not os.path.exists(full):
+        return None
+    return open(full, encoding='utf-8').read().splitlines()
 
 
 def main():

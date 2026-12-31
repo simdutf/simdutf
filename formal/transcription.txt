@@ -1,0 +1,3619 @@
+# Written by check_transcription.py --update.
+
+include/simdutf/base64_implementation.h
+  5c5f15796b78dca9 SIMDUTF_BASE64_IMPLEMENTATION_H
+  1c6d3ef5c103b550 base64_safe_decode_window
+  11c8e2d39aaa7c12 base64_safe_repeat_fast_path
+  91d22e612b7af150 base64_to_binary_safe_impl
+
+include/simdutf/base64_tables.h
+  6de4da2430385e81 BitsSetTable256mul2
+  d213e7dcc5857ced d0
+  09be2acd42838573 d1
+  d76c102ac406905d d2
+  e0894ff25a4e8c19 d3
+  55aeb597c3f45ca6 e0
+  1cd9d00738cecc66 e1
+  46d2d39faa1e01a6 e2
+  8810a079a392ef12 pshufb_combine_table
+  59076ce9164c46ae thintable_epi8
+  71ce0b08e2aa72ef to_base64_default_or_url_value
+  f2b775b8346610df to_base64_url_value
+  2bfb9211c5a080c6 to_base64_value
+
+include/simdutf/common_defs.h
+  cd60301a609d11aa SIMDUTF_DISABLE_DEPRECATED_WARNING
+  eaed1c8f4333ce7f SIMDUTF_DISABLE_GCC_WARNING
+  0017b86d89d08d5f SIMDUTF_DISABLE_VS_WARNING
+  ded34256ebbfff9f SIMDUTF_DLLIMPORTEXPORT
+  1f0af26bfa08e7f9 SIMDUTF_POP_DISABLE_WARNINGS
+  8237d9bb194b927c SIMDUTF_PRAGMA
+  7b65ed8176e0d51d SIMDUTF_PUSH_DISABLE_WARNINGS
+  7e033c9d4ad9d5ff simdutf_always_inline
+  a76387c03aaf77b0 simdutf_constexpr23
+  009c24594d8c182e simdutf_indeterminate
+  7b6c481cb8bc7ae1 simdutf_likely
+  2eeefef3213d6064 simdutf_log_assert
+  f4b2688c4e9e9f86 simdutf_never_inline
+  ef563cba28dcc0ea simdutf_really_inline
+  96a030e8fd3d928f simdutf_unlikely
+  5b3a3b675f9c0ec2 simdutf_unused
+  38434d7f36e2175c simdutf_warn_unused
+
+include/simdutf/compiler_check.h
+  aeae62c8b954766a SIMDUTF_CPLUSPLUS
+  6f7aeececf8f1672 SIMDUTF_CPLUSPLUS17
+  d7341037aa48f668 SIMDUTF_CPLUSPLUS20
+  8df6ff483881631a SIMDUTF_CPLUSPLUS23
+
+include/simdutf/constexpr_ptr.h
+  38fb9cae0a623c01 constexpr_cast_ptr
+  9ac67eaaf51333dd constexpr_cast_writeptr
+  14504da1b388262b constexpr_ptr
+  62ead5a27771dc3e constexpr_write_ptr
+  e3185ead9f64c90b constexpr_write_ptr_proxy
+  28313684b1542fc8 operator*
+  0a90890a62655ae1 operator+
+  ba8a56bfeb2b6751 operator++
+  561fe0ab27e812c1 operator+=
+  8222d3e43abbe750 operator-
+  406eee95c3c3af3d operator--
+  ff604eea3c55c66f operator-=
+  51e752f55c4cefba operator[
+  8c6668e53ff7587f operatorconst
+
+include/simdutf/encoding_types.h
+  0181e174ca09cac7 endianness
+  7dea896ccc9cc278 match_system
+
+include/simdutf/error.h
+  af56aa20b00a4596 error_code
+  8832233d151d10cb full_result
+  44c31f78e0c2ad96 is_err
+  32f9a2454af289f3 is_ok
+  31283fc025f8e448 max_errors
+  120b83347b1c1d59 operatorresult
+  60b06dd007b0ec66 result
+  a7aa3bbefd429a1c utf16_length
+  7d1ab7ac0c296c3d utf8_result
+  eb62311ff4f1faa0 utf8_to_utf16_result
+
+include/simdutf/implementation.h
+  599cd6a050e796a6 SIMDUTF_FEATURE_ASCII
+  d97bd969e53f1844 SIMDUTF_FEATURE_BASE64
+  eafc96875cdf4d70 SIMDUTF_FEATURE_DETECT_ENCODING
+  8db01566c3f9f132 SIMDUTF_FEATURE_LATIN1
+  f5a3b663bc4d83f0 SIMDUTF_FEATURE_UTF16
+  2d0ec306672bcbf7 SIMDUTF_FEATURE_UTF32
+  b905ef28dc23a7a7 SIMDUTF_FEATURE_UTF8
+  4154b779e6f3a88c SIMDUTF_NEED_TRAILING_ZEROES
+  f8c996d9f9c17bed atomic_ptr
+  13e0c8d96ffeb454 available_implementation_list
+  d28ac2c5380582be base64_ignorable
+  f743d47011f650d0 base64_length_from_binary
+  926093e1e35aee39 base64_reverse_padding
+  30ef51aa86aadbfe base64_to_binary_details
+  f08dc4fc77bbdf90 base64_to_binary_safe
+  5c8cc52d9e5fe6b5 byte_like
+  d48e206e3a791b33 change_endianness_utf16
+  0a0adce4e06e8e38 convert_latin1_to_utf16be
+  9d5b6ccdaed7eead convert_latin1_to_utf16le
+  14c95dc4c0f08d3f convert_latin1_to_utf32
+  f0079560e36e5189 convert_latin1_to_utf8
+  6815087a2b73429e convert_latin1_to_utf8_safe
+  d78bdd83b1bb6ca5 convert_latin1_to_utf8_safe_with_details
+  1a86c5f69a8bf614 convert_utf16_to_utf32
+  b214d95e2014462e convert_utf16_to_utf8
+  14c3a726df97413a convert_utf16_to_utf8_safe
+  c9f745194b2b0832 convert_utf16_to_utf8_safe_with_details
+  a7d419bc59043d90 convert_utf16_to_utf8_with_errors
+  83abd944ff56c198 convert_utf16_to_utf8_with_replacement
+  03213cc40cf2b91f convert_utf16_to_utf8_with_replacement_safe
+  14384a65af5bed97 convert_utf16be_to_latin1
+  e1d654fb3334cbee convert_utf16be_to_latin1_with_errors
+  750bda9c61789a38 convert_utf16be_to_utf32
+  f3d005ee3dbfd50f convert_utf16be_to_utf32_with_errors
+  a811bf4a0a5bcac6 convert_utf16be_to_utf8
+  abeded64e442675c convert_utf16be_to_utf8_with_errors
+  6e5bf38fe60f3a13 convert_utf16be_to_utf8_with_replacement
+  4dea45f004a52dff convert_utf16le_to_latin1
+  9fee3c585aba0e8f convert_utf16le_to_latin1_with_errors
+  63652ac7fbbe3d2d convert_utf16le_to_utf32
+  0a2b08e52aeffa5d convert_utf16le_to_utf32_with_errors
+  f270071bf7dca297 convert_utf16le_to_utf8
+  7716a86c5f987758 convert_utf16le_to_utf8_with_errors
+  0c3c95a27620e91d convert_utf16le_to_utf8_with_replacement
+  73d1f5e6c931ea75 convert_utf32_to_latin1
+  3fc652ae38578aa0 convert_utf32_to_latin1_with_errors
+  812dc21b1e500720 convert_utf32_to_utf16be
+  0aabcc17095d0359 convert_utf32_to_utf16be_with_errors
+  5225708b6be59e68 convert_utf32_to_utf16le
+  60d55eb1200d6afe convert_utf32_to_utf16le_with_errors
+  d460e603b2bbff23 convert_utf32_to_utf8
+  31014e40eaee7642 convert_utf32_to_utf8_with_errors
+  69ccd69f168aa5af convert_utf8_to_latin1
+  dcec27ffb49454a3 convert_utf8_to_latin1_with_errors
+  e9fe0c2e76261cb8 convert_utf8_to_utf16_with_replacement
+  ce68532250869194 convert_utf8_to_utf16be
+  b2f5d38256117265 convert_utf8_to_utf16be_with_errors
+  a5ee5efc4669a389 convert_utf8_to_utf16be_with_replacement
+  c8191f209eb2f7c1 convert_utf8_to_utf16le
+  832520a1bf6b956b convert_utf8_to_utf16le_with_errors
+  d08e1cbe5b037ad7 convert_utf8_to_utf16le_with_replacement
+  84928b5287616529 convert_utf8_to_utf32
+  0a71c736e015dfe5 convert_utf8_to_utf32_with_errors
+  1d6c875bee9c13db convert_valid_utf16be_to_latin1
+  9d91c966af4142ca convert_valid_utf16be_to_utf32
+  5f5f062456a396fa convert_valid_utf16be_to_utf8
+  f74d91b6dbed71a4 convert_valid_utf16le_to_latin1
+  ab203860804f888f convert_valid_utf16le_to_utf32
+  2d1281a054ec8f0f convert_valid_utf16le_to_utf8
+  3b0cb21babc127b8 convert_valid_utf32_to_latin1
+  be105ef05fbf0c4e convert_valid_utf32_to_utf16be
+  d4c6d86c3ad51c70 convert_valid_utf32_to_utf16le
+  ef1fd9303efe346a convert_valid_utf32_to_utf8
+  3961aa778149758a convert_valid_utf8_to_latin1
+  bb5f4a6346e08b24 convert_valid_utf8_to_utf16be
+  72c1229782d05299 convert_valid_utf8_to_utf16le
+  ad2c7f14cd9a91a3 convert_valid_utf8_to_utf32
+  31393dea08257707 count_utf16be
+  467d73f4ddc26c9a count_utf16le
+  5c8edca84086d1e9 count_utf8
+  7338e0f5929b396d description
+  b72082874d1a6da5 find
+  154aa748666c3ecd implementation
+  96e60feae4831d5c index_assignable_from_char
+  712f2a2447c48a4c indexes_into_byte_like
+  8bfd78aee92411cd indexes_into_uint32
+  57c4fa452750861f indexes_into_utf16
+  503788d472b431c4 indexes_into_utf32
+  928aeaad09fe25e8 input_span_of_byte_like
+  450c6846a5ff8ba0 is_byte_like
+  a114afa6fb311355 is_mutable
+  f273bdd91dfbc600 is_partial
+  eb35e7ef0293202d is_pointer
+  186bc0b7352c1f06 latin1_length_from_utf16
+  8eeecd33a53e9504 latin1_length_from_utf32
+  da83b717b28406c0 latin1_length_from_utf8
+  268722c7ccc1b686 min
+  871628b40a6c3d08 name
+  45486b0844992398 operator*
+  e72a7fc23cb41984 operator->
+  e65c8f69ee098dc7 operatorT
+  a94a4cb1deda929c operator[
+  834fe8cfeb6c84bc operatorconst
+  bbe53f8998565c6c output_span_of_byte_like
+  5458f8eefd5f7387 required_instruction_sets
+  ece636953e542469 size
+  0eb15e02c8994812 to_well_formed_utf16
+  252995d87583831c to_well_formed_utf16be
+  a85355b60a940d4e to_well_formed_utf16le
+  643902b5da640b34 uint64_t
+  251194fca9ebbb3e utf16_length_from_latin1
+  e3598c27d60b35e9 utf16_length_from_utf32
+  3ffb671c9c85198f utf16_length_from_utf8
+  8d84db14fc76de0d utf16_length_from_utf8_with_replacement
+  0b78f7d3adc88f02 utf32_length_from_latin1
+  9e08ba722d306793 utf32_length_from_utf16
+  0a36d953fc777e5b utf32_length_from_utf16be
+  a5199c67777e1a33 utf32_length_from_utf16le
+  4ec543d2ec0d90f6 utf32_length_from_utf8
+  bda258a2cc944c0c utf8_length_from_latin1
+  1e1aec7fbafb4c52 utf8_length_from_utf16
+  84ff9a8c29e74f25 utf8_length_from_utf16_with_replacement
+  1e9123da54b83e82 utf8_length_from_utf16be
+  cfcd50af9074853d utf8_length_from_utf16be_with_replacement
+  6f91c505dcbc8b22 utf8_length_from_utf16le
+  ece4a0fca0557136 utf8_length_from_utf16le_with_replacement
+  cd614549b0e34abe utf8_length_from_utf32
+  e95b82e6a2e8ab5b validate_ascii
+  7151d6279cca9ac0 validate_ascii_with_errors
+  0ea1e541366283d3 validate_utf16_as_ascii
+  470560279106f3e7 validate_utf16_with_errors
+  af8b5e66aac58a75 validate_utf16be
+  fb72ec994e75ba2a validate_utf16be_as_ascii
+  ebc356c764087f58 validate_utf16be_with_errors
+  ea1979b2c6a09237 validate_utf16le
+  c7c53c9cb7a661bd validate_utf16le_as_ascii
+  a41ba29bc902169b validate_utf16le_with_errors
+  63e4e7707f760c9b validate_utf32
+  9209cf502130327d validate_utf32_with_errors
+  386f829405d82fca validate_utf8
+  3647e75686500f7d validate_utf8_with_counts
+  9add0f104c8e1775 with_char_input
+  1ae5db16cd215336 with_char_output
+
+include/simdutf/internal/isadetection.h
+  c83aa0bf029e0f01 AT_HWCAP2
+  88b4c16d63f826d4 HWCAP2_SVE2
+  c8a10367ad46e3fa HWCAP_SVE
+  3f2910004bcd18fa PF_ARM_SVE2_INSTRUCTIONS_AVAILABLE
+  4c54967c40c698d8 PF_ARM_SVE_INSTRUCTIONS_AVAILABLE
+  8ca8228a258758c4 SIMDUTF_RISCV_HWPROBE_EXT_ZVBB
+  f138a82abd425510 SIMDUTF_RISCV_HWPROBE_IMA_V
+  ccb91b2073d61406 SIMDUTF_RISCV_HWPROBE_KEY_IMA_EXT_0
+  c5a02f6eedeb0946 avx2
+  f59fe79a93fe1e1f avx256_saved
+  1a260120d6fb806c avx512_saved
+  dd3d1b57139b544d avx512bw
+  ba7c9293894e2270 avx512cd
+  36a6c78ee9b75d18 avx512dq
+  e3d19e6674ad9bdb avx512f
+  ae6c309e56915d94 avx512vbmi
+  2b24569e12064251 avx512vbmi2
+  7d89f468abb46180 avx512vl
+  85586201c0293f4a avx512vpopcnt
+  29da799938e8c78e bmi1
+  21b106f5960df036 bmi2
+  6eb034a3a68f0bbe cpuid
+  80a957eea775e498 detect_supported_architectures
+  0bb85be1539c38fd instruction_set
+  9695074f4eae8b0b osxsave
+  a9b71a4237cdde30 pclmulqdq
+  42956903d19e2661 simdutf_riscv_hwprobe
+  814aed4b98ec965b sse42
+  06d1be51c01f25d7 xgetbv
+
+include/simdutf/portability.h
+  730445463e30f21e SIMDUTF_ATOMIC_REF
+  f0cd83da2c77d3fd SIMDUTF_CLANG_VISUAL_STUDIO
+  7d706efc08bf818b SIMDUTF_GCC10
+  21040159ccedba2f SIMDUTF_GCC11ORMORE
+  4b977b60b42ca056 SIMDUTF_GCC9OROLDER
+  9b828f621355b6c3 SIMDUTF_HAS_RVV_INTRINSICS
+  ccbc853df84f0d76 SIMDUTF_HAS_ZVBB_INTRINSICS
+  ab00336cae4e137c SIMDUTF_IMPLEMENTATION_LASX
+  089cd65db3edc44e SIMDUTF_IS_ARM64
+  b4d6a96e806083a3 SIMDUTF_IS_BIG_ENDIAN
+  861c8e7d375c2201 SIMDUTF_IS_LASX
+  19956b7aea2aa58e SIMDUTF_IS_LSX
+  c6ef1049a571bcc1 SIMDUTF_IS_PPC64
+  b4a034023d097b5f SIMDUTF_IS_RISCV64
+  bdfd559de13a78eb SIMDUTF_IS_RVV
+  999e861b7a1892f9 SIMDUTF_IS_X86_64
+  ed867e3f741b855d SIMDUTF_IS_ZVBB
+  29d26ae110153e95 SIMDUTF_REGULAR_VISUAL_STUDIO
+  84993c47cfa09776 SIMDUTF_SPAN
+  518c36af1ff78183 SIMDUTF_SPAN_DISABLED
+  e43f3feabdec3a4c SIMDUTF_STRINGIFY
+  3c9a10b63ee9ba7a SIMDUTF_STRINGIFY_IMPLEMENTATION_
+  3bdb05cf298163d4 SIMDUTF_TARGET_REGION
+  2f44f204a4de06e0 SIMDUTF_UNTARGET_REGION
+  248c64d99e835313 SIMDUTF_VISUAL_STUDIO
+
+include/simdutf/scalar/ascii.h
+  0bff35e47e7b3108 validate
+  62831df496393a5f validate_with_errors
+
+include/simdutf/scalar/atomic_util.h
+  d2d30f1c547d2039 memcpy_atomic_write
+
+include/simdutf/scalar/base64.h
+  5f4dd18c54cbaefe base64_length_from_binary
+  537069a0c3bc7ac5 base64_tail_decode
+  3a42267ec68ff9cc base64_tail_decode_impl
+  2ca6df52f90cc532 base64_tail_decode_safe
+  b6d5e85780cac42c base64_to_binary_details_impl
+  4b892e278fcec62a base64_to_binary_details_safe_impl
+  0e2e311029ab1d38 base64_to_binary_details_safe_long_tail
+  73fbd04e40cf487e base64_to_binary_details_safe_reduced
+  56dba898624b97ed base64_to_binary_details_safe_windows
+  352024035eff7af7 decode_quanta_before_error
+  c8ec03c2124d4cc0 find_end
+  8e94eea0bc44e6f5 is_eight_byte
+  51f8fa1298b3704d is_ignorable
+  e3f2419cae3b2b8e patch_tail_result
+  cfc1eb993812300d reduced_input
+
+include/simdutf/scalar/latin1.h
+  ad8e02a3c93087f4 utf8_length_from_latin1
+
+include/simdutf/scalar/latin1_to_utf16/latin1_to_utf16.h
+  27448ed902dc4437 convert
+  8462a7a915ad4555 convert_tail
+  25766cadaec5784c convert_with_errors
+  dd02df0c855a39ad widen_eight
+  93329fc51da68079 widen_four
+
+include/simdutf/scalar/latin1_to_utf32/latin1_to_utf32.h
+  ea875b97952bcc9a convert
+  ebc71b8e3c2cef4a convert_tail
+  36b9bb4bf588c502 widen_eight
+  dadb1f2aae32487b widen_two
+
+include/simdutf/scalar/latin1_to_utf8/latin1_to_utf8.h
+  e37d643989cadfaa convert
+  83344641e244b25f convert_safe
+  495b3f56042f4b72 convert_safe_constexpr
+  226ffc072d5f05a4 convert_safe_with_details
+  3bbbdd566a501873 convert_safe_with_details_constexpr
+  5e7fc171e127dd0c convert_tail
+  aa1132ebdc121cfd utf8_length_from_latin1
+
+include/simdutf/scalar/swap_bytes.h
+  629e92cd6fdaee4e swap_if_needed
+  aee3a902233d65cd u16_swap_bytes
+  deeb2c635af405fb u32_swap_bytes
+
+include/simdutf/scalar/utf16.h
+  74811624f3cbe82c change_endianness_utf16
+  9c99367f449a468a count_code_points
+  1ce51e46fc580289 high_surrogate
+  b32521df2f59a5b9 is_ascii_swar
+  fb4fc4cfafd8d758 is_high_surrogate
+  bfa1273c8c13dc2f is_low_surrogate
+  a636181a5db47055 replacement
+  a222bcf24b1d5263 surrogate_mask_4
+  bfbbdcad086bf51c to_well_formed_utf16
+  8e02b7d8968b25db utf32_length_from_utf16
+  213df4f1a5db2ae0 utf8_length_from_utf16
+  6601b2296b4808b9 utf8_length_from_utf16_with_replacement
+  37a511956bff35df valid_prefix
+  2278d31b39524d29 validate
+  023a3794a2cd4823 validate_as_ascii
+  e90400dca13321c1 validate_with_errors
+
+include/simdutf/scalar/utf16_to_latin1/utf16_to_latin1.h
+  59edf84c765d698a convert
+  cae94ed1086aad00 convert_with_errors
+
+include/simdutf/scalar/utf16_to_latin1/valid_utf16_to_latin1.h
+  e041f9cb37e5ffc7 convert_valid
+  c4222a4026b6dbd7 convert_valid_impl
+
+include/simdutf/scalar/utf16_to_utf32/utf16_to_utf32.h
+  cc840c1f6103f2fb convert
+  c34b8ca9a894a7a7 convert_with_errors
+
+include/simdutf/scalar/utf16_to_utf32/valid_utf16_to_utf32.h
+  346de2e8290f7924 convert_valid
+
+include/simdutf/scalar/utf16_to_utf8/utf16_to_utf8.h
+  42c8b0800b387f7b convert
+  0b6adf1c26037040 convert_with_errors
+  010ce2850c0a9901 convert_with_replacement
+  5793f994f4645612 convert_with_replacement_safe
+
+include/simdutf/scalar/utf16_to_utf8/valid_utf16_to_utf8.h
+  0a19430e2ed09839 convert_valid
+
+include/simdutf/scalar/utf32.h
+  059b7a304cf4e71f utf16_length_from_utf32
+  eaf2efc92163e8ca utf8_length_from_utf32
+  6e4cd82873212fb2 validate
+  8aeb496740bfcfc6 validate_with_errors
+
+include/simdutf/scalar/utf32_to_latin1/utf32_to_latin1.h
+  9c04f00b3102f81b convert
+  af0e4c9855ebc484 convert_with_errors
+
+include/simdutf/scalar/utf32_to_latin1/valid_utf32_to_latin1.h
+  75f6cdc33eb1a31b convert_valid
+
+include/simdutf/scalar/utf32_to_utf16/utf32_to_utf16.h
+  000b0d01e6184c58 convert
+  53204f1c222c64d2 convert_with_errors
+
+include/simdutf/scalar/utf32_to_utf16/valid_utf32_to_utf16.h
+  6142d7ddab969c5e convert_valid
+
+include/simdutf/scalar/utf32_to_utf8/utf32_to_utf8.h
+  472cba35bdbbdcfb convert
+  896cb5a62599860c convert_with_errors
+
+include/simdutf/scalar/utf32_to_utf8/valid_utf32_to_utf8.h
+  3a54467b41a7c8cd convert_valid
+
+include/simdutf/scalar/utf8.h
+  e5149591f9a994f4 count_code_points
+  f3063664d3c43ee7 rewind_and_validate_with_counts
+  2abf9b2a3bfac138 rewind_and_validate_with_errors
+  e32454fd9cbd01c8 utf16_length_from_utf8
+  02c6c436812fb056 validate
+  f0936296249dd039 validate_with_counts
+  246fb0be4981cead validate_with_errors
+
+include/simdutf/scalar/utf8_to_latin1/utf8_to_latin1.h
+  6bdf2673b4dcd6d2 convert
+  ed6c5bfd829563ff convert_with_errors
+  b979e23433a27866 rewind_and_convert_with_errors
+
+include/simdutf/scalar/utf8_to_latin1/valid_utf8_to_latin1.h
+  afb7a4c20c90519d convert_valid
+
+include/simdutf/scalar/utf8_to_utf16/utf8_to_utf16.h
+  455575a52ce86155 convert
+  8e36c04a36e4a4d6 convert_with_errors
+  e9c4bac5d5c9e581 rewind_and_convert_with_errors
+
+include/simdutf/scalar/utf8_to_utf16/utf8_to_utf16_with_replacement.h
+  1ae823675c8667d0 convert_with_replacement
+  dc7b3b26346ee01a count_with_replacement
+  e72ac838f7ada17e maximal_subpart
+  b7d5e620505393cd operator*
+  b64ad440f2a166e0 operator+
+  5ec28b383f3ac794 operator[
+  35591f4478707771 transcode_with_replacement
+  c453454f64cd0f00 utf16_length_from_utf8_with_replacement
+  6a08c1d2806c15a3 utf8_byte_pointer
+
+include/simdutf/scalar/utf8_to_utf16/valid_utf8_to_utf16.h
+  89160c59b6c90f40 convert_valid
+
+include/simdutf/scalar/utf8_to_utf32/utf8_to_utf32.h
+  ed52fe444caff976 convert
+  8c92cab9a52a835d convert_with_errors
+  500f4c3c5a7770fc rewind_and_convert_with_errors
+
+include/simdutf/scalar/utf8_to_utf32/valid_utf8_to_utf32.h
+  9323681ff080b470 convert_valid
+
+include/simdutf_c.h
+  844fa74acbb8853c char16_t
+  6b319026168bced2 char32_t
+
+src/arm64/arm_base64.cpp
+  3e359f0cea1fb561 base64_decode_block
+  58b5cc736120e5cb block64
+  19bfd463d06a0acd compress
+  4b0b57c4085a02d8 compress_block
+  0eada2b4d320fbbd compress_block_single
+  d59f1746b8d8978b compress_decode_base64
+  66d25f8e23fa152e copy_block
+  f8b31c0a7dabc2ea decode_fixed_lines
+  10d85b7e3776b7de decode_fixed_lines_impl
+  804e922c75826fb7 early_line_break
+  c6afc11b2afed655 equal_sign_mask
+  ca563ccee969edc1 gap_mask
+  38043203a5787968 is_power_of_two
+  8319851e7b21e344 line_gap_masks
+  c8e98f3b6eaee1a9 load_block
+  4733ba2c2a74bb6f load_satured
+  96829bd9df8b7db4 to_base64_mask
+
+src/arm64/arm_convert_latin1_to_utf16.cpp
+  c363ca521740625c arm_convert_latin1_to_utf16
+
+src/arm64/arm_convert_latin1_to_utf32.cpp
+  4b8324795a515fda arm_convert_latin1_to_utf32
+
+src/arm64/arm_convert_latin1_to_utf8.cpp
+  8503ed4d73c9d3ff arm_convert_latin1_to_utf8
+
+src/arm64/arm_convert_utf16_to_latin1.cpp
+  b8f783f49c24acdb arm_convert_utf16_to_latin1
+  d00ad91a908c3ce1 arm_convert_utf16_to_latin1_with_errors
+
+src/arm64/arm_convert_utf16_to_utf32.cpp
+  bfcc7a3856efb722 arm_convert_utf16_to_utf32
+  7ba0378593be72a9 arm_convert_utf16_to_utf32_with_errors
+
+src/arm64/arm_convert_utf16_to_utf8.cpp
+  2127b32d0dc1d3e0 arm64_add_extra_utf8_bytes
+  39bb24f1df71daef arm64_finish_utf8_length_with_replacement
+  0e16661b1fe1b352 arm64_keep_last
+  228755fe7050968e arm64_utf8_length_from_utf16_bytemask
+  84f942e38261e39c arm64_utf8_length_from_utf16_long
+  1cb8eb9f24a18729 arm64_utf8_length_from_utf16_with_replacement
+  816c1e9e42108dae arm64_utf8_length_from_utf16_with_replacement_ends
+  4b81a69eb9c16ee1 arm_convert_utf16_to_utf8
+  2422e7b45b8b38a2 arm_convert_utf16_to_utf8_with_errors
+  9290a734d65d3a62 simdutf_vec
+
+src/arm64/arm_convert_utf32_to_latin1.cpp
+  71e601d267f0219c arm_convert_utf32_to_latin1
+  aef3a72a2faa0797 arm_convert_utf32_to_latin1_with_errors
+
+src/arm64/arm_convert_utf32_to_utf16.cpp
+  7931ff6f93c067de arm_convert_utf32_to_utf16
+  9bc506793ad66e73 arm_convert_utf32_to_utf16_with_errors
+  4a812d547d98f5c5 expansion_result_t
+  2f0d68c6d518f4e7 fast_invalid_utf32
+  db51017bca9df5b6 invalid_utf32
+  2a9c9c01e459c106 neon_expand_surrogate
+
+src/arm64/arm_convert_utf32_to_utf8.cpp
+  fa7f749c3bbce9fc arm_convert_ascii_utf32_to_utf8
+  aa67ac48580bc5ba arm_convert_utf32_to_utf8
+  5c11cb1162dee136 arm_convert_utf32_to_utf8_any_length
+  1d14704c8f377c51 arm_convert_utf32_to_utf8_bmp
+  571f508fd196f918 arm_convert_utf32_to_utf8_bmp_with_errors
+  7069dfac6a360d53 arm_convert_utf32_to_utf8_with_errors
+  91859adfe5a728c7 arm_expand_utf32_to_utf8
+  70f31723b3e4e74a arm_pack_utf32_to_utf8
+  9290a734d65d3a62 simdutf_vec
+
+src/arm64/arm_convert_utf8_to_latin1.cpp
+  d2752340d24c3b0c convert_1_2_byte_utf8_to_latin1_16
+
+src/arm64/arm_convert_utf8_to_utf16.cpp
+  a3743df8824cb266 convert_1_2_byte_utf8_to_utf16_16
+  d3107dc7e61c2af9 convert_masked_utf8_to_utf16
+
+src/arm64/arm_convert_utf8_to_utf32.cpp
+  0dfaab8760cd98b5 convert_masked_utf8_to_utf32
+
+src/arm64/arm_detect_encodings.cpp
+  e001134e27d3be29 check
+  f8d08f87442b2732 check_ascii
+  a6c8f5e9264b0fbb errors
+
+src/arm64/arm_find.cpp
+  ad4d6ec38fd70fa1 util_find
+
+src/arm64/arm_utf16_length_from_utf8.cpp
+  dc45a5b015291f84 arm64_utf16_length_from_utf8
+
+src/arm64/arm_utf16fix.cpp
+  2db2cd4b62297ed6 get_mask
+  6941fe30b8ce9130 utf16fix_block
+  7e8acc44ce81ff4b utf16fix_block64
+  8b3eb3d5733d4adc utf16fix_copy_16
+  026e8a0e610a0be0 utf16fix_copy_long
+  dd1678c08d4e6e45 utf16fix_copy_pairs
+  0fe386f78eb25d32 utf16fix_high_bytes
+  f7f52c3959553ad9 utf16fix_in_place_long
+  26e1beda0e61f900 utf16fix_lead_before
+  2d2e4fa7d2b59712 utf16fix_neon_64bits
+  91e6a9dddd02f407 utf16fix_repair
+  4fb9b7dac1c55e17 utf16fix_repair_rest
+  1bec2d35689eb512 utf16fix_replacement_bytes
+  06b087a3648e0cc9 utf16fix_rest
+  bd1a0419d23ace3b utf16fix_status
+  e8f08baf5a2cde72 utf16fix_store_16
+  1c550a32295f5c54 veq_non_zero
+
+src/arm64/arm_utf8_vector_ops.h
+  60a414b1b9c01ec5 align
+  36c6871463452f89 all_below
+  727519c09b7a682f any
+  b89730ff42b41f77 arm_utf8_errors
+  26c215693c09d403 arm_utf8_load_tables
+  2bdcf9d841d06e46 arm_utf8_tables
+  de3f99144f3fceb1 bit_or
+  0b254f3e0c1e1cd8 bit_xor
+  9dd18a1e8054eda2 equal
+  a21d05f25dd22cde errors
+  b43c89484529cde1 first_errors
+  3d4543235d120b3d first_run
+  f7bf40d09259afb2 incomplete
+  f92b7daaa2bdc918 load
+  f25ad118c67f0167 load_tables
+  1b3be00f4603ae87 max
+  6a79b0cd1db314a1 max_run
+  57b737af170161a5 max_single_pass
+  4747142a79d69b60 min
+  91eb9ba81745dc0b min_length
+  a4cf1716fab91a28 saturating_add_signed
+  a24977918bf4d0a7 saturating_sub
+  e16832990991bf63 shift_in_zeros
+  c967d5160f496d86 splat
+  806ac562fb994889 streak_to_run
+  dcce08e6a96e78b9 tables
+  814dd4d37bb956ef utf8_vector_ops
+  d6ba3f9b5ee4aec6 vec
+  4f131188d2abe737 vectors_per_block
+
+src/arm64/arm_validate_utf16.cpp
+  4869211786dbc5f5 arm_utf16_add_mismatches
+  922bd2628e9d5b17 arm_utf16_all_paired
+  eac2f91d0db1154b arm_utf16_high_bytes
+  42f0284a427606f0 arm_utf16_no_surrogate_128
+  2ebc881460bfd32f arm_utf16_no_surrogate_64
+  f7db3618dc7186a0 arm_utf16_pair_errors_64
+  010deddd25aa72c0 arm_validate_utf16
+  3f448c36b39328e2 arm_validate_utf16_as_ascii
+  6fec9e36d2b3f6eb arm_validate_utf16_blocks
+  58dbf200a2125b1f arm_validate_utf16_last_64
+  98da7356928a5792 arm_validate_utf16_last_block
+  51108d0a27d40f50 arm_validate_utf16_with_errors
+
+src/arm64/arm_validate_utf32le.cpp
+  fefcb9bc588c10af arm_validate_utf32le
+  0b2c703a4a5bc600 arm_validate_utf32le_with_errors
+
+src/arm64/arm_validate_utf8_with_counts.cpp
+  3c3427a815cd614c accumulate
+  51dd8bdeb9225a7e accumulate_chunk
+  8e0b0891688ac6e3 arm_validate_long_with_counts
+  809f2d83b84c13a6 arm_validate_utf8_with_counts
+  0704688a29ade75b continuations
+  e9b85c416a0037f9 contv
+  5841844ba500022e four_byte
+  060b589a5c390379 n4v
+  b73a47d099de96cc neon_counter
+  d71f9922b3ce2d75 pending
+  efb5c8141200fdd1 reduce
+
+src/arm64/implementation.cpp
+  66f2d8e397397e30 base64_to_binary_details
+  a943241ffa1643b5 change_endianness_utf16
+  f0cc007120aae03b convert_latin1_to_utf16be
+  215faaf4cc9d8bb7 convert_latin1_to_utf16le
+  5ccbe0d4234cf7be convert_latin1_to_utf32
+  39fa6f4432e349c1 convert_latin1_to_utf8
+  beeac52cc0722f8a convert_utf16_to_utf8_with_details
+  4a70d236de1ebb05 convert_utf16be_to_latin1
+  352a5e8773cafd64 convert_utf16be_to_latin1_with_errors
+  578d37599b72457f convert_utf16be_to_utf32
+  9479fcec955a1b7e convert_utf16be_to_utf32_with_errors
+  0ec64a5c1162909c convert_utf16be_to_utf8
+  c00dd9a4bb5f5347 convert_utf16be_to_utf8_with_errors
+  5903df5b900f60d7 convert_utf16be_to_utf8_with_replacement
+  8e8e4e69f3520a48 convert_utf16le_to_latin1
+  27362d19011fca0a convert_utf16le_to_latin1_with_errors
+  bdee9877818e316e convert_utf16le_to_utf32
+  cd38569cd2782b5a convert_utf16le_to_utf32_with_errors
+  114101b61c7bd175 convert_utf16le_to_utf8
+  a26f316d81445078 convert_utf16le_to_utf8_with_errors
+  8bfe42d92bf240be convert_utf16le_to_utf8_with_replacement
+  944ba70615bdba31 convert_utf32_to_latin1
+  2cf2f00497bf2a79 convert_utf32_to_latin1_with_errors
+  8fe3d3155d076165 convert_utf32_to_utf16be
+  a138e5957e6a6e16 convert_utf32_to_utf16be_with_errors
+  433ac1a992a6a0a0 convert_utf32_to_utf16le
+  9e76cca0eff9ac12 convert_utf32_to_utf16le_with_errors
+  6af16cf9f5bf97e4 convert_utf32_to_utf8
+  ac6377148a4a0c60 convert_utf32_to_utf8_with_errors
+  d7aa8da16089be09 convert_utf8_1_to_2_byte_to_utf16
+  616fa0badd04b986 convert_utf8_2_byte_to_utf16
+  a5e4329db94a9434 convert_utf8_3_byte_to_utf16
+  1d87503978fa3590 convert_utf8_to_latin1
+  08124094370d6f8f convert_utf8_to_latin1_with_errors
+  471edaae0d3f5b26 convert_utf8_to_utf16be
+  6bcc342a96d043ae convert_utf8_to_utf16be_with_errors
+  e1ba10794b9c19c5 convert_utf8_to_utf16le
+  bb82c2892ac47206 convert_utf8_to_utf16le_with_errors
+  a75ad1531421eb72 convert_utf8_to_utf32
+  1d4ae6958732d71c convert_utf8_to_utf32_with_errors
+  e220a81ce9bea053 convert_valid_utf16be_to_latin1
+  59fcf80f5e6867e6 convert_valid_utf16be_to_utf32
+  885442beccc4d6a0 convert_valid_utf16be_to_utf8
+  6f471149d7859966 convert_valid_utf16le_to_latin1
+  2197de959e99367b convert_valid_utf16le_to_utf32
+  6fff4b50c8190dbc convert_valid_utf16le_to_utf8
+  030bd666edf8a95a convert_valid_utf32_to_latin1
+  9a521dcb7d63f5de convert_valid_utf32_to_utf16be
+  bdf713147c82645b convert_valid_utf32_to_utf16le
+  025c044fe2a129f5 convert_valid_utf32_to_utf8
+  f33cffb489cf42b1 convert_valid_utf8_to_latin1
+  5ccd74285b055c62 convert_valid_utf8_to_utf16be
+  eb087d1a9d9d3ddd convert_valid_utf8_to_utf16le
+  28255ba8379ec371 convert_valid_utf8_to_utf32
+  1e66178e837e8c4c count_utf16be
+  8bbc672ef06ea01a count_utf16le
+  aab1177ab29dfd8d count_utf8
+  403e3dff49162ff5 find
+  ccd9ec67abd89d06 is_ascii
+  44d32b10e21415d7 latin1_length_from_utf8
+  5b9b66652447b8d0 must_be_2_3_continuation
+  0a8340f146a27ef2 simd
+  d172f7a446c2ba2a to_well_formed_utf16be
+  c0729675118fabc7 to_well_formed_utf16le
+  514902ac8b1b1b60 utf16_length_from_utf32
+  c6c37dee9686ccd2 utf16_length_from_utf8
+  e7514449f1e4a2c0 utf32_length_from_utf16be
+  d0061f7723b1a4ed utf32_length_from_utf16le
+  92e9939108fb0b1a utf32_length_from_utf8
+  52a4712a0c32e8ba utf8_length_from_latin1
+  ae2e31b1dcb0d009 utf8_length_from_utf16be
+  3f0cc13c3abb4c2c utf8_length_from_utf16be_with_replacement
+  829f755fe42ed0ca utf8_length_from_utf16le
+  bf838d29094d0313 utf8_length_from_utf16le_with_replacement
+  a5f1ce5bfd31b558 utf8_length_from_utf32
+  2594f160c383d717 validate_ascii
+  003c9a644cf47d6b validate_ascii_with_errors
+  d4cfc56895efab24 validate_utf16be
+  6e5ab6658f23e99e validate_utf16be_as_ascii
+  f1635eb0ff1a31bc validate_utf16be_with_errors
+  b99e77ee2497747b validate_utf16le
+  400870203e617e1d validate_utf16le_as_ascii
+  86102ee6520878f2 validate_utf16le_with_errors
+  aa79417e2e0b18f9 validate_utf32
+  a7467d2766742e13 validate_utf32_with_errors
+  4a3d73069b7f1c58 validate_utf8
+  cab3fbdd4f9268b0 validate_utf8_with_counts
+
+src/fallback/implementation.cpp
+  027c117195f3ff00 base64_to_binary_details
+  d84fad6d3024ef3e change_endianness_utf16
+  9484054cf190b051 convert_latin1_to_utf16be
+  74a86e769c44be5d convert_latin1_to_utf16le
+  0205a1c6df12bbc4 convert_latin1_to_utf32
+  fc749de4ceb73af2 convert_latin1_to_utf8
+  f1a6d90c1d26f090 convert_utf16be_to_latin1
+  b8e93aba609c6343 convert_utf16be_to_latin1_with_errors
+  66b197e7d4e4bb1b convert_utf16be_to_utf32
+  2f48b602ff5d0da5 convert_utf16be_to_utf32_with_errors
+  03815689ebf809a6 convert_utf16be_to_utf8
+  86450b9e68c5d9c5 convert_utf16be_to_utf8_with_errors
+  76e860b8e595af77 convert_utf16be_to_utf8_with_replacement
+  3d5170b7b8721315 convert_utf16le_to_latin1
+  24ec3133b6caff74 convert_utf16le_to_latin1_with_errors
+  8709b9706757709c convert_utf16le_to_utf32
+  16625a0a17a5c439 convert_utf16le_to_utf32_with_errors
+  571f24563b0a450a convert_utf16le_to_utf8
+  cd5d576d7f5437cd convert_utf16le_to_utf8_with_errors
+  794b107146169d40 convert_utf16le_to_utf8_with_replacement
+  76c6c126b790236d convert_utf32_to_latin1
+  d460562292ab8129 convert_utf32_to_latin1_with_errors
+  43e6ad2f0fdbf054 convert_utf32_to_utf16be
+  67e74b4965fc6343 convert_utf32_to_utf16be_with_errors
+  1747f4fcfe0aecb8 convert_utf32_to_utf16le
+  ddb3148f739203d1 convert_utf32_to_utf16le_with_errors
+  fdd5f42d608d339c convert_utf32_to_utf8
+  a55ee400e12f88a7 convert_utf32_to_utf8_with_errors
+  b18b671005dfb438 convert_utf8_to_latin1
+  bba708fc4dfb0ca1 convert_utf8_to_latin1_with_errors
+  ad35a71ed1399dcd convert_utf8_to_utf16be
+  b5dec60076bb991d convert_utf8_to_utf16be_with_errors
+  20651fe972bb38cf convert_utf8_to_utf16le
+  a0faa05f67facdf6 convert_utf8_to_utf16le_with_errors
+  57ca13b643cd1df8 convert_utf8_to_utf32
+  28da0f8758fbe5f8 convert_utf8_to_utf32_with_errors
+  934ff36486cb684e convert_valid_utf16be_to_latin1
+  229ca1630cfcf8de convert_valid_utf16be_to_utf32
+  0864ff44c14ef9d2 convert_valid_utf16be_to_utf8
+  de814af06c2961f3 convert_valid_utf16le_to_latin1
+  4a3a2289c9e0fbd4 convert_valid_utf16le_to_utf32
+  da53ef793b8da0ca convert_valid_utf16le_to_utf8
+  74f495dcdc630d14 convert_valid_utf32_to_latin1
+  91f7f9cc72051f1b convert_valid_utf32_to_utf16be
+  dd92bd11a1873fd2 convert_valid_utf32_to_utf16le
+  fe2648949118787b convert_valid_utf32_to_utf8
+  7f6c0f5cc2451e15 convert_valid_utf8_to_latin1
+  3de69ccd1e020314 convert_valid_utf8_to_utf16be
+  5da85ad8ccafefe0 convert_valid_utf8_to_utf16le
+  18a748786696c3c4 convert_valid_utf8_to_utf32
+  6405c3fc17b6eadb count_utf16be
+  123b8c544c86ed16 count_utf16le
+  cfb36cf75a912f8b count_utf8
+  df6fcb5bb32577ad find
+  88b308223a36a746 latin1_length_from_utf8
+  1f5e168d74a75088 to_well_formed_utf16be
+  d525621945d5273e to_well_formed_utf16le
+  e135c4138b301270 utf16_length_from_utf32
+  599cb36a998ff570 utf16_length_from_utf8
+  c4567a2fc1d068ac utf32_length_from_utf16be
+  6245170d8ef80de8 utf32_length_from_utf16le
+  258634157325e209 utf32_length_from_utf8
+  33a97fb434cce64b utf8_length_from_latin1
+  00769bd13ac0c0c7 utf8_length_from_utf16be
+  da832e172584f981 utf8_length_from_utf16be_with_replacement
+  6b546a7aadd4fe6e utf8_length_from_utf16le
+  8dd459919f728ad5 utf8_length_from_utf16le_with_replacement
+  70980bd2a07def66 utf8_length_from_utf32
+  906e518315fb0852 validate_ascii
+  1e4f0e235f909344 validate_ascii_with_errors
+  416b86d957c44e97 validate_utf16be
+  72ccba85b64a9dc8 validate_utf16be_as_ascii
+  a18aaf5e713ac4f4 validate_utf16be_with_errors
+  894f4b35c9e9add5 validate_utf16le
+  e757a7a1fd3f2050 validate_utf16le_as_ascii
+  72371c44f4c019dd validate_utf16le_with_errors
+  d73ad2e9e9c4d487 validate_utf32
+  bb7a27e5bea7aefb validate_utf32_with_errors
+  27d84fcbff498a6d validate_utf8
+  6dc2111a8010557d validate_utf8_with_counts
+
+src/generic/aligned_split.h
+  6188d3c65b549309 all
+  19ba5301d1a1fc2b count_with_flag
+  b78d8ec99917e3b7 first_error
+  2aea663f4bdab208 head
+  ec811310baccafc2 min_bytes
+  5382cc38f0006400 out_of_line
+  49beef0e8eaefcd2 split_count_with_flag
+  e9940b84d3313f9f split_sum
+  5068b6c09a673381 sum
+  33e84d7c57f09167 transform
+  dba29f5b54a8f4df utf16_head
+  ae5c6312b672ecd0 utf8_head
+  422c0630198b8093 with_counts
+
+src/generic/ascii_validation.h
+  9727ce5f4c0a283b first_non_ascii
+  f40327387138b48b generic_validate_ascii
+  a89c33ec553919d8 generic_validate_ascii_with_errors
+  b07c0ffdfce7e694 load_bytes_as
+  dc4303c3aaf94d2e remainder_is_ascii
+  ba4aa77c4e3fe940 short_is_ascii
+  76c92f6b652050ad tail_is_ascii
+  9a1b997c2f34038f validate_ascii_short_with_errors
+
+src/generic/base64.h
+  aa7210226676d937 compress_decode_base64
+
+src/generic/base64_lines.h
+  ed20c9517a3d8d1d check_eol
+  b8459a46d71c4cab has_room
+  6b136a2ae9300ddc make_plan
+  4368895a3921506a max_cycle
+  f10de40f29547cbd max_group
+  5967a05fcb6bc375 plan
+  0bf0d802b317a493 progress
+  1492b02e2e8e601a step
+
+src/generic/buf_block_reader.h
+  4b2dfce8d776314a advance
+  2fdc1e53617fb97c block_index
+  5a14e4bdb87d622e buf_block_reader
+  54dd90b7b0fd96bf full_block
+  58629be7f68e87bf get_remainder
+  01dfa6bede6680eb has_full_block
+
+src/generic/detect_encodings.h
+  4e3b903d9a140553 check_block
+  63a7680580fadc33 copy_short
+
+src/generic/find.h
+  903d36d18ceecc38 find
+  2086d3b2261ffd58 find_impl
+  84c38c84108b9ffa find_matches
+  d77ac4055c25d5f8 find_short
+  71e7925d2c6c546c first_matching_lane
+  2d99469181270dc6 matching_lanes
+
+src/generic/utf16.h
+  5f45d2c901909304 count_code_points
+  38c5de76288eea5c utf32_length_from_utf16
+  f590c3db975a1ecb utf8_length_from_utf16
+
+src/generic/utf16/change_endianness.h
+  2caf497ea9abaec3 change_endianness_short
+  64a56803fa312298 change_endianness_utf16
+  67dbebf14635ba8f swap_bytes_of_each_unit
+
+src/generic/utf16/count_code_points_bytemask.h
+  2b97b3d8950fc6c1 count_code_points
+  0a8340f146a27ef2 simd
+
+src/generic/utf16/to_well_formed.h
+  a460ccce4f2b3307 to_well_formed
+  e869b7107f7b66e2 utf16fix_block
+
+src/generic/utf16/to_well_formed_blocks.h
+  d16da5b395c879c0 copy_blocks
+  2a7c96241d02f5a7 copy_if_no_surrogate
+  c27549bf8e324770 patch_block
+  045b485c0f659da0 patch_lone_surrogates
+  691fc97467041c9c repair_blocks
+  4c298ced35847c7b replace_lone_high_before
+  9b17414bfda24831 replace_lone_surrogates
+  e7346c8d3877f82b to_well_formed_blocks
+  3bf35308155fd821 to_well_formed_blocks_from
+  044d746f9f40e316 to_well_formed_min_size
+  25640387230fcd16 to_well_formed_surrogates_min_size
+
+src/generic/utf16/utf32_length_from_utf16.h
+  38c5de76288eea5c utf32_length_from_utf16
+
+src/generic/utf16/utf8_length_from_utf16.h
+  f590c3db975a1ecb utf8_length_from_utf16
+
+src/generic/utf16/utf8_length_from_utf16_bytemask.h
+  1b79f7bfbe8182e1 join_ends
+  1363f829774d825a keep_last
+  0a8340f146a27ef2 simd
+  27f290b08278aad8 utf8_length_from_utf16_bytemask
+  710547f793f15ee5 utf8_length_from_utf16_with_replacement
+  45cb6e191bbcb6a1 utf8_length_from_utf16_with_replacement_ends
+
+src/generic/utf16/validate_utf16_blocks.h
+  23cb8cc58300786e utf16_all_paired
+  06b6ebbe97b49cf6 utf16_all_paired_packed
+  949a20d2f871d79a utf16_block
+  390eb0260ca476c3 utf16_blocks_min_size
+  ada76f62c6b75331 utf16_copy_block
+  11d244a978bc2f41 utf16_high_bytes
+  8b6c5f5e358f347a utf16_no_surrogate
+  d8a323891091aae5 utf16_no_surrogate_in_2_blocks
+  31fe50e4e7d59430 utf16_no_surrogate_in_block
+  755eb33f9b45cd38 utf16_probe
+  47d896fb9f63bf5a utf16_probe_block
+  3a753d344f323d89 utf16_unpaired_in_block
+  b90a80d35fc8df56 validate_utf16_blocks
+  5a07225d7e5bd6a0 validate_utf16_blocks_from
+
+src/generic/utf16_to_utf8/utf16_to_utf8_with_replacement.h
+  9ece262992cb238d convert_with_replacement_short_or_via
+  dc269e342ba455bc convert_with_replacement_via
+
+src/generic/utf32.h
+  8aa47849191cc783 min
+  1de89f476ef6de4e utf8_length_from_utf32
+
+src/generic/utf32_short.h
+  1c1ec2cba2d5d120 all_at_most
+  4b9707fc033e99d4 all_utf16_units
+  18ed1e77639876c2 any_bits
+  f0b5faf00ea157f6 block
+  32e3fa706988eac1 bytes_at_most
+  fb32406d8694a3c3 lanes
+  a941507783b2d2cb narrow_ends_to_bytes
+  f45c8f914056bdef narrow_ends_to_words
+  bd3789f310717587 narrow_to_bytes
+  aff484c8a5962462 narrow_to_words
+  2de2e1833e3515d0 not_utf16_unit
+  99c7915e3a04dd69 overlapping
+  c987d21e712613f9 to_latin1
+  bb34074164426e61 to_utf16
+  ef7237d5cec6eaa2 to_utf8
+  1587c465040cd77f vector_u32
+  d3673734bfd0e4ac words
+
+src/generic/utf8.h
+  7acf281af9708d78 count_code_points
+  ae88d9242c471f5a count_code_points_bytemask
+  0a8340f146a27ef2 simd
+  17fa6e753dd626d2 utf16_length_from_utf8
+
+src/generic/utf8/load_tail.h
+  b8f5737e8dc5f560 load_tail
+  0a8340f146a27ef2 simd
+  27c5f108063b066c swar_count_code_points
+  14e17667380e57c9 swar_tail
+  4d44f3b8efdd335d swar_utf16_length
+
+src/generic/utf8/short_input.h
+  42c81822d4d4d00a classify
+  21ddca1aae1ef131 kind
+  aa3a228e5f7ddf96 overlapping
+  68a8870404f4ea0f simd
+  958a97944cde3f48 split_point
+  2c41ceb640e6b5aa widen_ascii
+  f3e51c9a3bd02844 width
+
+src/generic/utf8/utf16_length_from_utf8_bytemask.h
+  0a8340f146a27ef2 simd
+  387ca6bd64e51381 utf16_length_from_utf8_bytemask
+
+src/generic/utf8/validate_utf8_with_counts.h
+  558772cf87fdd321 count_short
+  21e7d9b4f1410ff6 generic_validate_utf8_with_counts
+  ac282e122615218b swar_leads_and_four_byte
+  056744cda0c9672c validate_long_with_counts
+
+src/generic/utf8_to_latin1/utf8_to_latin1.h
+  5b17d3bb03a245cb check_special_cases
+  983cdc77953cf0b6 check_utf8_bytes
+  c608f11254cf6f5c convert
+  72f1fd4ccd92989b convert_1_2_byte_utf8_block_to_latin1
+  2a88646c6805acdf convert_ascii_tail
+  bbb8030c1539cee3 convert_short
+  6420e13d78639da5 convert_short_1_2_byte
+  018bc8fd225d00c2 convert_short_ends
+  31e5e3ef9d9a8941 convert_short_vectorized
+  17c508cb9bac5777 convert_short_with_errors
+  e63d40eb51c75e5e convert_valid_tail
+  342598dfa56b3ef4 convert_with_errors
+  804e47d284aecb7b errors
+  415e343d45e56226 latin1_leading_bytes
+  2567c4a74d9a19f1 latin1_with_errors_leading_bytes
+  0a8340f146a27ef2 simd
+  45758e470aac45da tail_with_errors
+  de4bb1afc7c8ed23 validating_transcoder
+
+src/generic/utf8_to_latin1/valid_utf8_to_latin1.h
+  260ee31470cfa989 convert_valid
+  0a8340f146a27ef2 simd
+  ee7ff1fc454a917c valid_latin1_leading_bytes
+
+src/generic/utf8_to_utf16/utf8_to_utf16.h
+  3545dbe210da8e59 check_multibyte_lengths
+  fafab5bdccb645d2 check_special_cases
+  69afc12605a177df check_utf8_bytes
+  4b4f6d8b921249fe convert
+  089952ed498f68a7 convert_1_2_byte_utf8_block_to_utf16
+  1be4ba23b9f2007c convert_ascii_tail
+  696483ca763195ec convert_short
+  515999099d8221b6 convert_short_1_2_byte
+  bf6de537eecff696 convert_short_ends
+  d1848519212f9546 convert_short_vectorized
+  e0ed77233c8308ad convert_short_with_errors
+  7fd16f21d5fa06d0 convert_with_errors
+  804e47d284aecb7b errors
+  3973dacfc11573a7 is_1_2_byte_utf8_block
+  0a8340f146a27ef2 simd
+  e27c04d9e1807176 tail_with_errors
+  9f4a1a4db5396d6e utf16_leading_bytes
+  de4bb1afc7c8ed23 validating_transcoder
+
+src/generic/utf8_to_utf16/valid_utf8_to_utf16.h
+  e42953095e456907 convert_valid
+  0a8340f146a27ef2 simd
+
+src/generic/utf8_to_utf32/utf8_to_utf32.h
+  3545dbe210da8e59 check_multibyte_lengths
+  fafab5bdccb645d2 check_special_cases
+  69afc12605a177df check_utf8_bytes
+  89cc4c1b8bdd4a59 convert
+  6ad36757a3761b03 convert_ascii_tail
+  c7400560978f0298 convert_short
+  15461502729ca7cf convert_short_with_errors
+  64d0796f998d3362 convert_with_errors
+  804e47d284aecb7b errors
+  0a8340f146a27ef2 simd
+  12779df935036f10 utf32_leading_bytes
+  de4bb1afc7c8ed23 validating_transcoder
+
+src/generic/utf8_to_utf32/valid_utf8_to_utf32.h
+  9e4f67fdb9b0ad6a convert_valid
+  0a8340f146a27ef2 simd
+
+src/generic/utf8_validation/utf8_lookup4_algorithm.h
+  44a950ddc3393de9 block_counts
+  970398577702e9a3 check_ascii_input
+  43870a5f63bc7240 check_eof
+  3545dbe210da8e59 check_multibyte_lengths
+  f7a84a9c438351a7 check_next_input
+  d48f73c7c9e8886b check_next_input_with_counts
+  e57aedc868af00b1 check_non_ascii_input
+  a7ee1da72628dd72 check_overlapping_input
+  fafab5bdccb645d2 check_special_cases
+  6905bdc3ee8831a7 check_utf8_bytes
+  d2a6b1c2f6810da7 continuation_count
+  9d87337d626982d7 error
+  e11e7147dabd26d7 errors
+  33e2e17ace025890 four_byte_count
+  b72b205d5ab37fbc is_incomplete
+  0e5cf0ab64ca7b08 prev_incomplete
+  c3dcf46dc6ed1b78 prev_input_block
+  0a8340f146a27ef2 simd
+  dc5f3231c716beb3 utf8_checker
+  d2692853aa5f5239 utf8_counters
+  a44789d0f98dd2de utf8_segmenter
+
+src/generic/utf8_validation/utf8_run_validator.h
+  bb3017d497572d64 add2
+  f6c4500f419d50dd add4
+  ec9959b89bdc6355 advance_to_error
+  acefc5e8f3fb5450 block
+  1b3875fe9e828aa7 block_errors
+  7ba25c4c0fbf970c block_max
+  e40d8e8d8da1696d errors_at
+  ca2e7a17800c27e2 find_error
+  30797822f6bfb860 find_error_from
+  9342caf4a3098615 first_errors
+  6864cce5c877ac83 is_cut
+  e9028372ac73476e load
+  f907cc08babd28ed max4
+  8980adda6e58318f max_wait
+  351ab1c7f1fdcdd7 min_length
+  85aa5fcfcc22c0e4 narrow_can_start
+  c417ced4eaebafbc narrow_mismatch
+  5977cf65305b748f narrow_run
+  d090a440ed27fc4f narrow_runs
+  46b0fc21e7818f73 narrow_state
+  69a64f7867c934ae next_run
+  59dd9f84ceac9873 or4
+  b0d705ca24300865 run_validator
+  7dac4a31f748f57b single_pass
+  0a873ac62489f3a8 skip_ascii
+  46647167764d938b tables
+  b88e4fd2382d58aa utf8_run_validator
+  41fa9dd152e96d9e validate
+  2c1f227736605b71 validate_with_errors
+  20dddea6e51dd195 vec
+  f1c4c850c0fe1c1a vectors
+  2e57538f47acccca width
+
+src/generic/utf8_validation/utf8_short.h
+  a55dc6bc2b781df5 copy_short
+  cd0be8f3f79e8008 load32
+  a16f8ab9a11402b0 load64
+  7080639f740d47a8 max_short_length
+  df11235d9792332c validate_short
+
+src/generic/utf8_validation/utf8_short_x86.h
+  8057bb9b6cd745ea errors_at
+  32e4e509170e623b is_ascii_from_64
+  7ddc69b8663e8c3e is_ascii_under_64
+  cd0be8f3f79e8008 load32
+  a16f8ab9a11402b0 load64
+  8096356326b0b622 max_short_length
+  ffff3489348793c0 sse_errors
+  fcc33aa2a48c53ca sse_errors_at
+  d2b27f284d5649ee sse_errors_at_start
+  6f68955b25f3b5a1 sse_incomplete
+  d50013f27abffb71 sse_is_zero
+  e69645bf05070daf sse_load
+  1122511deab09a81 validate_short
+  0aae3cde1ad388e5 validate_short_non_ascii
+  f508a49583d88180 validate_under_16
+  09540239ef67533b validate_under_64
+
+src/generic/utf8_validation/utf8_validator.h
+  e3fe5cf438d1e667 check_remainder
+  af215b23f0726a05 generic_validate_utf8
+  cddd784052cee854 validate_long
+  01ad875ab1c34dfd validate_long_with_errors
+
+src/generic/validate_utf16.h
+  b32cc197b244841b high_bytes_at
+  73e1d4a220d0c9e6 load_four
+  c880ef76738caad8 match_high_bytes
+  ceacf85d4f74a323 match_in_four
+  b54fab67726b47f5 unpaired_in_four
+  dbbd58efad4f932d unpaired_surrogates
+  b521f3b475e8c810 validate_utf16_as_ascii
+  7647a7b868262776 validate_utf16_short
+  999d5263ecc19e63 validate_utf16_with_errors
+  4aacc97e0a9f4daf validate_utf16_words
+
+src/generic/validate_utf32.h
+  aeac8376b824a7b9 validate
+  6d9ee5d308b27f9e validate_with_errors
+
+src/haswell/avx2_base64.cpp
+  4187961b3dfd63aa base64_decode
+  3f71d87853ec1cec base64_decode_block
+  6d3ba85f54848d8e block64
+  92f8f2d5dd3f68bb compress
+  b05ed9f774835b91 compress_block
+  8f7b87af7e8abe6d compress_block_single
+  7a58826f82f21075 copy_block
+  6d0582c858f8eb54 equal_sign_mask
+  0e5e8ca400fdadda to_base64_mask
+
+src/haswell/avx2_convert_latin1_to_utf16.cpp
+  a84cc269f8c217cf avx2_convert_latin1_to_utf16
+
+src/haswell/avx2_convert_latin1_to_utf32.cpp
+  2d630c2b758ba5cd avx2_convert_latin1_to_utf32
+
+src/haswell/avx2_convert_latin1_to_utf8.cpp
+  a82230639eea2168 avx2_convert_latin1_to_utf8
+
+src/haswell/avx2_convert_utf16_to_latin1.cpp
+  37af9e49889faaa1 avx2_convert_utf16_to_latin1
+  a4b8cc93f956bd8a avx2_convert_utf16_to_latin1_with_errors
+
+src/haswell/avx2_convert_utf16_to_utf32.cpp
+  6d2f5d761f1aa645 avx2_convert_utf16_to_utf32
+  3aa01d57d9cbad95 avx2_convert_utf16_to_utf32_with_errors
+
+src/haswell/avx2_convert_utf16_to_utf8.cpp
+  04dc44f2ed83d92b avx2_convert_utf16_to_utf8
+  94195e45cd520fa9 avx2_convert_utf16_to_utf8_with_errors
+  4cb08f0052864cc1 simdutf_vec
+
+src/haswell/avx2_convert_utf32_to_latin1.cpp
+  fccd12656d962906 avx2_convert_utf32_to_latin1
+  cefad78547d618f6 avx2_convert_utf32_to_latin1_with_errors
+
+src/haswell/avx2_convert_utf32_to_utf16.cpp
+  2252f9896f3c880c avx2_convert_utf32_to_utf16
+  d6dc741c5efbc827 avx2_invalid_utf32
+  8fad0786848036f9 avx2_write_utf16
+  202cdf5d820f7006 avx2_write_utf16_bmp
+
+src/haswell/avx2_convert_utf32_to_utf8.cpp
+  95f4687169f0674d avx2_convert_utf32_to_utf8
+  daa331c58998a1c2 avx2_convert_utf32_to_utf8_any_length
+  c3c79134e1cc8fa9 avx2_convert_utf32_to_utf8_bmp
+  282887781a1a11b5 avx2_convert_utf32_to_utf8_bmp_with_errors
+  a91bc6b1c3b556b4 avx2_expand_utf32_to_utf8
+  e7a1e1d29ca292b0 avx2_pack_utf32_to_utf8
+  4cb08f0052864cc1 simdutf_vec
+
+src/haswell/avx2_convert_utf8_to_latin1.cpp
+  8cf7b5c444dfb1f4 convert_1_2_byte_utf8_to_latin1_16
+
+src/haswell/avx2_convert_utf8_to_utf16.cpp
+  7e84699ec5b338cc convert_1_2_byte_utf8_to_utf16_16
+  f830d3c7dea77029 convert_masked_utf8_to_utf16
+
+src/haswell/avx2_convert_utf8_to_utf32.cpp
+  49a857560bab170c convert_masked_utf8_to_utf32
+
+src/haswell/avx2_detect_encodings.cpp
+  d29ebd43bb8cc3db check
+  5e6d2550bcf55cbc check_ascii
+  3bddb5635a9a80ba errors
+
+src/haswell/avx2_utf16fix.cpp
+  4ba030841b1dea95 utf16fix_avx
+  2eabf8f5643f2c22 utf16fix_avx_from
+  3f1a37a753685051 utf16fix_block
+  1fa40f39e4ed477b utf16fix_block_sse
+  3489dbbcda9b36bc utf16fix_sse
+
+src/haswell/avx2_utf8_vector_ops.h
+  c90f48c38e4a914f align
+  a591813f506998bf all_ascii
+  6f847df33869cd28 all_below
+  c96739d930d10f5b any
+  79cd831b59ca855a bit_or
+  ac372324955a1b94 bit_xor
+  e36ac74207d775af equal
+  16206446be1b9b02 errors
+  b43c89484529cde1 first_errors
+  3d4543235d120b3d first_run
+  f7bf40d09259afb2 incomplete
+  580e96dc7dfbc3b1 load
+  3d839d780e830ea6 load_tables
+  cb69e42a1164a14b max
+  a4e2ed6033fd424b max_run
+  57b737af170161a5 max_single_pass
+  781abe4c719f2731 min
+  37e779a603cc200e min_length
+  554e2e4172616813 saturating_add_signed
+  bc3b9d804f90452f saturating_sub
+  90b232ddfb1bccb0 shift_in_zeros
+  d618a609055af62d splat
+  a08da17107352cae streak_to_run
+  045813322095653a tables
+  814dd4d37bb956ef utf8_vector_ops
+  17c95e6d5a9eda88 vec
+  16b79114f559d814 vectors_per_block
+
+src/haswell/avx2_validate_utf16.cpp
+  133c8fe01f4207b0 utf16_gather_high_bytes
+
+src/haswell/implementation.cpp
+  5488efc58bf3321e base64_to_binary_details
+  a943241ffa1643b5 change_endianness_utf16
+  9d69ca35f8fb2cba convert_latin1_to_utf16be
+  0bf14cf9ecd8d9c5 convert_latin1_to_utf16le
+  44563e82c00be3ad convert_latin1_to_utf32
+  b9958de4035c032e convert_latin1_to_utf8
+  0a837759ae21d257 convert_utf16_to_utf8_with_details
+  23a158eaed27c248 convert_utf16be_to_latin1
+  0d998096527d5671 convert_utf16be_to_latin1_with_errors
+  50715ea9991d9741 convert_utf16be_to_utf32
+  060a8c150283c2e5 convert_utf16be_to_utf32_with_errors
+  5399f3b99f6b1bf6 convert_utf16be_to_utf8
+  c00dd9a4bb5f5347 convert_utf16be_to_utf8_with_errors
+  5903df5b900f60d7 convert_utf16be_to_utf8_with_replacement
+  d9eacedf4fca37e7 convert_utf16le_to_latin1
+  b8b1a1eeea6da2b5 convert_utf16le_to_latin1_with_errors
+  6afb12aaae9a595f convert_utf16le_to_utf32
+  dcb350b29ea5836c convert_utf16le_to_utf32_with_errors
+  6f8b77eb27aa9e8a convert_utf16le_to_utf8
+  a26f316d81445078 convert_utf16le_to_utf8_with_errors
+  8bfe42d92bf240be convert_utf16le_to_utf8_with_replacement
+  c81401262f3a6206 convert_utf32_to_latin1
+  4551197894bfad7a convert_utf32_to_latin1_with_errors
+  56059de7ae9d9e61 convert_utf32_to_utf16be
+  8e6bb10604b3d164 convert_utf32_to_utf16be_with_errors
+  10f8767843462911 convert_utf32_to_utf16le
+  702bf91cf2e8fe06 convert_utf32_to_utf16le_with_errors
+  51260992a929f378 convert_utf32_to_utf8
+  b0b739f815f276a7 convert_utf32_to_utf8_with_errors
+  1d87503978fa3590 convert_utf8_to_latin1
+  08124094370d6f8f convert_utf8_to_latin1_with_errors
+  471edaae0d3f5b26 convert_utf8_to_utf16be
+  6bcc342a96d043ae convert_utf8_to_utf16be_with_errors
+  e1ba10794b9c19c5 convert_utf8_to_utf16le
+  bb82c2892ac47206 convert_utf8_to_utf16le_with_errors
+  a75ad1531421eb72 convert_utf8_to_utf32
+  1d4ae6958732d71c convert_utf8_to_utf32_with_errors
+  e220a81ce9bea053 convert_valid_utf16be_to_latin1
+  59fcf80f5e6867e6 convert_valid_utf16be_to_utf32
+  885442beccc4d6a0 convert_valid_utf16be_to_utf8
+  6f471149d7859966 convert_valid_utf16le_to_latin1
+  2197de959e99367b convert_valid_utf16le_to_utf32
+  6fff4b50c8190dbc convert_valid_utf16le_to_utf8
+  efff52863a9cfb43 convert_valid_utf32_to_latin1
+  9a521dcb7d63f5de convert_valid_utf32_to_utf16be
+  bdf713147c82645b convert_valid_utf32_to_utf16le
+  025c044fe2a129f5 convert_valid_utf32_to_utf8
+  978b0b3398479a77 convert_valid_utf8_to_latin1
+  5ccd74285b055c62 convert_valid_utf8_to_utf16be
+  eb087d1a9d9d3ddd convert_valid_utf8_to_utf16le
+  28255ba8379ec371 convert_valid_utf8_to_utf32
+  af14e43e367ba561 count_utf16be
+  b9f777d8fa291bf5 count_utf16be_unsplit
+  1cfd70453b65ae59 count_utf16le
+  0fcd503b8a75668d count_utf16le_unsplit
+  40a61ffaa77979ab count_utf8
+  104c72264cf8ee62 count_utf8_unsplit
+  cc8d4ff1571ddb26 find
+  53d27d7bad0aa568 is_ascii
+  44d32b10e21415d7 latin1_length_from_utf8
+  09338308a0257630 must_be_2_3_continuation
+  0a8340f146a27ef2 simd
+  28bdf59f3c0b08c2 to_well_formed_utf16be
+  3e9b0512af1ddc10 to_well_formed_utf16be_unsplit
+  fe1fcfeac269cf1d to_well_formed_utf16le
+  89cd13daaec59a9d to_well_formed_utf16le_unsplit
+  ac08d6c31d55a410 utf16_length_from_utf32
+  136d7eeffddacd4e utf16_length_from_utf32_unsplit
+  731b8d6f1df6891b utf16_length_from_utf8
+  ff93d333563297b9 utf16_length_from_utf8_unsplit
+  5ffc0d91a0b97db1 utf32_length_from_utf16be
+  b6687ce66e9bfcc1 utf32_length_from_utf16be_unsplit
+  7ca8b8edb87d7cff utf32_length_from_utf16le
+  7fbba3cd7fe0d903 utf32_length_from_utf16le_unsplit
+  98eafd57b5f0f8eb utf32_length_from_utf8
+  77d8f037299ee8e8 utf32_length_from_utf8_unsplit
+  73af90dfa9cd59a5 utf8_length_from_latin1
+  53f6effae840b246 utf8_length_from_latin1_unsplit
+  a578928ae3d019b2 utf8_length_from_utf16be
+  0d399a19249aad04 utf8_length_from_utf16be_unsplit
+  7e171a138a36ecd2 utf8_length_from_utf16be_with_replacement
+  78346374e4e0f83e utf8_length_from_utf16le
+  0ecba7a0807cd2b1 utf8_length_from_utf16le_unsplit
+  df5a2ccf3176aa09 utf8_length_from_utf16le_with_replacement
+  47ade381d0833954 utf8_length_from_utf32
+  cb0e64cde1426e45 utf8_length_from_utf32_unsplit
+  6e41fb6d23a3f6d8 validate_ascii
+  c097d924495facc4 validate_ascii_unsplit
+  8af53e24e2c6f398 validate_ascii_with_errors
+  485d878299545650 validate_ascii_with_errors_unsplit
+  a8f545285d5a2de2 validate_utf16be
+  32d0f50228c79c62 validate_utf16be_as_ascii
+  4959688b76a9f86e validate_utf16be_as_ascii_unsplit
+  48db2e09d5a891bb validate_utf16be_unsplit
+  9e41baa49207fabc validate_utf16be_with_errors
+  e4881f57bce1125d validate_utf16be_with_errors_unsplit
+  06b83a9652ec4073 validate_utf16be_with_errors_unsplit_tail
+  0d5afa4c26674c52 validate_utf16le
+  930a92cd31cde47b validate_utf16le_as_ascii
+  0d1930d2d5861c30 validate_utf16le_as_ascii_unsplit
+  8709ecd2b30aa942 validate_utf16le_unsplit
+  7e18ea4689409455 validate_utf16le_with_errors
+  e116744bdf2581b0 validate_utf16le_with_errors_unsplit
+  466b2a44eee38857 validate_utf16le_with_errors_unsplit_tail
+  123adc831832d0cb validate_utf32
+  53c8a8464ae66e85 validate_utf32_unsplit
+  f43c9d201ab6932f validate_utf32_with_errors
+  470dad3a663e07ed validate_utf8
+  cb809b0c96ec6ce5 validate_utf8_unsplit
+  c3f215c0d506f348 validate_utf8_with_counts
+  f87b98c96b9b36f6 validate_utf8_with_counts_unsplit
+
+src/icelake/icelake_ascii_validation.inl.cpp
+  814f1755de3502a5 validate_ascii
+
+src/icelake/icelake_base64.inl.cpp
+  f04f06ee0171297c base64_decode
+  79ff674cb6e5de43 base64_decode_block
+  6d60607dcd15b3d2 base64_decode_block_safe
+  a196231b40dd5b36 base64_decode_safe
+  a4969ecd92484203 base64_pack
+  1565ecb30dde289d block64
+  cb82a317c02bc1fd compress_block
+  3f8e8124b1c44e25 compress_decode_base64
+  94dc085d7d3c24d0 copy_block
+  7645f69d7db3bb14 decode_fixed_lines
+  5c01725c9d094fcc decode_fixed_lines_impl
+  75e93d972dc05743 early_line_break
+  9a645d9e81a50e3e load_base64_lookups
+  c39b0d1a7bce0620 load_block
+  cdf6e8f05d7bebf7 load_block_partial
+  fcc5d19e1dad0c29 load_gap_block
+  75c9f04c033bc002 to_base64_mask
+
+src/icelake/icelake_common.inl.cpp
+  48b398e1569b7cde broadcast_128bit_lane
+  9315da64a3bbcd9b broadcast_epi128
+  d9bbbc3f660baa64 prev
+  a6cda00f3f89b6f6 shuffle_epi128
+
+src/icelake/icelake_convert_latin1_to_utf16.inl.cpp
+  341ff6e3fa55be6f icelake_convert_latin1_to_utf16
+
+src/icelake/icelake_convert_latin1_to_utf32.inl.cpp
+  c145dacfbb9e4121 avx512_convert_latin1_to_utf32
+
+src/icelake/icelake_convert_latin1_to_utf8.inl.cpp
+  d3050bc3dd4aff28 latin1_to_utf8_avx512_branch
+  e0186f4e54a35606 latin1_to_utf8_avx512_start
+  9868388646a72cb1 latin1_to_utf8_avx512_vec
+
+src/icelake/icelake_convert_utf16_to_latin1.inl.cpp
+  40cd00a34f0f1eba icelake_convert_utf16_to_latin1
+  92baa2db4c64d9c4 icelake_convert_utf16_to_latin1_with_errors
+
+src/icelake/icelake_convert_utf16_to_utf32.inl.cpp
+  45f6718576f6aa37 convert_utf16_to_utf32
+  d8e87e12aedccab8 convert_utf16_to_utf32_masked
+
+src/icelake/icelake_convert_utf16_to_utf8.inl.cpp
+  24ee8d6ccd5ec261 utf16_to_utf8_avx512i
+
+src/icelake/icelake_convert_utf32_to_latin1.inl.cpp
+  ac198da603b89240 icelake_convert_utf32_to_latin1
+  74d216ad310b1ae0 icelake_convert_utf32_to_latin1_with_errors
+
+src/icelake/icelake_convert_utf32_to_utf16.inl.cpp
+  6232359800fab7f9 avx512_convert_utf32_to_utf16
+  c74ff7e3205c94de avx512_convert_utf32_to_utf16_with_errors
+
+src/icelake/icelake_convert_utf32_to_utf8.inl.cpp
+  5e5c32019b9972ff avx512_convert_utf32_to_utf8
+  ac32a4110b51d8d7 avx512_expand_utf32_to_utf8
+  1b42e80971905d2e avx512_invalid_utf32
+
+src/icelake/icelake_convert_utf8_to_latin1.inl.cpp
+  6540ac0786343bb8 process_block_from_utf8_to_latin1
+  8bddce37805849df utf8_to_latin1_avx512
+
+src/icelake/icelake_convert_utf8_to_utf16.inl.cpp
+  d7a7a8f93d7667b2 fast_avx512_convert_utf8_to_utf16
+  8e5417f684e71ead fast_avx512_convert_utf8_to_utf16_with_errors
+
+src/icelake/icelake_convert_valid_utf8_to_latin1.inl.cpp
+  3c78fe70f8b3885d process_valid_block_from_utf8_to_latin1
+  2adba8b82856addd valid_utf8_to_latin1_avx512
+
+src/icelake/icelake_find.inl.cpp
+  94a65d5e70cd9f45 util_find
+
+src/icelake/icelake_from_utf8.inl.cpp
+  a859e0003dcaf1a0 validating_utf8_to_fixed_length
+  8eda92e17ab6b58d validating_utf8_to_fixed_length_with_constant_checks
+
+src/icelake/icelake_from_valid_utf8.inl.cpp
+  8b502066cc5a05b3 utf8_to_utf16_result
+  5a39c32141cfe1b4 valid_utf8_to_fixed_length
+
+src/icelake/icelake_macros.inl.cpp
+  9ab5c381c2ff7cb5 SIMDUTF_ICELAKE_STORE_ASCII
+  6cc363cbb465117d SIMDUTF_ICELAKE_TRANSCODE16
+  5fb8679c2516952a SIMDUTF_ICELAKE_WRITE_UTF16_OR_UTF32
+
+src/icelake/icelake_utf16_validation.inl.cpp
+  d4c362b49fbdeb4d no_surrogate_in_64
+  9b1e12aad0ad3704 skip_valid_utf16_blocks
+  58a5f3e17f2a9dce skip_valid_utf16_pairs
+  c4ed2242c9adb1de utf16_minus_d800
+  284cf4316cda5e3f utf16_pair_errors_64
+
+src/icelake/icelake_utf16fix.cpp
+  906bc5ae83ef7ec3 utf16_copy_if_no_surrogate_64
+  a4567398ee52f1bb utf16fix_64
+  d3a71667dae74e80 utf16fix_avx512
+  35a7c1d379072405 utf16fix_block
+  ef5e1550f9d8db3b utf16fix_blocks
+  ed668148b9dc9f07 utf16fix_short
+  e189e800f6c1cb53 utf16fix_surrogates
+
+src/icelake/icelake_utf32_validation.inl.cpp
+  8f65173d8f0e7acb validate_utf32
+
+src/icelake/icelake_utf8_common.inl.cpp
+  d211bcee96b308dd block_processing_mode
+  54fc5ec614353742 expand_and_identify
+  3d2c1d4018b9821a expand_utf8_to_utf32
+  644f671fc8ad5bc3 expanded_utf8_to_utf32
+  60c439c2074331e4 process_block_utf8_to_utf16
+  9b93dfb6207ec7bc utf32_to_utf16
+  0ec9ec6a684d85fa utf32_to_utf16_masked
+  c0868ba29df81ca9 utf8_count_4_byte_leads
+  8c7d34c9f5d0ff6f utf8_count_continuations
+  8b502066cc5a05b3 utf8_to_utf16_result
+  dc6bd3cce4b964cc utf8_to_utf32_result
+
+src/icelake/icelake_utf8_length_from_utf16.inl.cpp
+  de5ffb7ead2d4576 icelake_finish_utf8_length
+  50818cf10ec6a320 icelake_finish_utf8_length_with_replacement
+  798b8b7ff0fb6038 icelake_utf8_length_from_utf16
+  569a96b3a9f354fb icelake_utf8_length_from_utf16_with_replacement
+
+src/icelake/icelake_utf8_validation.inl.cpp
+  78225bd8ef0fb8ec avx512_utf8_checker
+  572d52abe5747345 block_checker
+  93dc3fe79b18a91b check_block
+  b750247edfdc90ad check_eof
+  5a4ad6abee9171bf check_multibyte_lengths
+  f8425b874933096e check_next_input
+  75cfe826541ac030 check_special_cases
+  489244da10945c2e check_utf8_bytes
+  446a77078e99d22e error
+  f2591bbaec13c12c errors
+  818d9c91b13bb7a0 find_error_block
+  9d96e985e9e726f8 find_error_short
+  078c7ac2462ce313 is_incomplete
+  d8c3d2ea56d13a18 prev_incomplete
+  00e4ea65df0051db prev_input_block
+  8d2678ca8c499880 second_bounds
+  c8b480617c98a12a valid
+
+src/icelake/icelake_utf8_vector_ops.h
+  c90f48c38e4a914f align
+  a296d80cd6d21883 all_ascii
+  df6d4f69155224fa all_below
+  9921a45356369772 any
+  ffb69daddec2501d bit_or
+  5a8b69fea34643eb bit_xor
+  962c9ec3c9461936 equal
+  ecb41cd13dba2de0 errors
+  f806e7e776ade75a errors_after
+  b43c89484529cde1 first_errors
+  3d4543235d120b3d first_run
+  3ed0065c467132d1 incomplete
+  f16c972cd83a5c28 load
+  2c8a8d862417381b load_tables
+  875f56b7dae7fce5 max
+  a4e2ed6033fd424b max_run
+  b66794833a22171f max_single_pass
+  626740e04e620a27 min
+  91eb9ba81745dc0b min_length
+  3bc9aacefecb4876 saturating_add_signed
+  ec2109505e89c0a6 saturating_sub
+  db95a97b9592d471 shift_in_zeros
+  0596103ae04b2265 splat
+  a08da17107352cae streak_to_run
+  8870e89d22842676 tables
+  814dd4d37bb956ef utf8_vector_ops
+  a480fcf495bd380e vec
+  16b79114f559d814 vectors_per_block
+
+src/icelake/implementation.cpp
+  66f2d8e397397e30 base64_to_binary_details
+  ef35e3efe2e45b58 change_endianness_utf16
+  f46eeccebe5a3a23 check
+  121f6ab8f36c309c check_ascii
+  ea7133bcd7b87d80 check_block
+  401e234116ec0209 convert_latin1_to_utf16be
+  42c060eed304fba5 convert_latin1_to_utf16le
+  f252577c942598e0 convert_latin1_to_utf32
+  de345336358241fa convert_latin1_to_utf8
+  f948819ae7907dfc convert_utf16_to_utf8_with_details
+  ef5a9e97eef671fc convert_utf16be_to_latin1
+  d294a3d370357047 convert_utf16be_to_latin1_with_errors
+  b5c591318581002a convert_utf16be_to_utf32
+  a9330a7d81d05931 convert_utf16be_to_utf32_with_errors
+  7ff1b42508ee89d5 convert_utf16be_to_utf8
+  c00dd9a4bb5f5347 convert_utf16be_to_utf8_with_errors
+  d51543c68b01df28 convert_utf16be_to_utf8_with_replacement
+  5f3c950889f09a36 convert_utf16le_to_latin1
+  cd7583878ef521b1 convert_utf16le_to_latin1_with_errors
+  c4cbed3bb2799982 convert_utf16le_to_utf32
+  8ddd9c40113e84d0 convert_utf16le_to_utf32_with_errors
+  982fe63423c35931 convert_utf16le_to_utf8
+  a26f316d81445078 convert_utf16le_to_utf8_with_errors
+  8a899ebbb4cecb50 convert_utf16le_to_utf8_with_replacement
+  81ccdc314b828316 convert_utf32_to_latin1
+  7b256184eea35510 convert_utf32_to_latin1_with_errors
+  64524bcd04772c9f convert_utf32_to_utf16be
+  9a75aff773ab15bf convert_utf32_to_utf16be_with_errors
+  863a06be991d125b convert_utf32_to_utf16le
+  921ba4ece94663ee convert_utf32_to_utf16le_with_errors
+  c38cc1a4d780254e convert_utf32_to_utf8
+  9c02ce70392e515d convert_utf32_to_utf8_with_errors
+  c40af5cd6b2301c4 convert_utf8_to_latin1
+  80547055b3d2e3cc convert_utf8_to_latin1_with_errors
+  75af6257ec0526dc convert_utf8_to_utf16be
+  d9b9eefc54b03587 convert_utf8_to_utf16be_with_errors
+  8db5539653d79d1b convert_utf8_to_utf16le
+  d5edf9e3722dc687 convert_utf8_to_utf16le_with_errors
+  3b768b22e73cd702 convert_utf8_to_utf32
+  96494c3fcecdf8ec convert_utf8_to_utf32_with_errors
+  e220a81ce9bea053 convert_valid_utf16be_to_latin1
+  e0ac237a6e945a75 convert_valid_utf16be_to_utf32
+  885442beccc4d6a0 convert_valid_utf16be_to_utf8
+  6f471149d7859966 convert_valid_utf16le_to_latin1
+  260a2bbf99b42f63 convert_valid_utf16le_to_utf32
+  6fff4b50c8190dbc convert_valid_utf16le_to_utf8
+  4484129b6570a1a4 convert_valid_utf32_to_latin1
+  9a521dcb7d63f5de convert_valid_utf32_to_utf16be
+  bdf713147c82645b convert_valid_utf32_to_utf16le
+  025c044fe2a129f5 convert_valid_utf32_to_utf8
+  19f2dee204db4a66 convert_valid_utf8_to_latin1
+  df73374c3b391f69 convert_valid_utf8_to_utf16be
+  3cd4d4f2afa1dcb1 convert_valid_utf8_to_utf16le
+  4247e33cc6c2d7e2 convert_valid_utf8_to_utf32
+  af14e43e367ba561 count_utf16be
+  1db84b4d24c3ca77 count_utf16be_unsplit
+  1cfd70453b65ae59 count_utf16le
+  66bf9c74e3e40080 count_utf16le_unsplit
+  e09239084a3269d3 count_utf8
+  5569ce22283eae44 errors
+  403e3dff49162ff5 find
+  44d32b10e21415d7 latin1_length_from_utf8
+  0a8340f146a27ef2 simd
+  28bdf59f3c0b08c2 to_well_formed_utf16be
+  02aff418ecc5e368 to_well_formed_utf16be_unsplit
+  fe1fcfeac269cf1d to_well_formed_utf16le
+  021c4ca810944479 to_well_formed_utf16le_unsplit
+  ac08d6c31d55a410 utf16_length_from_utf32
+  7868e7c1830b902c utf16_length_from_utf32_unsplit
+  731b8d6f1df6891b utf16_length_from_utf8
+  dccf9666816f0526 utf16_length_from_utf8_unsplit
+  2df258720dc53748 utf16le_checker
+  c50067aac968085f utf32_length_from_utf16be
+  34dc328993ae5faf utf32_length_from_utf16le
+  77eba76d35142c1b utf32_length_from_utf8
+  5efd9d8f2df77314 utf8_length_from_latin1
+  1d45f433f2805c0c utf8_length_from_latin1_unsplit
+  a578928ae3d019b2 utf8_length_from_utf16be
+  f1c30a34573f8546 utf8_length_from_utf16be_unsplit
+  b223ae8b01be29a8 utf8_length_from_utf16be_with_replacement
+  81c941adf8c4b69b utf8_length_from_utf16be_with_replacement_unsplit
+  78346374e4e0f83e utf8_length_from_utf16le
+  a9a2b0dea5b60bbc utf8_length_from_utf16le_unsplit
+  2f085bca31d0ae85 utf8_length_from_utf16le_with_replacement
+  fd483ed8066e4068 utf8_length_from_utf16le_with_replacement_unsplit
+  a5f1ce5bfd31b558 utf8_length_from_utf32
+  5968e1b405a191ea validate_ascii
+  57167655bbace03a validate_ascii_with_errors
+  6f609b8766351b1b validate_utf16be
+  9051921ee032f673 validate_utf16be_as_ascii
+  12849fabd6e1abfa validate_utf16be_with_errors
+  f166bfa63ecb926d validate_utf16le
+  d10bff644a182596 validate_utf16le_as_ascii
+  792b420fca5fab40 validate_utf16le_with_errors
+  7ad90eb1c45bb8b0 validate_utf32
+  4a9a70ed353e8386 validate_utf32_with_errors
+  002ab62bce5218e6 validate_utf8
+  753255802bc64456 validate_utf8_with_counts
+
+src/implementation.cpp
+  4c17426fd701116b SIMDUTF_SINGLE_IMPLEMENTATION
+  828fde724a74565f SIMDUTF_USE_STATIC_INITIALIZATION
+  a6823cbb4ef8835a active_implementation_instance
+  cdfabdfdc15661d5 arm64_singleton
+  ccdb529ac0f28dd5 atomic_base64_to_binary_safe_impl
+  69523e51c4384559 available_implementation_pointers
+  a1b5a1954fe3db60 available_implementations_instance
+  5ac62572fad7b8a2 base64_length_from_binary
+  abad891a1b320fa7 base64_to_binary_details
+  f53097a69bf4c559 base64_to_binary_safe
+  14da0c4a66507dfb change_endianness_utf16
+  cfbdaf60240b709a convert_latin1_to_utf16be
+  68e7987cf9d54eff convert_latin1_to_utf16le
+  ae0f6378826d5763 convert_latin1_to_utf32
+  7ec0f9c73b90988d convert_latin1_to_utf8
+  1c1c4564e523aa5c convert_latin1_to_utf8_safe
+  8e98d4590d125d0e convert_latin1_to_utf8_safe_with_details
+  b2f1eded79e05cda convert_utf16_to_utf32
+  7fdaaacaa95f3a7e convert_utf16_to_utf8
+  bafb0309bcb4af64 convert_utf16_to_utf8_safe
+  5322f6cdf243e6b3 convert_utf16_to_utf8_safe_with_details
+  195cd3440d3b0baf convert_utf16_to_utf8_with_errors
+  46e72521efc5d0a6 convert_utf16_to_utf8_with_replacement
+  9521150f60f77dd2 convert_utf16_to_utf8_with_replacement_safe
+  54f28bcf4fddf3f5 convert_utf16be_to_latin1
+  d4eb8e2152c33d36 convert_utf16be_to_latin1_with_errors
+  585c6749c9fb8f42 convert_utf16be_to_utf32
+  45e1bb2114cd44d5 convert_utf16be_to_utf32_with_errors
+  fbc13e61a655b81b convert_utf16be_to_utf8
+  a32c4ad4dc69dd3f convert_utf16be_to_utf8_with_errors
+  f26512e6f394734b convert_utf16be_to_utf8_with_replacement
+  9eb0fe67bd403b70 convert_utf16le_to_latin1
+  e6abd5a95b80c8b3 convert_utf16le_to_latin1_with_errors
+  96794663e1137083 convert_utf16le_to_utf32
+  0f0178c3c2251c38 convert_utf16le_to_utf32_with_errors
+  63320d9e08740c12 convert_utf16le_to_utf8
+  f004c72866be7bcc convert_utf16le_to_utf8_with_errors
+  b8ed6fb4636e2744 convert_utf16le_to_utf8_with_replacement
+  30d0c116fe280fe4 convert_utf32_to_latin1
+  b1ca7773817ddacb convert_utf32_to_latin1_with_errors
+  d4235aaf9315749a convert_utf32_to_utf16be
+  ef1f83b6fd5615bc convert_utf32_to_utf16be_with_errors
+  1deda3e512438039 convert_utf32_to_utf16le
+  a0a80aa188568505 convert_utf32_to_utf16le_with_errors
+  7118754437a031ec convert_utf32_to_utf8
+  878dddc908ce78d5 convert_utf32_to_utf8_with_errors
+  637202add342e7a7 convert_utf8_to_latin1
+  385a8291de7efc3d convert_utf8_to_latin1_with_errors
+  3bae4e1032ea5e52 convert_utf8_to_utf16be
+  097e8cbb0346d08a convert_utf8_to_utf16be_with_errors
+  d3e047679c60ae93 convert_utf8_to_utf16le
+  88f07be40c7a9367 convert_utf8_to_utf16le_with_errors
+  56f1c52ff578090d convert_utf8_to_utf32
+  8dde7065e0497091 convert_utf8_to_utf32_with_errors
+  5017613301b4cf3d convert_valid_utf16be_to_latin1
+  0299d75d0fb104f2 convert_valid_utf16be_to_utf32
+  e0ed5a92bb47c065 convert_valid_utf16be_to_utf8
+  03ae56398ff8ab5a convert_valid_utf16le_to_latin1
+  b236c034278ab2a0 convert_valid_utf16le_to_utf32
+  8fdcf1018fe36ea7 convert_valid_utf16le_to_utf8
+  aeb5fab59aa1cf57 convert_valid_utf32_to_latin1
+  4a8589be0684f400 convert_valid_utf32_to_utf16be
+  84effd9662c0e14f convert_valid_utf32_to_utf16le
+  b81822389800c32b convert_valid_utf32_to_utf8
+  731f2b298dec5e49 convert_valid_utf8_to_latin1
+  dbc79c5c0e1dafba convert_valid_utf8_to_utf16be
+  ccaf761dcfc72695 convert_valid_utf8_to_utf16le
+  02dd37ba3f58af7b convert_valid_utf8_to_utf32
+  6a28354e2e0837a5 count_utf16be
+  ba8c9eb40d8c90d6 count_utf16le
+  f8c8bbf14c40391a count_utf8
+  d869fabaacea0ddb description
+  3f2fe65d3d4aa54e detect_best_supported
+  4716b1050b59b5e2 detect_best_supported_implementation_on_first_use
+  9a90af3c2dc77d69 end
+  167f453f0f8bf3dc fallback_singleton
+  b8f321642cac967f find
+  c183f98f42a3235a get_active_implementation
+  4bb44b31fcf90240 get_arm64_singleton
+  58921949b463a766 get_available_implementation_pointers
+  7b10376827a0a855 get_available_implementations
+  5f6bcbb6c2f0eff0 get_default_implementation
+  b0a4c8a73b55251b get_fallback_singleton
+  7baee02f01d29296 get_haswell_singleton
+  6303a07c07abe157 get_icelake_singleton
+  5f5b9c890d1c94a0 get_lasx_singleton
+  dfc04a473d1547ae get_lsx_singleton
+  65f191b00e02c67d get_ppc64_singleton
+  733483edff23c77c get_rvv_singleton
+  f449fbd612667299 get_single_implementation
+  2978079839b1c31e get_unsupported_singleton
+  91cc5498498625e8 get_westmere_singleton
+  1d0e4250d44cb4bd haswell_singleton
+  d3f02979a8f11ea7 icelake_singleton
+  52fd62df7eaa7803 lasx_singleton
+  4e20e744fd1502e2 latin1_length_from_utf8
+  f19606678f0a87e5 lsx_singleton
+  2a7da48a71d712e4 name
+  0a5920e5122634e3 ppc64_singleton
+  beab7523c7e5e997 required_instruction_sets
+  a6232aab5fc029ca rvv_singleton
+  4b328b2155ef9e82 set_best
+  0bae2f65c6b138d1 size
+  451a29613dd94583 to_well_formed_utf16
+  cf334e9775c98e9e to_well_formed_utf16be
+  8179f196defed6fd to_well_formed_utf16le
+  bb5ce6439eb0f4b9 unsupported_implementation
+  3d3d921c6362cfc5 unsupported_singleton
+  3e4439bafd20d5dd utf16_length_from_utf32
+  3bb61e3fa57eb4f7 utf16_length_from_utf8
+  50f1dbef856d5484 utf32_length_from_utf16
+  52c3cd422305f2ec utf32_length_from_utf16be
+  f483d8384fc44f90 utf32_length_from_utf16le
+  f50f8ca0171df3fc utf32_length_from_utf8
+  4c8c68c0fe129da9 utf8_length_from_latin1
+  56522130ac4e3d1a utf8_length_from_utf16
+  e35b59b86be344cc utf8_length_from_utf16_with_replacement
+  dd5aa3373e8523a7 utf8_length_from_utf16be
+  c6dc79b929386128 utf8_length_from_utf16be_with_replacement
+  13bfe3c361b0507a utf8_length_from_utf16le
+  ff6251031bcf1eda utf8_length_from_utf16le_with_replacement
+  f73ba413d5209757 utf8_length_from_utf32
+  bd825fff5eb32662 validate_ascii
+  dded66f49d3b4910 validate_ascii_with_errors
+  dfe017a1d5b25c63 validate_utf16_as_ascii
+  60ed40816578b62d validate_utf16_with_errors
+  cf915409687db8a7 validate_utf16be
+  c8a1b89c79fcd917 validate_utf16be_as_ascii
+  fe38b2a2745fce96 validate_utf16be_with_errors
+  b69413277028fac8 validate_utf16le
+  b9253772c025f9ef validate_utf16le_as_ascii
+  65cf87d4d5846770 validate_utf16le_with_errors
+  071f42395092cda1 validate_utf32
+  355656dcc383f6af validate_utf32_with_errors
+  8769df6c515375ba validate_utf8
+  b441aae9f2ac13a6 validate_utf8_with_counts
+  034bd7291fc2eb78 westmere_singleton
+
+src/lasx/implementation.cpp
+  66f2d8e397397e30 base64_to_binary_details
+  a943241ffa1643b5 change_endianness_utf16
+  f4077f61f27a2fd6 convert_latin1_to_utf16be
+  dcbd51cb0cc5ebaa convert_latin1_to_utf16le
+  c9a739867fec3791 convert_latin1_to_utf32
+  7e345190020ef38a convert_latin1_to_utf8
+  18026c4c73e85df0 convert_utf16_to_utf8_with_details
+  176ee53c3a237e23 convert_utf16be_to_latin1
+  5d4b0627d9b28de8 convert_utf16be_to_latin1_with_errors
+  e6b80809c9f35c27 convert_utf16be_to_utf32
+  eb4ab14e4d79a708 convert_utf16be_to_utf32_with_errors
+  2554f6f7aa6690b0 convert_utf16be_to_utf8
+  c00dd9a4bb5f5347 convert_utf16be_to_utf8_with_errors
+  d51543c68b01df28 convert_utf16be_to_utf8_with_replacement
+  12afa5bac3ee7d1c convert_utf16le_to_latin1
+  c50f87d848da19c9 convert_utf16le_to_latin1_with_errors
+  22ac49bb020eb0ba convert_utf16le_to_utf32
+  56b7809032b4e262 convert_utf16le_to_utf32_with_errors
+  254c535a3e8d5c4e convert_utf16le_to_utf8
+  a26f316d81445078 convert_utf16le_to_utf8_with_errors
+  8a899ebbb4cecb50 convert_utf16le_to_utf8_with_replacement
+  a588e8f5ff93222c convert_utf32_to_latin1
+  d5a50a3d58599410 convert_utf32_to_latin1_with_errors
+  06d2599c00d61390 convert_utf32_to_utf16be
+  003524804d0d94fb convert_utf32_to_utf16be_with_errors
+  a8d0379f90701d79 convert_utf32_to_utf16le
+  da68b9989e871a6c convert_utf32_to_utf16le_with_errors
+  d9758f1f81752637 convert_utf32_to_utf8
+  454cf1b64cd52c32 convert_utf32_to_utf8_with_errors
+  0d11513adfda77ce convert_utf8_1_to_2_byte_to_utf16
+  7834eb2c772aaadb convert_utf8_2_byte_to_utf16
+  c829fbf4c8c47bea convert_utf8_3_byte_to_utf16
+  099d08ff4e2a067c convert_utf8_to_latin1
+  7437bed187125165 convert_utf8_to_latin1_with_errors
+  471edaae0d3f5b26 convert_utf8_to_utf16be
+  6bcc342a96d043ae convert_utf8_to_utf16be_with_errors
+  e1ba10794b9c19c5 convert_utf8_to_utf16le
+  bb82c2892ac47206 convert_utf8_to_utf16le_with_errors
+  a75ad1531421eb72 convert_utf8_to_utf32
+  1d4ae6958732d71c convert_utf8_to_utf32_with_errors
+  e220a81ce9bea053 convert_valid_utf16be_to_latin1
+  59fcf80f5e6867e6 convert_valid_utf16be_to_utf32
+  885442beccc4d6a0 convert_valid_utf16be_to_utf8
+  6f471149d7859966 convert_valid_utf16le_to_latin1
+  2197de959e99367b convert_valid_utf16le_to_utf32
+  6fff4b50c8190dbc convert_valid_utf16le_to_utf8
+  cbcc447dc1a720d0 convert_valid_utf32_to_latin1
+  9a521dcb7d63f5de convert_valid_utf32_to_utf16be
+  bdf713147c82645b convert_valid_utf32_to_utf16le
+  025c044fe2a129f5 convert_valid_utf32_to_utf8
+  40f136726b245ef1 convert_valid_utf8_to_latin1
+  5ccd74285b055c62 convert_valid_utf8_to_utf16be
+  eb087d1a9d9d3ddd convert_valid_utf8_to_utf16le
+  28255ba8379ec371 convert_valid_utf8_to_utf32
+  1e66178e837e8c4c count_utf16be
+  8bbc672ef06ea01a count_utf16le
+  d8d1e79a9d75b3cc count_utf8
+  403e3dff49162ff5 find
+  dba142978b5b4a70 is_ascii
+  ad22f295f4f3ff38 lasx_1_2_utf8_bytes_mask
+  b32dd0e24a8424d6 lasx_swap_bytes
+  44d32b10e21415d7 latin1_length_from_utf8
+  13f9d52427341dbf lsx_swap_bytes
+  5b9b66652447b8d0 must_be_2_3_continuation
+  0a8340f146a27ef2 simd
+  02d41da50dd949f1 to_well_formed_utf16be
+  313665c394216705 to_well_formed_utf16le
+  308124a50d793b6a utf16_length_from_utf32
+  5828a5a0366d677d utf16_length_from_utf8
+  e7514449f1e4a2c0 utf32_length_from_utf16be
+  d0061f7723b1a4ed utf32_length_from_utf16le
+  9665370c2f164b54 utf32_length_from_utf8
+  8838e3859ea7f87e utf8_length_from_latin1
+  80e2f538c2442de7 utf8_length_from_utf16be
+  da832e172584f981 utf8_length_from_utf16be_with_replacement
+  68e7abe90dabf73a utf8_length_from_utf16le
+  8dd459919f728ad5 utf8_length_from_utf16le_with_replacement
+  a5f1ce5bfd31b558 utf8_length_from_utf32
+  ccb9307cb082a06e validate_ascii
+  3b5753a792a0a4e4 validate_ascii_with_errors
+  097dd296a10da79d validate_utf16be
+  412ba275d18235b5 validate_utf16be_as_ascii
+  d4396de4ba6fbfb0 validate_utf16be_with_errors
+  d26235e001fd0695 validate_utf16le
+  477dc40001b6989c validate_utf16le_as_ascii
+  da4e57d796bc035a validate_utf16le_with_errors
+  1efb85ad73471b53 validate_utf32
+  28b9d86acb1a4c6f validate_utf32_with_errors
+  9ba39d5bed748fd6 validate_utf8
+  627a5abe04f60d0e validate_utf8_with_counts
+
+src/lasx/lasx_base64.cpp
+  113f60b9c0b10eea base64_decode
+  6ffbc94b278e578f base64_decode_block
+  bf44c2ea910de027 block64
+  9f94c71ab8787c81 compress
+  45be773855374a01 compress_block
+  3a0bae5667368c3f compress_block_single
+  0492cf1879fa73f0 compress_decode_base64
+  8b061ce67311d465 copy_block
+  2e897c118c568448 equal_sign_mask
+  38043203a5787968 is_power_of_two
+  83cf4f3d56eadfbb load_block
+  5019d9dee538eef9 to_base64_mask
+
+src/lasx/lasx_convert_latin1_to_utf16.cpp
+  6ab7e54148351dc9 lasx_convert_latin1_to_utf16be
+  386de7867dd46177 lasx_convert_latin1_to_utf16le
+
+src/lasx/lasx_convert_latin1_to_utf32.cpp
+  cecf5df0b6625d93 lasx_convert_latin1_to_utf32
+
+src/lasx/lasx_convert_latin1_to_utf8.cpp
+  7dfc797e2ae8b49e lasx_convert_latin1_to_utf8
+
+src/lasx/lasx_convert_utf16_to_latin1.cpp
+  ddeaecefb5c3600e lasx_convert_utf16_to_latin1
+  d8f694e6b3ca86ae lasx_convert_utf16_to_latin1_with_errors
+
+src/lasx/lasx_convert_utf16_to_utf32.cpp
+  ff9550eba7b5fe90 lasx_convert_utf16_to_utf32
+  6094e63b9d09f013 lasx_convert_utf16_to_utf32_with_errors
+
+src/lasx/lasx_convert_utf16_to_utf8.cpp
+  11e7ed98a81e1a12 lasx_convert_utf16_to_utf8
+  a02b134ebe8ac469 lasx_convert_utf16_to_utf8_with_errors
+
+src/lasx/lasx_convert_utf32_to_latin1.cpp
+  aa88f0ea1844ea5c lasx_convert_utf32_to_latin1
+  a68a4eac7dbcf0df lasx_convert_utf32_to_latin1_with_errors
+
+src/lasx/lasx_convert_utf32_to_utf16.cpp
+  e2a7a163cd4a3511 lasx_convert_utf32_to_utf16
+  70e4e355eca42536 lasx_convert_utf32_to_utf16_with_errors
+
+src/lasx/lasx_convert_utf32_to_utf8.cpp
+  a31c8afa2a7591ae lasx_convert_utf32_to_utf8
+  040f2431400e450c lasx_convert_utf32_to_utf8_with_errors
+
+src/lasx/lasx_convert_utf8_to_latin1.cpp
+  43d916045e4e192e convert_1_2_byte_utf8_to_latin1_16
+
+src/lasx/lasx_convert_utf8_to_utf16.cpp
+  3fb2b146c859f3b6 convert_1_2_byte_utf8_to_utf16_16
+  f67b488b94e8c57f convert_masked_utf8_to_utf16
+
+src/lasx/lasx_convert_utf8_to_utf32.cpp
+  7e711950c58cecaa convert_masked_utf8_to_utf32
+
+src/lasx/lasx_detect_encodings.cpp
+  5bf9910b7b8317dc check
+  5e6d2550bcf55cbc check_ascii
+  e8c4842a41cd8424 errors
+
+src/lasx/lasx_find.cpp
+  cd3fc78385f8c549 util_find
+
+src/lasx/lasx_validate_utf16.cpp
+  4fb365ff1533710b utf16_gather_high_bytes
+
+src/lasx/lasx_validate_utf32le.cpp
+  0f35eeb3103dd4bb lasx_validate_utf32le
+  4c3e40faf4892552 lasx_validate_utf32le_with_errors
+
+src/lsx/implementation.cpp
+  66f2d8e397397e30 base64_to_binary_details
+  a943241ffa1643b5 change_endianness_utf16
+  5605933c88a3ff63 convert_latin1_to_utf16be
+  9e85ffe635c5440f convert_latin1_to_utf16le
+  84523b7f6a6a48c8 convert_latin1_to_utf32
+  580f5316876b5198 convert_latin1_to_utf8
+  ce9478efdf2830b8 convert_utf16_to_utf8_with_details
+  58f8d1a9337ec024 convert_utf16be_to_latin1
+  a112cb510d2139b3 convert_utf16be_to_latin1_with_errors
+  3e076eb7037098a4 convert_utf16be_to_utf32
+  5aecc8d89e004c8d convert_utf16be_to_utf32_with_errors
+  b6fa2cc9fde0372d convert_utf16be_to_utf8
+  c00dd9a4bb5f5347 convert_utf16be_to_utf8_with_errors
+  d51543c68b01df28 convert_utf16be_to_utf8_with_replacement
+  a38dfc2c38f2523d convert_utf16le_to_latin1
+  710ef7aa63945bda convert_utf16le_to_latin1_with_errors
+  f9e1a8385aa08471 convert_utf16le_to_utf32
+  04955d788bce8f64 convert_utf16le_to_utf32_with_errors
+  a8df1840775f7e9f convert_utf16le_to_utf8
+  a26f316d81445078 convert_utf16le_to_utf8_with_errors
+  8a899ebbb4cecb50 convert_utf16le_to_utf8_with_replacement
+  edfc6d7de7f5a63d convert_utf32_to_latin1
+  4c46a13618210022 convert_utf32_to_latin1_with_errors
+  55efeaeba5463454 convert_utf32_to_utf16be
+  c77104bf57cfa080 convert_utf32_to_utf16be_with_errors
+  117f87f3d2b4f346 convert_utf32_to_utf16le
+  82bd27221ee70ae5 convert_utf32_to_utf16le_with_errors
+  2586ad632cd2de3f convert_utf32_to_utf8
+  ae6b01ff65258443 convert_utf32_to_utf8_with_errors
+  884396289d84604d convert_utf8_1_to_2_byte_to_utf16
+  7834eb2c772aaadb convert_utf8_2_byte_to_utf16
+  c829fbf4c8c47bea convert_utf8_3_byte_to_utf16
+  1d87503978fa3590 convert_utf8_to_latin1
+  08124094370d6f8f convert_utf8_to_latin1_with_errors
+  471edaae0d3f5b26 convert_utf8_to_utf16be
+  6bcc342a96d043ae convert_utf8_to_utf16be_with_errors
+  e1ba10794b9c19c5 convert_utf8_to_utf16le
+  bb82c2892ac47206 convert_utf8_to_utf16le_with_errors
+  a75ad1531421eb72 convert_utf8_to_utf32
+  1d4ae6958732d71c convert_utf8_to_utf32_with_errors
+  e220a81ce9bea053 convert_valid_utf16be_to_latin1
+  59fcf80f5e6867e6 convert_valid_utf16be_to_utf32
+  885442beccc4d6a0 convert_valid_utf16be_to_utf8
+  6f471149d7859966 convert_valid_utf16le_to_latin1
+  2197de959e99367b convert_valid_utf16le_to_utf32
+  6fff4b50c8190dbc convert_valid_utf16le_to_utf8
+  79a58426e4c1a7cd convert_valid_utf32_to_latin1
+  9a521dcb7d63f5de convert_valid_utf32_to_utf16be
+  bdf713147c82645b convert_valid_utf32_to_utf16le
+  025c044fe2a129f5 convert_valid_utf32_to_utf8
+  5a4b6375cda192db convert_valid_utf8_to_latin1
+  5ccd74285b055c62 convert_valid_utf8_to_utf16be
+  eb087d1a9d9d3ddd convert_valid_utf8_to_utf16le
+  28255ba8379ec371 convert_valid_utf8_to_utf32
+  1e66178e837e8c4c count_utf16be
+  8bbc672ef06ea01a count_utf16le
+  1e63195caa67a2ed count_utf8
+  403e3dff49162ff5 find
+  dba142978b5b4a70 is_ascii
+  44d32b10e21415d7 latin1_length_from_utf8
+  243c675f00aa574e lsx_1_2_utf8_bytes_mask
+  13f9d52427341dbf lsx_swap_bytes
+  5b9b66652447b8d0 must_be_2_3_continuation
+  0a8340f146a27ef2 simd
+  173f06961c1b5b46 to_well_formed_utf16be
+  c5d744f144958725 to_well_formed_utf16le
+  67625e45aa0b7d81 utf16_length_from_utf32
+  5828a5a0366d677d utf16_length_from_utf8
+  e7514449f1e4a2c0 utf32_length_from_utf16be
+  d0061f7723b1a4ed utf32_length_from_utf16le
+  9665370c2f164b54 utf32_length_from_utf8
+  8838e3859ea7f87e utf8_length_from_latin1
+  80e2f538c2442de7 utf8_length_from_utf16be
+  da832e172584f981 utf8_length_from_utf16be_with_replacement
+  68e7abe90dabf73a utf8_length_from_utf16le
+  8dd459919f728ad5 utf8_length_from_utf16le_with_replacement
+  a5f1ce5bfd31b558 utf8_length_from_utf32
+  7eb098f1e05f2d23 validate_ascii
+  8b1351c849d4771c validate_ascii_with_errors
+  f175c08416ebe84d validate_utf16be
+  6051f05ca8b3e20b validate_utf16be_as_ascii
+  78432dc0c62bbae1 validate_utf16be_with_errors
+  96d8158b57c95b92 validate_utf16le
+  6d21a137ee46ebe1 validate_utf16le_as_ascii
+  32051a281565931d validate_utf16le_with_errors
+  4d7ce3e3fff2c5c3 validate_utf32
+  2b9bc00ac0ef3b95 validate_utf32_with_errors
+  6d66d9f480cb5e0c validate_utf8
+  a961ca2241e20e76 validate_utf8_with_counts
+
+src/lsx/lsx_base64.cpp
+  0971a668738ffe0f base64_decode
+  8bbc0de582d9037f base64_decode_block
+  dc85799ed9747208 block64
+  65816a895ef9f683 compress
+  d210ea3f41c4ccb5 compress_block
+  41d458512cd9e7dc compress_block_single
+  42e459b1f27d261a compress_decode_base64
+  18a7e6c63308f957 copy_block
+  cd232f4eb6ab8ba7 equal_sign_mask
+  38043203a5787968 is_power_of_two
+  ae715c0656ee5f72 load_block
+  f1ea500869beb563 to_base64_mask
+
+src/lsx/lsx_convert_latin1_to_utf16.cpp
+  78574c2882b8761a lsx_convert_latin1_to_utf16be
+  6b2cc1e2fc205d60 lsx_convert_latin1_to_utf16le
+
+src/lsx/lsx_convert_latin1_to_utf32.cpp
+  05b8b8a93abce8a5 lsx_convert_latin1_to_utf32
+
+src/lsx/lsx_convert_latin1_to_utf8.cpp
+  8ac9d34d28229b76 lsx_convert_latin1_to_utf8
+
+src/lsx/lsx_convert_utf16_to_latin1.cpp
+  678d5d8d4e58dff8 lsx_convert_utf16_to_latin1
+  b2a30865188375c8 lsx_convert_utf16_to_latin1_with_errors
+
+src/lsx/lsx_convert_utf16_to_utf32.cpp
+  50dabb1dc12570c4 lsx_convert_utf16_to_utf32
+  ddb4e7dfb2fc2ae8 lsx_convert_utf16_to_utf32_with_errors
+
+src/lsx/lsx_convert_utf16_to_utf8.cpp
+  1ea221834c43a82c lsx_convert_utf16_to_utf8
+  150a0a0aa5d633d7 lsx_convert_utf16_to_utf8_with_errors
+
+src/lsx/lsx_convert_utf32_to_latin1.cpp
+  2f344682f89f6d39 lsx_convert_utf32_to_latin1
+  4b37c66f71ec12fa lsx_convert_utf32_to_latin1_with_errors
+
+src/lsx/lsx_convert_utf32_to_utf16.cpp
+  4b0b534cb3dc19da lsx_convert_utf32_to_utf16
+  6077f020080eb5c0 lsx_convert_utf32_to_utf16_with_errors
+
+src/lsx/lsx_convert_utf32_to_utf8.cpp
+  da70fc0057958484 lsx_convert_utf32_to_utf8
+  8360a4aa41a0cef5 lsx_convert_utf32_to_utf8_with_errors
+
+src/lsx/lsx_convert_utf8_to_latin1.cpp
+  43d916045e4e192e convert_1_2_byte_utf8_to_latin1_16
+
+src/lsx/lsx_convert_utf8_to_utf16.cpp
+  3fb2b146c859f3b6 convert_1_2_byte_utf8_to_utf16_16
+  222f317edc3eac5e convert_masked_utf8_to_utf16
+
+src/lsx/lsx_convert_utf8_to_utf32.cpp
+  5a6f60338b7ccbe0 convert_masked_utf8_to_utf32
+
+src/lsx/lsx_detect_encodings.cpp
+  4d50efa8ceb8ae7a check
+  5e6d2550bcf55cbc check_ascii
+  dbfd6b30916fb727 errors
+  a34ffbb5a244ede4 lsx_bitmask64
+
+src/lsx/lsx_find.cpp
+  a2f7aff35b566b79 util_find
+
+src/lsx/lsx_validate_utf16.cpp
+  4fb365ff1533710b utf16_gather_high_bytes
+
+src/lsx/lsx_validate_utf32le.cpp
+  0fe87545cfd62cf4 lsx_validate_utf32le
+  c0e7ea4183093c57 lsx_validate_utf32le_with_errors
+
+src/ppc64/implementation.cpp
+  35331a989efdb879 ErrorReporting
+  5488efc58bf3321e base64_to_binary_details
+  a943241ffa1643b5 change_endianness_utf16
+  b0dc4dab2db1ed9b convert_latin1_to_utf16be
+  4c232142d5f9f858 convert_latin1_to_utf16le
+  43fd7267aaa2be74 convert_latin1_to_utf32
+  7a1970e852405c95 convert_latin1_to_utf8
+  4050e93c78f367b2 convert_utf16_to_utf8_with_details
+  894b70eb2b11e684 convert_utf16be_to_latin1
+  a48a8cf8c37cdf01 convert_utf16be_to_latin1_with_errors
+  261cbbe567400dbf convert_utf16be_to_utf32
+  e52151c97f87f7dd convert_utf16be_to_utf32_with_errors
+  64e90fc69c246542 convert_utf16be_to_utf8
+  c00dd9a4bb5f5347 convert_utf16be_to_utf8_with_errors
+  d51543c68b01df28 convert_utf16be_to_utf8_with_replacement
+  74f0b5cb9bd610d5 convert_utf16le_to_latin1
+  4e3316096f801e49 convert_utf16le_to_latin1_with_errors
+  63fe2ad40b36f04e convert_utf16le_to_utf32
+  e8356869dabaae50 convert_utf16le_to_utf32_with_errors
+  51c023b9ff32b43e convert_utf16le_to_utf8
+  a26f316d81445078 convert_utf16le_to_utf8_with_errors
+  8a899ebbb4cecb50 convert_utf16le_to_utf8_with_replacement
+  a6237dd4130dfdd9 convert_utf32_to_latin1
+  a0c47643605a4550 convert_utf32_to_latin1_with_errors
+  2453979a60424bff convert_utf32_to_utf16be
+  73257e4293775c28 convert_utf32_to_utf16be_with_errors
+  56a9675f9d706d90 convert_utf32_to_utf16le
+  cb8bc026cae9a679 convert_utf32_to_utf16le_with_errors
+  de830f9144e739fe convert_utf32_to_utf8
+  651f3455f31b31f7 convert_utf32_to_utf8_with_errors
+  1d87503978fa3590 convert_utf8_to_latin1
+  08124094370d6f8f convert_utf8_to_latin1_with_errors
+  471edaae0d3f5b26 convert_utf8_to_utf16be
+  6bcc342a96d043ae convert_utf8_to_utf16be_with_errors
+  e1ba10794b9c19c5 convert_utf8_to_utf16le
+  bb82c2892ac47206 convert_utf8_to_utf16le_with_errors
+  a75ad1531421eb72 convert_utf8_to_utf32
+  1d4ae6958732d71c convert_utf8_to_utf32_with_errors
+  e220a81ce9bea053 convert_valid_utf16be_to_latin1
+  59fcf80f5e6867e6 convert_valid_utf16be_to_utf32
+  885442beccc4d6a0 convert_valid_utf16be_to_utf8
+  6f471149d7859966 convert_valid_utf16le_to_latin1
+  2197de959e99367b convert_valid_utf16le_to_utf32
+  6fff4b50c8190dbc convert_valid_utf16le_to_utf8
+  59ed5a54a5cb8ac0 convert_valid_utf32_to_latin1
+  9bbbb296e82c73d3 convert_valid_utf32_to_utf16be
+  3b9b40057246e9ef convert_valid_utf32_to_utf16le
+  793e7f696444d626 convert_valid_utf32_to_utf8
+  5be9c504f98491a6 convert_valid_utf8_to_latin1
+  14be8681386b19fa convert_valid_utf8_to_utf16be
+  49241afc33d9d79e convert_valid_utf8_to_utf16le
+  28255ba8379ec371 convert_valid_utf8_to_utf32
+  1e66178e837e8c4c count_utf16be
+  8bbc672ef06ea01a count_utf16le
+  1e63195caa67a2ed count_utf8
+  cc8d4ff1571ddb26 find
+  fefa3815c4cc822f is_ascii
+  44d32b10e21415d7 latin1_length_from_utf8
+  09338308a0257630 must_be_2_3_continuation
+  0a8340f146a27ef2 simd
+  1f5e168d74a75088 to_well_formed_utf16be
+  d525621945d5273e to_well_formed_utf16le
+  e135c4138b301270 utf16_length_from_utf32
+  1148fcd631968032 utf16_length_from_utf8
+  e7514449f1e4a2c0 utf32_length_from_utf16be
+  d0061f7723b1a4ed utf32_length_from_utf16le
+  9665370c2f164b54 utf32_length_from_utf8
+  851fd1b325da5206 utf8_length_from_latin1
+  653a9270d20b8903 utf8_length_from_utf16be
+  da832e172584f981 utf8_length_from_utf16be_with_replacement
+  9e253fa58db98a25 utf8_length_from_utf16le
+  8dd459919f728ad5 utf8_length_from_utf16le_with_replacement
+  a5f1ce5bfd31b558 utf8_length_from_utf32
+  1752acb1a9de612a validate_ascii
+  b8a5bcc1efce81b0 validate_ascii_with_errors
+  80764774a1255cc8 validate_utf16be
+  370eefe8be76b3dd validate_utf16be_as_ascii
+  e5f03996902a15c9 validate_utf16be_with_errors
+  ecc2562a595607c9 validate_utf16le
+  d541f016397f4edd validate_utf16le_as_ascii
+  57bdf3bff7625d1a validate_utf16le_with_errors
+  810b9eb76cf9c0a0 validate_utf32
+  f43c9d201ab6932f validate_utf32_with_errors
+  45f93dc01ceae9b9 validate_utf8
+  9b8a4266ab34474c validate_utf8_with_counts
+
+src/ppc64/ppc64_base64.cpp
+  538fa234984c3b86 base64_decode
+  9608058b3d88f557 base64_decode_block
+  7873bb7eb04e3c39 block64
+  3f445c80c7dce3f2 compress
+  b12ab2ae54b82721 compress_block
+  2b264ca39026ffbc copy_block
+  ceaaab67b68a16eb decoding_pack
+  ffbe31fa482a24ad equal_sign_mask
+  4e71f935fc9dda2b load_block
+  811458ee69d732c5 to_base64_mask
+
+src/ppc64/ppc64_base64_internal_tests.cpp
+  3569b1d03631750d base64_url
+
+src/ppc64/ppc64_convert_latin1_to_utf16.cpp
+  0b4154e9e2c2898e ppc64_convert_latin1_to_utf16
+
+src/ppc64/ppc64_convert_latin1_to_utf32.cpp
+  5690be885ca80d08 ppc64_convert_latin1_to_utf32
+
+src/ppc64/ppc64_convert_latin1_to_utf8.cpp
+  96f5920e8b9c8d7a ppc64_convert_latin1_to_utf8
+
+src/ppc64/ppc64_convert_utf16_to_latin1.cpp
+  4a2963da9ff97fba ppc64_convert_utf16_to_latin1
+  06940237b6b2b67f utf16_to_latin1_t
+
+src/ppc64/ppc64_convert_utf16_to_utf32.cpp
+  d2f1c225e9edfdda ppc64_convert_utf16_to_utf32
+  582db8928675acc6 utf16_to_utf32_t
+
+src/ppc64/ppc64_convert_utf16_to_utf8.cpp
+  dce000443b515e5b ppc64_convert_utf16_to_1_2_3_bytes_of_utf8
+  2a89b33942d4fb04 ppc64_convert_utf16_to_utf8
+  70bc7e80244e1f7b utf16_to_utf8_t
+
+src/ppc64/ppc64_convert_utf32_to_latin1.cpp
+  3daf6a6f6242e2f7 ErrorChecking
+  9048acea93d7b359 ppc64_convert_utf32_to_latin1
+  c386c6be03fd87ee utf32_to_latin1_t
+
+src/ppc64/ppc64_convert_utf32_to_utf16.cpp
+  1ed02f4919061c24 ppc64_convert_utf32_to_utf16
+  a90ae74faacedd12 utf32_to_utf16_t
+
+src/ppc64/ppc64_convert_utf32_to_utf8.cpp
+  26fb7bef5a2f4476 ppc64_convert_utf32_to_utf8
+  eee99d3b4d767e9f utf32_to_utf8_t
+
+src/ppc64/ppc64_convert_utf8_to_latin1.cpp
+  8ee3a3e7c63a57f5 convert_1_2_byte_utf8_to_latin1_16
+
+src/ppc64/ppc64_convert_utf8_to_utf16.cpp
+  e778541182a7d52f convert_1_2_byte_utf8_to_utf16_16
+  bc031ef37f8fd015 convert_masked_utf8_to_utf16
+
+src/ppc64/ppc64_convert_utf8_to_utf32.cpp
+  46544cf89c752204 convert_masked_utf8_to_utf32
+
+src/ppc64/ppc64_utf16_to_utf8_tables.h
+  8d7420db9dd96e27 pack_1_2_3_utf8_bytes
+
+src/ppc64/ppc64_utf8_length_from_latin1.cpp
+  8aa47849191cc783 min
+  a175e96138405dbd ppc64_utf8_length_from_latin1
+
+src/ppc64/ppc64_validate_utf16.cpp
+  759878b6f07d8d8c utf16_gather_high_bytes
+
+src/ppc64/ppc64_write_to_utf8.cpp
+  e73ed888566423c8 write_v_u16_11bits_to_utf8
+
+src/ppc64/templates.cpp
+  b300e377b1e7da8e convert_impl
+  06c48bf1dfa8bcc5 convert_with_errors_impl
+
+src/rvv/implementation.cpp
+  027c117195f3ff00 base64_to_binary_details
+  ba5698962ff98bec convert_utf16be_to_utf8_with_replacement
+  19d4b761eb85bd57 convert_utf16le_to_utf8_with_replacement
+  da832e172584f981 utf8_length_from_utf16be_with_replacement
+  8dd459919f728ad5 utf8_length_from_utf16le_with_replacement
+  6dc2111a8010557d validate_utf8_with_counts
+
+src/rvv/rvv_find.cpp
+  5caae6aeddeeda63 find
+
+src/rvv/rvv_helpers.inl.cpp
+  4a7b9628d184e935 rvv_utf32_store_utf16_m4
+
+src/rvv/rvv_latin1_to.inl.cpp
+  33dd4f416db38318 convert_latin1_to_utf16be
+  0784438003469721 convert_latin1_to_utf16le
+  c629ef1f17b6801a convert_latin1_to_utf32
+  a11c219a535f3e27 convert_latin1_to_utf8
+
+src/rvv/rvv_length_from.inl.cpp
+  8c107a7968e2d7bb count_utf16be
+  4920f624480e3a70 count_utf16le
+  a529da6f31f229df count_utf8
+  66e4fd156b04fe89 latin1_length_from_utf8
+  1229583cdd7b0c35 rvv_utf32_length_from_utf16
+  702d050d69565da9 rvv_utf32_length_from_utf8
+  9fa20bc930060601 rvv_utf8_length_from_utf16
+  5decd15b5d314eac utf16_length_from_utf32
+  d2ab4a6b215fca50 utf16_length_from_utf8
+  b998e7c9a1ade0e9 utf32_length_from_utf16be
+  4707a0c3c082281e utf32_length_from_utf16le
+  5fc1c3ebd37311cf utf32_length_from_utf8
+  bac6831f46da037d utf8_length_from_latin1
+  807e6a0c16b20bb0 utf8_length_from_utf16be
+  7462d4d50acf1f84 utf8_length_from_utf16le
+  691a834bb786699a utf8_length_from_utf32
+
+src/rvv/rvv_utf16_to.inl.cpp
+  7b8256ab35d24757 convert_utf16be_to_latin1
+  df7fb8eeed2590e2 convert_utf16be_to_latin1_with_errors
+  1151f4d8d901e4ef convert_utf16be_to_utf32
+  0e9a124c220d2359 convert_utf16be_to_utf32_with_errors
+  6a0736b71ecd0d3e convert_utf16be_to_utf8
+  ab93152eb948077b convert_utf16be_to_utf8_with_errors
+  20bdd4840d9e30ee convert_utf16le_to_latin1
+  ad7da936f338d342 convert_utf16le_to_latin1_with_errors
+  91a7d7ba61af995d convert_utf16le_to_utf32
+  97a6745009768a71 convert_utf16le_to_utf32_with_errors
+  dab76972b3f25ebb convert_utf16le_to_utf8
+  e0a1f0525561af9d convert_utf16le_to_utf8_with_errors
+  7bf94f8d78f4e1a5 convert_valid_utf16be_to_latin1
+  dba324ec4e2eeaf1 convert_valid_utf16be_to_utf32
+  2fdebd740cd7c0b9 convert_valid_utf16be_to_utf8
+  20af8d505c1a2d1b convert_valid_utf16le_to_latin1
+  0fbccaab63e1c5d2 convert_valid_utf16le_to_utf32
+  3ebf3c937ee87fdf convert_valid_utf16le_to_utf8
+  d021af3c4f3c1222 rvv_utf16_to_latin1_with_errors
+  e174c38329fb6bbc rvv_utf16_to_utf32_with_errors
+  c00a83545661d213 rvv_utf16_to_utf8_with_details
+
+src/rvv/rvv_utf16fix.cpp
+  4cf8405385000504 change_endianness_utf16
+  bc44029e02c20535 rvv_change_endianness_utf16
+  f9e473e9261fc249 rvv_to_well_formed_utf16
+  b7082cd6204d1e4a to_well_formed_utf16be
+  6a29bc70cec7df30 to_well_formed_utf16le
+  75827a3c1d740cf7 utf16fix_block_rvv
+
+src/rvv/rvv_utf32_to.inl.cpp
+  bbed5930330d69d2 convert_utf32_to_latin1
+  df5e531d9626cb8d convert_utf32_to_latin1_with_errors
+  68c12ed7bc1ab95f convert_utf32_to_utf16be
+  390417b687988c2b convert_utf32_to_utf16be_with_errors
+  2986c9e56b54fbf9 convert_utf32_to_utf16le
+  752301e8a1ce1284 convert_utf32_to_utf16le_with_errors
+  375f6574f851fd9f convert_utf32_to_utf8
+  22637d37e06532d0 convert_utf32_to_utf8_aux
+  dead3e0fb2bcea65 convert_utf32_to_utf8_with_errors
+  d23f39c1e5d90cd7 convert_valid_utf32_to_latin1
+  f9551f22e79a9113 convert_valid_utf32_to_utf16be
+  f6e8c2507b2486de convert_valid_utf32_to_utf16le
+  7fcc03e91c4e0677 convert_valid_utf32_to_utf8
+  6b40060fadc4f874 rvv_convert_utf32_to_utf16_with_errors
+  c744f08977132acd rvv_convert_valid_utf32_to_utf16
+
+src/rvv/rvv_utf8_to.inl.cpp
+  17a7a09a1e90668b SIMDUTF_RVV_UTF8_TO_COMMON_M1
+  aa5bd477947c8e25 convert_utf8_to_latin1
+  7c4ea4f361b34046 convert_utf8_to_latin1_with_errors
+  3241a789c3a12981 convert_utf8_to_utf16be
+  3d5c94d396efdfa1 convert_utf8_to_utf16be_with_errors
+  7b3a9236ba1530f5 convert_utf8_to_utf16le
+  698fe579fef16100 convert_utf8_to_utf16le_with_errors
+  de3614cc0521a4b1 convert_utf8_to_utf32
+  bdc1fab4930ea33d convert_utf8_to_utf32_with_errors
+  a9a24e222b731c00 convert_valid_utf8_to_latin1
+  96594ca8c9ea72b9 convert_valid_utf8_to_utf16be
+  00c571814d0d6f41 convert_valid_utf8_to_utf16le
+  ff58e079b608e77a convert_valid_utf8_to_utf32
+  27f036bfb210b2cb rvv_utf8_to_common
+
+src/rvv/rvv_validate.inl.cpp
+  7106830a02b21507 rvv_count_valid_utf8
+  0d15d1efcb4d6331 rvv_validate_utf16_as_ascii
+  156de67c324b6f4d rvv_validate_utf16_with_errors
+  7b1a535195416eed validate_ascii
+  9f1df6fadfd6a878 validate_ascii_with_errors
+  ac3f6a4b36a5653d validate_utf16be
+  2eab68d67405c2aa validate_utf16be_as_ascii
+  bcee1502570f085f validate_utf16be_with_errors
+  a1433f98cf1d72c6 validate_utf16le
+  4a2befb561c0768c validate_utf16le_as_ascii
+  e97843511936c064 validate_utf16le_with_errors
+  db0c32cb886ce85f validate_utf32
+  a15e941b018e9a0c validate_utf32_with_errors
+  c985266d3b0a66f9 validate_utf8
+
+src/simdutf.cpp
+  7b06c594460b7817 SIMDUTF_VZEROUPPER
+
+src/simdutf/arm64.h
+  c166187538827935 SIMDUTF_IMPLEMENTATION_ARM64
+
+src/simdutf/arm64/bitmanipulation.h
+  13bb0a1ae3c9d165 clear_least_significant_bit
+  769dd2fc19ed94d4 count_ones
+  c7fa5554d9735fa9 trailing_zeroes
+
+src/simdutf/arm64/implementation.h
+  b292b826170efb90 base64_to_binary_details
+  7a046443fa4edccf implementation
+  997638883eb34f27 simdutf
+
+src/simdutf/arm64/simd.h
+  441af7afe5659405 NUM_CHUNKS
+  da87c00e71e31782 SIZE
+  930416061d278ffa any_bits_set_anywhere
+  964ea769cfbf028b any_lane_set
+  aaeb34911eb7dac4 apply_lookup_16_to
+  31d4324a4adf7162 base_u8
+  29d2ed88ac95b3f6 gt
+  3dc096b9c294da7c gt_bits
+  c99741fa978537ed gteq_unsigned
+  74c860269f9c80c5 is_ascii
+  2ca6ef782ba74205 load
+  1bd6c98570fb57d5 lookup_16
+  fb7b85d9ecae176f lt
+  a1cd02197fd4dc9d max_val
+  6fe3234597d2722d min_val
+  eea408f3598b87bc operator&
+  72a579d0db5dfef3 operator-
+  6a9b86b9117ca423 operator-=
+  e615ba2acf4683d2 operator<
+  80d31c836169d19b operator==
+  5436bcab545957a8 operator>
+  ad879f1f9524e881 operator>=
+  8d7098c149a52787 operator^
+  3005132384d0bbde operatorconst
+  a4f9d7f8b60babf9 operatorint8x16_t
+  ace74943bd06f575 operatorsimd8
+  d44eff6a49977ba8 operator|
+  17a6119ebe3a33f7 operator|=
+  d7740d83c19d431b reduce_or
+  31076a83cc847dff repeat_16
+  472ebbbf213a2caf shr
+  c6e287edfe2c53a6 simd8
+  3df67937aac66328 simd8x64
+  c9d979e075081d91 simdutf_make_int8x16_t
+  e835fe1c40d4644f simdutf_make_uint16x8_t
+  58084868747ea86a simdutf_make_uint8x16_t
+  40920b497520f7c9 splat
+  cd919bad6cab6b29 store
+  2007a15d73aaadd3 store_ascii_as_utf16
+  6ee20233a584e7c6 store_ascii_as_utf32
+  ec9f7857e0064352 store_ascii_as_utf32_tbl
+  574721973eebb857 sum_8bytes
+  572ecdbfc3da6ac6 sum_bytes
+  0796a617ac168bcc to_bitmask
+  ea58a1d81991f1df to_bitmask64
+  a43b51bdd2505f45 zero
+
+src/simdutf/arm64/simd16-inl.h
+  928e59e5468f1714 ELEMENTS
+  3780ac4fd8ca92ed NUM_CHUNKS
+  d1f0259adbecf803 SIZE
+  b011e4cd631fb9f6 base16
+  bd74d1c0bee15347 base16_numeric
+  21ecfaaf1e0c0266 base_u16
+  84ca7603bb320333 gt
+  ad0a7a9eb958ef71 gt_bits
+  535ed830c1d5cb2f is_ascii
+  8c51f1e669c8529a load
+  538bdefa50258d1c lteq
+  bbf8bf7d23163ddd max_val
+  02d205ea08adfa96 min
+  ad0d7b2f13d07c02 min_val
+  ac3a24aa9f1aadfc not_in_range
+  aad6892b3a33f9d9 operator&
+  5961b7e85937ebb1 operator&=
+  973aa89b3fc7c160 operator+
+  153ea0389985897c operator+=
+  62d87a0e17befae2 operator-
+  90a401737b95e078 operator-=
+  e1405047c74877a1 operator<
+  196daa3fcdfd3ad4 operator<=
+  2bb7569e9d6ea0e0 operator==
+  7d6fb6ea6a1ac68f operator>
+  845bbf568bcc1ca0 operator>=
+  67601182c81a6114 operator^
+  86e8fee294ce4e40 operator^=
+  7b317ac834c9d7ca operatorconst
+  e74097526c91d81b operatorsimd16
+  636e2864c7eec4d9 operatoruint16x8_t
+  5309af0a1ef72064 operator|
+  ddb1c693c42cc76f operator|=
+  4898ad7687e67bf7 operator~
+  6d66290a0d7da4d1 pack
+  80ca721de219c034 reduce_or
+  4e18c9eab4cba8e2 saturating_sub
+  d5d9931071206bd2 shr
+  20cdac86edd27c29 simd16
+  e33436a190590cc4 simd16x32
+  b00cfbc756ddca5e splat
+  b908f76cf1645156 store
+  0e191f96678c6936 store_ascii_as_utf16
+  acc1f97f3ce680cc sum
+  615cdb753343d2b6 swap_bytes
+  6eab5c8776edbb75 to_bitmask
+  af063ba7a9e8da3d zero
+
+src/simdutf/arm64/simd32-inl.h
+  1a0532058f436de5 ELEMENTS
+  e11ab62d4b63f1bd SIZE
+  82e9f3b4e6893538 any
+  653450ae48998826 max
+  0a7118669de46673 min
+  a757f5f1390cab7c operator!
+  391d26a7d30cffbf operator&
+  c8b83a90368fe880 operator+
+  adec32b14f16cc58 operator+=
+  9b602c474d908f9b operator-
+  5da7ebff61d01b6c operator==
+  bcee859ac11a9892 operator>
+  d8bf056b9f8868ce operator>=
+  1c787e4cd104ddd8 operator|
+  d74fa4892faa56d0 shr
+  1f5af97c1eef0906 simd32
+  be62df05decff092 splat
+  bdf9985760dc5e89 sum
+  40b5569a0513fc38 swap_bytes
+  9ce3f1c5c00e7a2f zero
+
+src/simdutf/arm64/simd64-inl.h
+  db0049da1fc271a9 operator+=
+  e36d6f50e16c5d2a simd64
+  105ac5caa034ea27 splat
+  4c62c66264d0ecbd sum
+  04e55a758b9ed09a zero
+
+src/simdutf/fallback.h
+  b381fbe39039eb19 SIMDUTF_IMPLEMENTATION_FALLBACK
+
+src/simdutf/fallback/implementation.h
+  b292b826170efb90 base64_to_binary_details
+  b07a39e0b6720051 implementation
+  997638883eb34f27 simdutf
+
+src/simdutf/haswell.h
+  a545c26ae8c1af5f SIMDUTF_IMPLEMENTATION_HASWELL
+
+src/simdutf/haswell/begin.h
+  58c14c9fd53b867b SIMDUTF_SIMD_HAS_BYTEMASK
+  e13cbf9571d449f2 SIMDUTF_VZEROUPPER
+
+src/simdutf/haswell/bitmanipulation.h
+  3241e9d020090ff5 count_ones
+  38043203a5787968 is_power_of_two
+  bec56ed908eb1886 trailing_zeroes
+
+src/simdutf/haswell/end.h
+  7b06c594460b7817 SIMDUTF_VZEROUPPER
+
+src/simdutf/haswell/implementation.h
+  b292b826170efb90 base64_to_binary_details
+  1d7fcaed9353f7a9 implementation
+  997638883eb34f27 simdutf
+
+src/simdutf/haswell/simd.h
+  441af7afe5659405 NUM_CHUNKS
+  4134f18751251a3e SIZE
+  2d2663595d612b3f any_bits_set_anywhere
+  aecae5299d392f95 base
+  6d44b1b8cf5e5701 base8
+  12bacb2a04b62720 base8_numeric
+  29de3977434fa422 bits_not_set_anywhere
+  7ceb1afcb7be1f95 gt
+  fe44cd22d6f942ec gt_bits
+  b39cf9ac5e7ed932 gteq_unsigned
+  8b9743bf86627bcc in_range
+  ff7bbaec16fdf456 is_ascii
+  470633e4c4b0aab7 load
+  5fff7c6783c7e776 load_ends
+  5d1618110bd9f992 lookup_16
+  c85434d3bf44dfc8 lt
+  13856e5e746edcb1 min_val
+  90d57093bafb19c8 operator&
+  7b4b8c7310757c17 operator-
+  3187b1ab231a2cf9 operator-=
+  1912ee324b883a80 operator<
+  890363155eeac804 operator==
+  87fb0b27301c8302 operator>
+  b0a4d8c2258d12d4 operator>=
+  e72f0c7259afd3e2 operator^
+  4c2320fbf9fbb7b2 operatorconst
+  7bd9689a9509c1f7 operatorsimd8
+  e48435c93ea1b0ac operator|
+  98d257bbbe822230 operator|=
+  9d9588a927c00c7c operator~
+  d60e586dd6a00089 reduce_or
+  b1b88f870af50576 repeat_16
+  8376488d6c55a1c8 saturating_sub
+  91b53a635bdb460f shr
+  994cfcfc1387a826 simd8
+  78504c92c1ba5d26 simd8x64
+  424545f07334b55f splat
+  d9fb5c35eb0555d2 store
+  f01db0acfad30a6c store_ascii_as_utf16
+  d9d2010e6fd51cd8 store_ascii_as_utf32
+  2e21290c447d4e06 sum_8bytes
+  99f7137ae0eeba7d sum_bytes
+  e41e9732afe20f08 to_bitmask
+  baa393832f435a84 zero
+
+src/simdutf/haswell/simd16-inl.h
+  928e59e5468f1714 ELEMENTS
+  3780ac4fd8ca92ed NUM_CHUNKS
+  c98fa6822d301f91 SIZE
+  c7c34bdafbdaab9f _mm256_set_m128i
+  b25b43d65f5a3aa4 _mm256_setr_m128i
+  a3790a8bb84be5d9 base16
+  286298779b4bea0f base16_numeric
+  dcf31507f418a27a bitmask_type
+  da7b122b60c5c866 gt
+  850315b9c1322018 is_ascii
+  e3b1cbd37f959366 load
+  03d80ffc84e4a612 lteq
+  391a4f9b6c17bd95 max_val
+  c73c130d372e4815 min
+  f298c60e14942619 min_val
+  34a6d2493b4ce8ae not_in_range
+  58b20ff6b441ab68 operator+
+  153ea0389985897c operator+=
+  2bbcf6d6453f770b operator<=
+  3839419f136638a1 operator==
+  db8ec09af62d9140 operator>=
+  29df4ab12f42dc8d operator~
+  bbc09d69c24ac07a pack
+  68e5e5b9e3e1e89a reduce_or
+  91c491de76c59625 shr
+  0cab0c31b4854d08 simd16
+  7cdbea6473190d2e simd16x32
+  3513a31fd2a7f0df splat
+  71b7e841f96debe4 store
+  8fda4fce839fe8e9 store_ascii_as_utf16
+  90799498ad646741 sum
+  54d8f6cae6f28097 swap_bytes
+  49f3d6353195ac0d to_bitmask
+  737a677a163d79db zero
+
+src/simdutf/haswell/simd32-inl.h
+  1a0532058f436de5 ELEMENTS
+  d02708ad97bccf37 SIZE
+  458454855d197032 any
+  939b5cadb6234016 max
+  c006fb88093db374 min
+  bf0e399fc4d078b6 operator!
+  786dd4d3c847b490 operator&
+  2da9d1f5b6fa8cda operator+
+  8d8fdd52699edf53 operator+=
+  dec0101e430434f5 operator==
+  8512540c4b4f693d operator>
+  c405774b6d069780 operator>=
+  59a9cfe85e431ee8 operator|
+  11fa2caa90ffbed4 simd32
+  87808fe912101a75 splat
+  d27a6b1d36eb6450 sum
+  2b8e0752808b01e8 swap_bytes
+  26100992442d8366 zero
+
+src/simdutf/haswell/simd64-inl.h
+  4690412c3959ff42 operator+=
+  42b9dcdc51a231c8 simd64
+  f2f33f6fbc4d8be5 splat
+  c89b95cc17b9370e sum
+  adca14ff00bf6134 zero
+
+src/simdutf/icelake.h
+  166ee8af35d2f5c2 SIMDUTF_COMPILER_SUPPORTS_VBMI2
+  b99e6c2037bfb7e0 SIMDUTF_IMPLEMENTATION_ICELAKE
+
+src/simdutf/icelake/begin.h
+  e13cbf9571d449f2 SIMDUTF_VZEROUPPER
+
+src/simdutf/icelake/bitmanipulation.h
+  3241e9d020090ff5 count_ones
+  65d954d1633c3129 count_ones32
+
+src/simdutf/icelake/end.h
+  7b06c594460b7817 SIMDUTF_VZEROUPPER
+
+src/simdutf/icelake/implementation.h
+  b292b826170efb90 base64_to_binary_details
+  44ae71e8f9b3f856 implementation
+  997638883eb34f27 simdutf
+
+src/simdutf/icelake/intrinsics.h
+  49382169f1b8febc SIMDUTF_GCC8
+  b92ad5d525793e37 SIMDUTF_GCC9
+  ac6cdb9362d47e50 _blsr_u64
+  506f185b0e28252c _mm512_set_epi8
+  413bc7657df05101 _tzcnt_u64
+
+src/simdutf/icelake/simd16-inl.h
+  87e6d4f0e8e9294c ELEMENTS
+  b3caef0ae5035b57 SIZE
+  adf8575647e55646 load
+  f72dddb1533870d2 min
+  82132a2a9b6b6038 operator&
+  c79cd30eefc6be14 operator+=
+  2d0edff9d8a4b485 operator-=
+  26638f68b61be683 operator==
+  3f04900c2d53a208 operator^
+  4f56c8b18f242642 simd16
+  871f51e2897113c5 splat
+  cfb3257ecb925d34 sum
+  4158e98e832e316d swap_bytes
+  072d0daf651d6a57 zero
+
+src/simdutf/icelake/simd32-inl.h
+  1a0532058f436de5 ELEMENTS
+  b3caef0ae5035b57 SIZE
+  0366d9fe2783ccd4 min
+  d528f388949a9098 operator&
+  449a1ac9bc191d92 operator+=
+  4ce343361ed09623 simd32
+  00586f0e6ca9e40d splat
+  49ef7396a013a673 sum
+  3ea6b5930a5ea502 zero
+
+src/simdutf/lasx.h
+  a1e8516048009629 SIMDUTF_IMPLEMENTATION_LASX
+
+src/simdutf/lasx/begin.h
+  dbddf37a1816c256 SIMDUTF_SIMD_HAS_UNSIGNED_CMP
+
+src/simdutf/lasx/bitmanipulation.h
+  f60e524396fd5e18 count_ones
+  e5a7a82d48cfa971 trailing_zeroes
+
+src/simdutf/lasx/implementation.h
+  b292b826170efb90 base64_to_binary_details
+  4048357d4e875cbc implementation
+  997638883eb34f27 simdutf
+
+src/simdutf/lasx/intrinsics.h
+  8603275c206770e9 VREGS_PREFIX
+  7326c48056ef8ec8 XREGS_PREFIX
+  9e1e931fdba082a9 __ALL_REGS
+  99779578a848649a ____m256i
+  76b98069be61288f __loongarch_asx
+  b90951a84c874ec2 b0
+  96ccc3eac269403d b1
+  82ad03ff737977d4 b2
+  b13a6edfddec9192 b3
+  62d39723eac912c3 b4
+  a5e1c04c42c335b1 b5
+  140afc935a1909b4 b6
+  1dd4203cdb5adf17 b7
+  01f8273bc924a4fe byte
+  398ca55b3faa868c byte_32bit
+  c3bd0672d92300b1 const_u16
+  2fa5aa0458436d96 const_u32
+  d35a8815f13369dc is_32bit
+  34cba7c90030a9ad is_case1
+  753fac719cb379ff is_case10
+  8b39c96fc71c1688 is_case2
+  76cb17603400bbd2 is_case3
+  92f3328b94406d35 is_case4
+  e24fe4f0aa0e4d85 is_case5
+  a9b48e0f43fbbfde is_case6
+  a999a3eddeff5940 is_case7
+  fdf4a7fcd149856e is_case8
+  661360597031b46a is_case9
+  5a3edcc9557c0daf lasx_extracti128_hi
+  4270c8a685b027b2 lasx_extracti128_lo
+  55bcadaacaee99d5 lasx_set_q
+  4cffc71d0248a846 lasx_splat_u16
+  9b00dcdb2df59cea lasx_splat_u16_aux
+  6725ad7367e5e986 lasx_splat_u32
+  44754e89f1069dce lasx_splat_u32_aux
+  94d28eb59caa3bd1 lsx_splat_u16
+  fb41a5c122bad062 lsx_splat_u16_aux
+  f0acebd6a062b97c lsx_splat_u32
+  fe9382cd91955d4a lsx_splat_u32_aux
+  3b2bc5f1df5a243b op_32bit
+  299e5eb7d00ce034 operation
+  4473e53e3dde9184 valid
+  fffe84331eeeab42 value
+
+src/simdutf/lasx/simd.h
+  441af7afe5659405 NUM_CHUNKS
+  4134f18751251a3e SIZE
+  bcd51fa06b7718cd any
+  87950f850ce00e82 any_bits_set_anywhere
+  aecae5299d392f95 base
+  922ae3890bc8743e base8
+  12bacb2a04b62720 base8_numeric
+  69dcbf8c99cf3933 bitsel_mask_table
+  7ceb1afcb7be1f95 gt
+  fe44cd22d6f942ec gt_bits
+  b39cf9ac5e7ed932 gteq_unsigned
+  fe0d2dab40894f9d is_ascii
+  d5efc7f951c2c727 load
+  2154792a6601fc96 load_ends
+  9a1a6aa5f76cbdd9 lookup_16
+  c85434d3bf44dfc8 lt
+  d045b26f0a37cf66 operator&
+  cf519e5c08a6523e operator-=
+  204477f751a1452e operator<
+  e3d4b4b7af479d99 operator==
+  43d1276525b0b2d1 operator>
+  61a7be5488032424 operator>=
+  55c6cf1c0d803875 operator^
+  25a138fc2fb1f589 operator__m256i
+  4c2320fbf9fbb7b2 operatorconst
+  7bd9689a9509c1f7 operatorsimd8
+  52f031fd3113e4fb operator|
+  98d257bbbe822230 operator|=
+  08d97d7f9c9c60e5 operator~
+  2e8994768bcec58c prev_shuf_table
+  d60e586dd6a00089 reduce_or
+  b1b88f870af50576 repeat_16
+  37485c4cce5944c8 saturating_sub
+  adfcd50ece90ca3f shr
+  8fb3b9d5a05bcd3d simd8
+  78504c92c1ba5d26 simd8x64
+  6a98b70685ea1406 splat
+  0f9a64b59a4080e6 store
+  2fb6075bb6ff3d86 store_ascii_as_utf16
+  7daaf95010981806 store_ascii_as_utf32
+  be0ecb97ec820bfa sum_bytes
+  da629f5b50559e2b to_bitmask
+  f2ec01b1f496df7d zero
+
+src/simdutf/lasx/simd16-inl.h
+  928e59e5468f1714 ELEMENTS
+  3780ac4fd8ca92ed NUM_CHUNKS
+  c98fa6822d301f91 SIZE
+  ac37d05e0346670d as_vector_u16
+  3f3fba481bd948bb base16
+  286298779b4bea0f base16_numeric
+  dcf31507f418a27a bitmask_type
+  dbca7e7dc6bb8185 byte_right_shift
+  e2f841033f041f6b first
+  bfa67976c90cffd0 is_zero
+  49d08bf92294fb49 load
+  03d80ffc84e4a612 lteq
+  7f8b3ec8b97c4ae9 min
+  c66102edea95617c operator&
+  57ff757191f062e6 operator+=
+  5615182b0c4dfb37 operator<
+  08fbb88f40c9b230 operator<=
+  8fda64ff608968c3 operator==
+  4f09df7e238a896f operator>
+  ff54781b1b786b11 operator>=
+  66f95a389a05019e operator^
+  29df4ab12f42dc8d operator~
+  39d7ecc47abe1afc pack
+  13312239d2e0c1c4 pack_shifted_right
+  0cab0c31b4854d08 simd16
+  7cdbea6473190d2e simd16x32
+  8aeb8de9ba8d0852 splat
+  212e59f5397e6491 store
+  a8751ad2e505bdb9 sum
+  0ba5ef9253001403 swap_bytes
+  a0554a281095b30e to_bitmask
+  815decf9ebd9fc59 zero
+
+src/simdutf/lasx/simd32-inl.h
+  1145ccba6a74a58f ELEMENTS
+  da87c00e71e31782 SIZE
+  70d3688186b705e9 any
+  c4477d96e964a453 as_vector_u32
+  fff8f739a9b4ff51 max
+  89b14ddec78e64d4 operator&
+  fb023329ed27ec60 operator+
+  c47b9895f5c1f0ee operator-=
+  fa2e07e0cd2bf2d1 operator<
+  488131f33a543ae6 operator>
+  935e1a5d5408055e operator|
+  fe66f74526069cd4 simd32
+  9f1b84aace857b0b splat
+  d62e0e6a53990ec9 sum
+  67466955e95f926c zero
+
+src/simdutf/lasx/simd64-inl.h
+  093003c783c4ec57 ELEMENTS
+  da87c00e71e31782 SIZE
+  813ed58a6af9e0e1 operator+=
+  cc1f4bba65fe1fd1 simd64
+  38291ecbf5887870 sum
+  5a84d4526371a82d sum_8bytes
+  c63b7ccfca8d5996 zero
+
+src/simdutf/lsx.h
+  5fa5110b02c3bf62 SIMDUTF_IMPLEMENTATION_LSX
+
+src/simdutf/lsx/begin.h
+  dbddf37a1816c256 SIMDUTF_SIMD_HAS_UNSIGNED_CMP
+
+src/simdutf/lsx/bitmanipulation.h
+  f60e524396fd5e18 count_ones
+  e5a7a82d48cfa971 trailing_zeroes
+
+src/simdutf/lsx/implementation.h
+  b292b826170efb90 base64_to_binary_details
+  e12a2bb1cd2fd592 implementation
+  997638883eb34f27 simdutf
+
+src/simdutf/lsx/intrinsics.h
+  b90951a84c874ec2 b0
+  96ccc3eac269403d b1
+  82ad03ff737977d4 b2
+  b13a6edfddec9192 b3
+  62d39723eac912c3 b4
+  a5e1c04c42c335b1 b5
+  140afc935a1909b4 b6
+  1dd4203cdb5adf17 b7
+  01f8273bc924a4fe byte
+  398ca55b3faa868c byte_32bit
+  c3bd0672d92300b1 const_u16
+  2fa5aa0458436d96 const_u32
+  d35a8815f13369dc is_32bit
+  34cba7c90030a9ad is_case1
+  753fac719cb379ff is_case10
+  8b39c96fc71c1688 is_case2
+  76cb17603400bbd2 is_case3
+  92f3328b94406d35 is_case4
+  e24fe4f0aa0e4d85 is_case5
+  a9b48e0f43fbbfde is_case6
+  a999a3eddeff5940 is_case7
+  fdf4a7fcd149856e is_case8
+  661360597031b46a is_case9
+  94d28eb59caa3bd1 lsx_splat_u16
+  6e21470fc052a259 lsx_splat_u16_aux
+  f0acebd6a062b97c lsx_splat_u32
+  560d678bfd15e8ee lsx_splat_u32_aux
+  3b2bc5f1df5a243b op_32bit
+  299e5eb7d00ce034 operation
+  4473e53e3dde9184 valid
+  fffe84331eeeab42 value
+
+src/simdutf/lsx/simd.h
+  441af7afe5659405 NUM_CHUNKS
+  da87c00e71e31782 SIZE
+  8748158e7103b26e any_bits_set_anywhere
+  bf41f5780e9494a2 apply_lookup_16_to
+  706302069d40d161 base_u8
+  29d2ed88ac95b3f6 gt
+  3dc096b9c294da7c gt_bits
+  160829f27ed75b49 gteq_unsigned
+  aebd2ddfef402e6d is_ascii
+  25a75751878f3921 load
+  1bd6c98570fb57d5 lookup_16
+  fb7b85d9ecae176f lt
+  bcb38b5d1287d9ef operator&
+  ff484bb25aa88a00 operator-=
+  60a6a8ce918f355b operator<
+  394a839c4a9134c6 operator==
+  258a5ef2b5ce3c73 operator>
+  8ca47e0e3b512e0c operator>=
+  07aa477cad68eb4f operator^
+  4f91810b81b8b12b operator__m128i
+  899879d73a32ace6 operatorconst
+  59f69682c371ab32 operatorsimd8
+  047886aa6c295801 operator|
+  17a6119ebe3a33f7 operator|=
+  9d9588a927c00c7c operator~
+  d7740d83c19d431b reduce_or
+  31076a83cc847dff repeat_16
+  279c05c497894603 shr
+  42167e05cf31efff simd8
+  3df67937aac66328 simd8x64
+  58e2d23f80a900a0 splat
+  8b5d79acfbe4c82d store
+  20d35674d35a30f5 store_ascii_as_utf16
+  710f780fb45b6330 store_ascii_as_utf32
+  ec9f7857e0064352 store_ascii_as_utf32_tbl
+  b05e5c5a7e8101e6 sum_bytes
+  5c27d4f04de28fac to_bitmask
+  eaba366392f081e4 zero
+
+src/simdutf/lsx/simd16-inl.h
+  a150f42f7f4cd34e ELEMENTS
+  3780ac4fd8ca92ed NUM_CHUNKS
+  7231a33975c090a0 SIZE
+  ac37d05e0346670d as_vector_u16
+  6106ffc127c67fac base16
+  54adab2f8058d7ca base16_numeric
+  dc6c170e3922dfdc base_u16
+  18849c9a257270c7 bitmask_type
+  f210a7c9679f364f byte_right_shift
+  01f787419e06c082 first
+  56a8e88fcef407d7 is_zero
+  f22401b8a8c33ff4 load
+  538bdefa50258d1c lteq
+  af0cc0a74a54b1e0 min
+  a4c9678c03341de8 operator&
+  09d40b0aba62c7ca operator+=
+  f1bfec54cf983a6d operator<
+  af6ea62bb2fab34c operator<=
+  b8a8e356cdd49dfd operator==
+  255b9434efb8590b operator>
+  7020f4ca7854235b operator>=
+  e83ea196f314114a operator^
+  123a7c7bc7fee8bb operator|
+  24075f60a197ca5f operator~
+  39d7ecc47abe1afc pack
+  9a97f1d3893a7425 pack_shifted_right
+  460673813848cce3 simd16
+  e33436a190590cc4 simd16x32
+  f2dc7e1534a6eca5 splat
+  ca433a2b9e05e760 store
+  7612c8157c2488ef sum
+  7d6a2a8630f8d8e3 swap_bytes
+  544f6f4b35b22a7e to_bitmask
+  f0103425a993d76a value
+  ede21b88f8817dea zero
+
+src/simdutf/lsx/simd32-inl.h
+  1145ccba6a74a58f ELEMENTS
+  da87c00e71e31782 SIZE
+  b0b0537360e1619b any
+  c4477d96e964a453 as_vector_u32
+  18e59f89e1b74fa0 max
+  3c339cca53215ece operator&
+  cd04b513a35ca574 operator+
+  9af2bf6506dd8d2e operator-=
+  22f94458d16bfc54 operator<
+  ce9efa3bd19f7ce1 operator>
+  5f0af90d75472bfc operator|
+  2a7dd4b8d7bb084f simd32
+  9229c0dd3c2c1813 splat
+  613995d457e8ee66 sum
+  b90d0110f0bda591 zero
+
+src/simdutf/lsx/simd64-inl.h
+  093003c783c4ec57 ELEMENTS
+  da87c00e71e31782 SIZE
+  b68c5cac8a0a0e06 operator+=
+  09e6135772721d5d simd64
+  51b784e1c6eafb87 sum
+  65d509e60495a7af sum_8bytes
+  c7e0ef2afb0561ea zero
+
+src/simdutf/ppc64.h
+  8ccd9b59db4efe50 SIMDUTF_IMPLEMENTATION_PPC64
+
+src/simdutf/ppc64/bitmanipulation.h
+  33990fd0d5440105 count_ones
+  e5a7a82d48cfa971 trailing_zeroes
+
+src/simdutf/ppc64/implementation.h
+  a62e19f671c9a6dc align_down
+  b292b826170efb90 base64_to_binary_details
+  fd294e1cf746cf13 implementation
+  997638883eb34f27 simdutf
+
+src/simdutf/ppc64/simd.h
+  9362f2e54058a826 as_vector_i8
+  79340320ca767df2 as_vector_u16
+  d592e946a73a3f6a as_vector_u32
+  66bb9246123f3184 as_vector_u8
+  0a9e07f39068a1bd max
+  dedf373b472bb97c move_mask_u8
+  a589a2bee26f0745 select
+  844b26f52dd485c4 sum4bytes
+  84f497f489bc7646 type
+  9be8038c6dcfd2d1 vec_bool16_t
+  281fb8afe8979c4a vec_bool32_t
+  35a2c2a161da83c3 vec_bool_t
+  6fed36deaa575707 vec_i16_t
+  180035a9000c3fd1 vec_i32_t
+  057827bba8b9b34e vec_i8_t
+  f3a99e1610482f6e vec_u16_t
+  d8052370534f1434 vec_u32_t
+  cddb3a0bc5eaa948 vec_u64_t
+  4496cc8aa846775a vec_u8_t
+  9cf545f96c9dccb5 vector_i8
+  44b0667184e69bbb vector_u16
+  422d8f1320f0dd36 vector_u16_type_for_element
+  03da01492e9c6ab8 vector_u16_type_for_element_aux
+  1587c465040cd77f vector_u32
+  e8bf3c59cbf6cb3a vector_u32_type_for_element
+  a3922f545e940f2d vector_u32_type_for_element_aux
+  1c589af8d5b0f525 vector_u8
+  32e7da5a03673c74 vector_u8_type_for_element
+  351de26dd7130382 vector_u8_type_for_element_aux
+
+src/simdutf/ppc64/simd16-inl.h
+  908b5a80ca7478a7 ELEMENTS
+  3780ac4fd8ca92ed NUM_CHUNKS
+  93b66bd0f6d41d21 SIZE
+  6eb3cbd1d430f294 any
+  d2993468c8b39f4e base16
+  279720bc47fdf5bc base16_numeric
+  84ca7603bb320333 gt
+  0a86cb9778a30a69 is_ascii
+  6d7a01390326a249 is_zero
+  b5c3251e2e10d9a7 load
+  538bdefa50258d1c lteq
+  812fad53c4aa7488 max_val
+  1976ba9ad1f90edd min_val
+  c1b2475d6e7d941d not_in_range
+  c2be12f4f97affbf operator&
+  f843c1c461eeb57d operator<
+  2bbcf6d6453f770b operator<=
+  0fad79ace81787a2 operator==
+  db8ec09af62d9140 operator>=
+  d07e0e86a98aa2d3 operator^
+  7d405b25afdacfe6 operatorsimd16
+  37a56eb08b10c4e6 operator|
+  f9e83e0901fbfc76 operator|=
+  3b84862b4480f6a3 operator~
+  d01f8e6a3cfe89b9 pack
+  80ca721de219c034 reduce_or
+  40a865e92065efb3 shl
+  24c172be1e795e0a shr
+  ec1f24f370ea102e simd16
+  e33436a190590cc4 simd16x32
+  4d21e40f0f098f73 splat
+  c4012cf6137247a8 store
+  0e191f96678c6936 store_ascii_as_utf16
+  0a420f60e8acd2db swap_bytes
+  2349d365e177401e to_bitmask
+  386b975683966075 vector_type
+  5d9ab2488d4f9fc7 zero
+
+src/simdutf/ppc64/simd32-inl.h
+  908b5a80ca7478a7 ELEMENTS
+  93b66bd0f6d41d21 SIZE
+  6ebcf24f94304a3d any
+  dfa7c4e4d2cac7f4 base32
+  c724dd3f94a344d1 base32_numeric
+  1b570e4ac1274a7d is_zero
+  a0a62fd3a288a190 load
+  798a4903c3642f1c max_val
+  7cbd1c67ac8902a4 min
+  510a4e540df2ae25 operator!=
+  7dcb0e74885340b8 operator&
+  de80ef9b701c3fbf operator+
+  ade95b14067e1730 operator+=
+  c1c2aa5a43417406 operator-
+  fbe5df348d324ea1 operator-=
+  d196e321673fae84 operator==
+  717b92b4763dba43 operator>
+  8e127699b8403131 operator>=
+  45912df249c524f9 operator^
+  023c4c2b5327fb2c operator|
+  3f5768a1e6c1cdc3 operator~
+  87c15a805a08bb26 pack
+  73d70a165884f9ac shl
+  4b2e9b6ee0edcfdc shr
+  9020daec64e92bff simd32
+  73b5846523b2b7b0 splat
+  eab5535ec292f3d4 store
+  b302820ce1cb7842 sum
+  04970fbecf35fb49 super
+  bc5107f43ed3b2e5 swap_bytes
+  d72eb87bd31dbac6 to_bitmask
+  e6fb543627f653d3 vector_type
+  71dcb529dfc5dba5 zero
+
+src/simdutf/ppc64/simd8-inl.h
+  be09f19f52445ba4 ELEMENTS
+  441af7afe5659405 NUM_CHUNKS
+  93b66bd0f6d41d21 SIZE
+  03bef5a7cc04a72b Self
+  52f56e7c1150350f all
+  fc6975a4b3a0bc9e any
+  2d2663595d612b3f any_bits_set_anywhere
+  50888bc646bb8b78 avg
+  d2e70018e098fcdf base8
+  e9ec81e0a8d17d85 base8_numeric
+  194efd58fcc32dee bits_not_set_anywhere
+  29d2ed88ac95b3f6 gt
+  fe44cd22d6f942ec gt_bits
+  2f2cc92b22041477 gteq_unsigned
+  cf189b7761f152d4 is_ascii
+  e9c777538b8b8244 load
+  8ad7b95d89040445 lookup_16
+  905b0b22cf308d6e lookup_32
+  fb7b85d9ecae176f lt
+  a162fd00fe721ad1 operator!=
+  48cea39b48028b44 operator&
+  02a0508c1b4dc90c operator+
+  7da62fc9315a8b5a operator-=
+  e089ce21bd17f117 operator<
+  e2c2620d21b7434a operator==
+  58a1cf64500580ee operator>
+  4cacb061c8b63bff operator>=
+  e162f9be8eadd107 operator^
+  df493431076dd2e2 operatorconst
+  3fb645801f3875d5 operatorsimd8
+  24b21d28b6ac3f8a operator|
+  c48e0bb85d58187e operator|=
+  dd302a8b697d4de6 operator~
+  cf77aeece09e1d36 prev
+  d7740d83c19d431b reduce_or
+  0367bc26b696533d repeat_16
+  c8b6956494a1823e saturating_add
+  8e2ef260f41281e5 saturating_sub
+  a0c246a3775aa0e9 shl
+  07b46b51feb1336c shr
+  bd0894e80b8fee80 simd8
+  b15211406ab04d5b simd8x64
+  cef322be15173cd2 splat
+  ce119381f3572cee store
+  e97fe58322196962 store_ascii_as_utf16
+  c024a95ce7d155eb store_ascii_as_utf32
+  42c895aa80a41724 store_bytes_as_utf16
+  53b5f92f152a2d19 store_bytes_as_utf32
+  7dc6101696f7577c store_words_as_utf32
+  60c43eabf39e8b50 super
+  b5d08d5e211537f7 to_bitmask
+  4feef30db7412131 vector_type
+  0f059a7644b2724a zero
+
+src/simdutf/rvv.h
+  c63a4dc1de8bc81d SIMDUTF_CAN_ALWAYS_RUN_RVV
+  0b74df87aeec86d3 SIMDUTF_IMPLEMENTATION_RVV
+  c2c3351db9a2e3b0 SIMDUTF_TARGET_ZVBB
+
+src/simdutf/rvv/implementation.h
+  b292b826170efb90 base64_to_binary_details
+  5790e3334821767c implementation
+  997638883eb34f27 simdutf
+  a4e2ffb1c17b9042 supports_zvbb
+
+src/simdutf/rvv/intrinsics.h
+  91791f83d5ff59cf simdutf_ByteFlip
+  7acf6926c1755ab4 simdutf_byteflip
+  0b395649f4f786f5 simdutf_vrgather_u8m1x2
+  9a5d460eda6b4aef simdutf_vrgather_u8m1x4
+
+src/simdutf/westmere.h
+  a39e4656af79eb3b SIMDUTF_IMPLEMENTATION_WESTMERE
+
+src/simdutf/westmere/begin.h
+  58c14c9fd53b867b SIMDUTF_SIMD_HAS_BYTEMASK
+
+src/simdutf/westmere/bitmanipulation.h
+  3241e9d020090ff5 count_ones
+  38043203a5787968 is_power_of_two
+  269016db43005fbd trailing_zeroes
+
+src/simdutf/westmere/implementation.h
+  b292b826170efb90 base64_to_binary_details
+  ce1173c0a5614845 implementation
+  997638883eb34f27 simdutf
+
+src/simdutf/westmere/simd.h
+  441af7afe5659405 NUM_CHUNKS
+  a43c3e731568ef10 SIZE
+  2d2663595d612b3f any_bits_set_anywhere
+  f9e4ec3817e12cae as_vector_u8
+  d8b6fdd17c0edd63 base
+  646a2f73bf66720f base8
+  5146fd93741e8505 base8_numeric
+  a0ab451a9bcb7878 bits_not_set_anywhere
+  f8fb4503ad459c69 first
+  29d2ed88ac95b3f6 gt
+  fe44cd22d6f942ec gt_bits
+  62b354e4c19badb0 gteq_unsigned
+  0158c63cb55b7f11 is_ascii
+  c7b86bbf828b198f last
+  5ffa947968ec3dd1 load
+  6339404cda0456d9 lookup_16
+  fb7b85d9ecae176f lt
+  f5e2847e4dfd91a9 min_val
+  63cb7a61fc1cbe13 operator&
+  4c7f9c862b0ed061 operator-
+  3187b1ab231a2cf9 operator-=
+  84101e800925c201 operator<
+  27e8193fcec00c27 operator==
+  67f4c8c8d6ef8df9 operator>
+  b0a4d8c2258d12d4 operator>=
+  fc947705e924bb0e operator^
+  899879d73a32ace6 operatorconst
+  7bd9689a9509c1f7 operatorsimd8
+  7c5fd57e3d259cf3 operator|
+  1b9eaecc43d48270 operator|=
+  08d97d7f9c9c60e5 operator~
+  d7740d83c19d431b reduce_or
+  85a1874bfbaaf57b repeat_16
+  e20d24a519fc7ea4 saturating_sub
+  7a596de8d17f8d74 shl
+  6b518367e1be4b25 shr
+  86caccf97461b484 simd8
+  3df67937aac66328 simd8x64
+  5c976ee80bc92cd9 splat
+  66e96df6f364ce98 store
+  c59201c80ae026c8 store_ascii_as_utf16
+  50373f3bee386328 store_ascii_as_utf32
+  2f5448c12529e41c sum_8bytes
+  c2cdb8ab95ee8d95 sum_bytes
+  863f6eaae1ba7811 to_bitmask
+  1b783d6bc6b7007a zero
+
+src/simdutf/westmere/simd16-inl.h
+  928e59e5468f1714 ELEMENTS
+  3780ac4fd8ca92ed NUM_CHUNKS
+  c98fa6822d301f91 SIZE
+  0c771144c8660fec base16
+  a0443e49d62b06b8 base16_numeric
+  850315b9c1322018 is_ascii
+  c77570ba1845b744 load
+  538bdefa50258d1c lteq
+  32ce0e0766cba1e3 max_val
+  3684c1e327ca2322 min
+  27589efd53e4499d min_val
+  4017928ca6a04957 not_in_range
+  eaf4d44961dd14b9 operator+
+  153ea0389985897c operator+=
+  2bbcf6d6453f770b operator<=
+  c7522f5fcece87ba operator==
+  db8ec09af62d9140 operator>=
+  8ef9522c1cecc09d operator~
+  6dae89a28eff2755 pack
+  80ca721de219c034 reduce_or
+  4b107831b0b5c9cd shr
+  31e14c611247117c simd16
+  e33436a190590cc4 simd16x32
+  22ef0a6ae3f61196 splat
+  146edeca351ab264 store
+  0e191f96678c6936 store_ascii_as_utf16
+  468e0463d5bbe536 sum
+  dea4689de7684197 swap_bytes
+  863f6eaae1ba7811 to_bitmask
+  d57d772b340cab94 zero
+
+src/simdutf/westmere/simd32-inl.h
+  1a0532058f436de5 ELEMENTS
+  78466dca3815d5bd SIZE
+  cf5fc4c3071666f0 any
+  6ce573a2e6273ca4 max
+  1eb8d4feaead1766 min
+  d8aba4eaafe5d5f4 operator!
+  788f26f190740ea1 operator&
+  223d41e56807d5fb operator+
+  18fa145f21dd069d operator+=
+  79deec64b567de61 operator-
+  b59986ae616e8ecb operator==
+  8512540c4b4f693d operator>
+  19f9610c3095283a operator>=
+  306a8f1b0f50372c operator|
+  20acaf856eb84f62 select
+  c4bf97c3d6b2cc34 shl
+  3a15fdf2a7d2f1d8 shr
+  e07eaa6e497307c7 simd32
+  f162cb3ea3c008c5 splat
+  453d04447d0ed90b sum
+  b606a61a0400a09a swap_bytes
+  cb29871724bc1bc0 to_4bit_bitmask
+  cdd1e1620e410ff5 zero
+
+src/simdutf/westmere/simd64-inl.h
+  f289754aab07944e operator+=
+  a21c3a0ba916783b simd64
+  0e7cdd43d697068e splat
+  d365bdb725077af0 sum
+  bb2590a7ad3bfe1d zero
+
+src/tables/utf16_to_utf8_tables.h
+  bd47c044cbd63b86 pack_1_2_3_utf8_bytes
+  547cda2d0fbc75dc pack_1_2_utf8_bytes
+
+src/tables/utf32_to_utf16_tables.h
+  6e9dc71e123f7648 pack_utf32_to_utf16be
+  c7df2da352bbb41b pack_utf32_to_utf16le
+
+src/tables/utf32_to_utf8_tables.h
+  cc0ec8b8123d38f8 pack_utf32_to_utf8
+
+src/tables/utf8_to_latin1_tables.h
+  2da5c6a2eeff8157 pack_8
+
+src/tables/utf8_to_utf16_tables.h
+  af2be484b4ce4baa shufutf8
+  18f903aaf4ec151c utf8bigindex
+
+src/utf16_short_conversions.h
+  6f7ce02282a6a5dd limit
+  cbc694f6792662bc load4
+  f570b86786967686 mask_above
+  1bb9d725cc127124 narrow4
+  bb97cee6381cbf65 position
+  9c8b4f19f2aeb9d0 to_latin1
+  01e593f954486d1c to_utf8
+  665cee520e6d97f2 to_utf8_with_replacement
+
+src/utf8_to_utf16_with_replacement.inl.h
+  58b36d8dc1de9a9e add_prefix
+  f8774144cbe204dd convert_using_locations
+  7aea95df737720c4 convert_utf8_to_utf16_with_replacement
+  f7e633135eb9f41d convert_utf8_to_utf16be_with_replacement
+  47e1fa0f6c949a9a convert_utf8_to_utf16le_with_replacement
+  7b84de9d7f301aa5 convert_valid_prefix
+  a430f610245c0ef4 convert_with_errors_prefix
+  4049bdeed2964421 dense
+  860b965813c190d5 error_density
+  d6894d1a8d9796b2 is_utf8_validation_error
+  7dc2ca5ab8e3bcc8 kernel_overflow_tail
+  f5fe32b2f3878a7f locate_utf8_errors
+  b38ebbdadb89553e max_stretch
+  453976795e0fedbd min_bulk
+  5de9e3157e7c29b0 min_stretch
+  54b785063efcc9a4 next_stretch
+  650b9b315e8727f0 replace_stray_continuations
+  4c0df843202ef13e short_ascii_prefix
+  45d6ad2b9302dd9d short_prefix
+  353cd0d9b34f18f2 transcode_utf8_to_utf16_with_replacement
+  bd5090355f5945d7 utf16_length_from_utf8_with_replacement
+  d5973238c164d035 utf8_boundary_before
+
+src/westmere/implementation.cpp
+  5488efc58bf3321e base64_to_binary_details
+  a943241ffa1643b5 change_endianness_utf16
+  a96c368f24c3812b convert_latin1_to_utf16be
+  5a270e9cabcee35c convert_latin1_to_utf16le
+  c00efbe970ca3e9e convert_latin1_to_utf32
+  eb2318d53d92ed77 convert_latin1_to_utf8
+  1d998200fc027d5f convert_utf16_to_utf8_with_details
+  1e3988fc849e2ec9 convert_utf16be_to_latin1
+  35732bc4c98ec350 convert_utf16be_to_latin1_with_errors
+  569b2a08422ddb1e convert_utf16be_to_utf32
+  424184bfac684982 convert_utf16be_to_utf32_with_errors
+  c9d8d4a866afb439 convert_utf16be_to_utf8
+  c00dd9a4bb5f5347 convert_utf16be_to_utf8_with_errors
+  5903df5b900f60d7 convert_utf16be_to_utf8_with_replacement
+  82ef683a4ea3c3ee convert_utf16le_to_latin1
+  ce515ac08bd02201 convert_utf16le_to_latin1_with_errors
+  26471d58697792dd convert_utf16le_to_utf32
+  bd4905285741fd8d convert_utf16le_to_utf32_with_errors
+  33723e1d8a1c11a1 convert_utf16le_to_utf8
+  a26f316d81445078 convert_utf16le_to_utf8_with_errors
+  8bfe42d92bf240be convert_utf16le_to_utf8_with_replacement
+  5438c3959e77a710 convert_utf32_to_latin1
+  921a2499ce2e7e0b convert_utf32_to_latin1_with_errors
+  4881989127d137db convert_utf32_to_utf16be
+  c8eed86b37c17ee4 convert_utf32_to_utf16be_with_errors
+  bb90c1a467164e51 convert_utf32_to_utf16le
+  cd7049f54bf3a9bb convert_utf32_to_utf16le_with_errors
+  dd62e4e18ec03657 convert_utf32_to_utf8
+  0f7c64e8a0e6c248 convert_utf32_to_utf8_with_errors
+  1d87503978fa3590 convert_utf8_to_latin1
+  08124094370d6f8f convert_utf8_to_latin1_with_errors
+  471edaae0d3f5b26 convert_utf8_to_utf16be
+  6bcc342a96d043ae convert_utf8_to_utf16be_with_errors
+  e1ba10794b9c19c5 convert_utf8_to_utf16le
+  bb82c2892ac47206 convert_utf8_to_utf16le_with_errors
+  a75ad1531421eb72 convert_utf8_to_utf32
+  1d4ae6958732d71c convert_utf8_to_utf32_with_errors
+  e220a81ce9bea053 convert_valid_utf16be_to_latin1
+  59fcf80f5e6867e6 convert_valid_utf16be_to_utf32
+  885442beccc4d6a0 convert_valid_utf16be_to_utf8
+  6f471149d7859966 convert_valid_utf16le_to_latin1
+  2197de959e99367b convert_valid_utf16le_to_utf32
+  6fff4b50c8190dbc convert_valid_utf16le_to_utf8
+  efff52863a9cfb43 convert_valid_utf32_to_latin1
+  9a521dcb7d63f5de convert_valid_utf32_to_utf16be
+  bdf713147c82645b convert_valid_utf32_to_utf16le
+  025c044fe2a129f5 convert_valid_utf32_to_utf8
+  18e09c7d5b376206 convert_valid_utf8_to_latin1
+  5ccd74285b055c62 convert_valid_utf8_to_utf16be
+  eb087d1a9d9d3ddd convert_valid_utf8_to_utf16le
+  28255ba8379ec371 convert_valid_utf8_to_utf32
+  1e66178e837e8c4c count_utf16be
+  8bbc672ef06ea01a count_utf16le
+  a91cad4e26b6c50a count_utf8
+  0334ea637ef6e4ea count_utf8_unsplit
+  cc8d4ff1571ddb26 find
+  53d27d7bad0aa568 is_ascii
+  44d32b10e21415d7 latin1_length_from_utf8
+  09338308a0257630 must_be_2_3_continuation
+  0a8340f146a27ef2 simd
+  07aa54766e12e2ac to_well_formed_utf16be
+  ad8c5577c9b4935b to_well_formed_utf16le
+  47c01d3cb7d00be5 utf16_length_from_utf32
+  5828a5a0366d677d utf16_length_from_utf8
+  e7514449f1e4a2c0 utf32_length_from_utf16be
+  d0061f7723b1a4ed utf32_length_from_utf16le
+  98eafd57b5f0f8eb utf32_length_from_utf8
+  77d8f037299ee8e8 utf32_length_from_utf8_unsplit
+  73af90dfa9cd59a5 utf8_length_from_latin1
+  fb1316970cde53a6 utf8_length_from_latin1_unsplit
+  80e2f538c2442de7 utf8_length_from_utf16be
+  7e171a138a36ecd2 utf8_length_from_utf16be_with_replacement
+  68e7abe90dabf73a utf8_length_from_utf16le
+  df5a2ccf3176aa09 utf8_length_from_utf16le_with_replacement
+  a5f1ce5bfd31b558 utf8_length_from_utf32
+  6e41fb6d23a3f6d8 validate_ascii
+  c9d6ce8c9dd67ff3 validate_ascii_unsplit
+  8af53e24e2c6f398 validate_ascii_with_errors
+  d9353e195bd530c0 validate_ascii_with_errors_unsplit
+  a8f545285d5a2de2 validate_utf16be
+  d278922b0280abf0 validate_utf16be_as_ascii
+  d5a30308002b9fbb validate_utf16be_unsplit
+  9e41baa49207fabc validate_utf16be_with_errors
+  02f0508081d8203c validate_utf16be_with_errors_unsplit
+  e40088b2dbd6f46a validate_utf16be_with_errors_unsplit_tail
+  0d5afa4c26674c52 validate_utf16le
+  4002b93a510bc970 validate_utf16le_as_ascii
+  4901a4314426e666 validate_utf16le_unsplit
+  7e18ea4689409455 validate_utf16le_with_errors
+  3c25e305228b1ef1 validate_utf16le_with_errors_unsplit
+  6d1f35ff0e353177 validate_utf16le_with_errors_unsplit_tail
+  810b9eb76cf9c0a0 validate_utf32
+  f43c9d201ab6932f validate_utf32_with_errors
+  470dad3a663e07ed validate_utf8
+  90e81ea08d93f495 validate_utf8_unsplit
+  c3f215c0d506f348 validate_utf8_with_counts
+  763434e79bb1a6e1 validate_utf8_with_counts_unsplit
+
+src/westmere/internal/write_v_u16_11bits_to_utf8.cpp
+  eb8124046a361d20 write_v_u16_11bits_to_utf8
+
+src/westmere/sse_base64.cpp
+  079da7122e19fb30 base64_decode
+  bf2fcc32e33a1712 base64_decode_block
+  1d7bf2d2f901bf9c block64
+  2eb703a817b9835f compress
+  eda1229fa8342934 compress_block
+  9fbb6e5bee527e4b compress_block_single
+  0cecd2fa33b1033e copy_block
+  725fd3bc035b4398 equal_sign_mask
+  0e3e4aa44c6532bb to_base64_mask
+
+src/westmere/sse_convert_latin1_to_utf16.cpp
+  32bee8f0ff8685d9 sse_convert_latin1_to_utf16
+
+src/westmere/sse_convert_latin1_to_utf32.cpp
+  0edd86f4c14a3e46 sse_convert_latin1_to_utf32
+
+src/westmere/sse_convert_latin1_to_utf8.cpp
+  6d2adc8c73cdc451 sse_convert_latin1_to_utf8
+
+src/westmere/sse_convert_utf16_to_latin1.cpp
+  8578c3963faef9b7 sse_convert_utf16_to_latin1
+  edddca3927db7762 sse_convert_utf16_to_latin1_with_errors
+
+src/westmere/sse_convert_utf16_to_utf32.cpp
+  d14391db1fcfe9ea sse_convert_utf16_to_utf32
+  2ab52489cdc7d75e sse_convert_utf16_to_utf32_with_errors
+
+src/westmere/sse_convert_utf16_to_utf8.cpp
+  2d61f520a9e480e2 simdutf_vec
+  ed1c705e78d77209 sse_convert_utf16_to_utf8
+  0d590766e1a63faa sse_convert_utf16_to_utf8_with_errors
+
+src/westmere/sse_convert_utf32_to_latin1.cpp
+  9c184db0d50430fb sse_convert_utf32_to_latin1
+  66adb339d4fc8076 sse_convert_utf32_to_latin1_with_errors
+
+src/westmere/sse_convert_utf32_to_utf16.cpp
+  e939a53ff79c420b expansion_result_t
+  c30a7911ae7d9485 sse_convert_utf32_to_utf16
+  eb0a6bd16b99fbb5 sse_convert_utf32_to_utf16_with_errors
+  a34d27558bedda5e sse_expand_surrogate
+  42168215af248b81 validate_utf32
+
+src/westmere/sse_convert_utf32_to_utf8.cpp
+  2d61f520a9e480e2 simdutf_vec
+  667d94e5de58216f sse_convert_ascii_utf32_to_utf8
+  4e5f92ea388f36a5 sse_convert_utf32_to_utf8
+  26e02ec7a15380fd sse_convert_utf32_to_utf8_any_length
+  927372fd542cf1ae sse_convert_utf32_to_utf8_bmp
+  be23b6d28b087b0a sse_convert_utf32_to_utf8_bmp_with_errors
+  1c22f969e565b024 sse_expand_utf32_to_utf8
+  03068d17aa0fec43 sse_pack_utf32_to_utf8
+
+src/westmere/sse_convert_utf8_to_latin1.cpp
+  8cf7b5c444dfb1f4 convert_1_2_byte_utf8_to_latin1_16
+
+src/westmere/sse_convert_utf8_to_utf16.cpp
+  7e84699ec5b338cc convert_1_2_byte_utf8_to_utf16_16
+  635a97b6b018db77 convert_masked_utf8_to_utf16
+
+src/westmere/sse_convert_utf8_to_utf32.cpp
+  2582d405bd0e07e1 convert_masked_utf8_to_utf32
+
+src/westmere/sse_detect_encodings.cpp
+  14330a050094626e check
+  5e6d2550bcf55cbc check_ascii
+  f2a856cf99e074fd errors
+
+src/westmere/sse_utf16fix.cpp
+  86b882220565a7f8 utf16fix_block_sse
+  5e2910d7c1a54d8e utf16fix_sse
+  560ee4e0afa8e691 utf16fix_sse_from
+
+src/westmere/sse_utf8_vector_ops.h
+  60a414b1b9c01ec5 align
+  6f847df33869cd28 all_below
+  c96739d930d10f5b any
+  79cd831b59ca855a bit_or
+  ac372324955a1b94 bit_xor
+  549ed4c1709cc3a5 equal
+  16206446be1b9b02 errors
+  b43c89484529cde1 first_errors
+  3d4543235d120b3d first_run
+  f7bf40d09259afb2 incomplete
+  580e96dc7dfbc3b1 load
+  3d839d780e830ea6 load_tables
+  186f5e6dbc04371d max
+  a4e2ed6033fd424b max_run
+  57b737af170161a5 max_single_pass
+  48d573461fb9576e min
+  91eb9ba81745dc0b min_length
+  239f899d883d9e53 saturating_add_signed
+  bc3b9d804f90452f saturating_sub
+  90b232ddfb1bccb0 shift_in_zeros
+  d618a609055af62d splat
+  a08da17107352cae streak_to_run
+  045813322095653a tables
+  814dd4d37bb956ef utf8_vector_ops
+  17c95e6d5a9eda88 vec
+  4f131188d2abe737 vectors_per_block
+
+src/westmere/sse_validate_utf16.cpp
+  4af3428d422cba41 utf16_gather_high_bytes

@@ -674,7 +674,7 @@ theorem utf16to32_safe (pick pick2 : Nat → Nat) (xs : List Nat) {a n : Nat}
 
 /-! ## UTF-16 → UTF-8 (src/rvv/rvv_utf16_to.inl.cpp:72-217) -/
 
-/-- `utf8_length_from_utf16` per unit (src/rvv/rvv_length_from.inl.cpp@0c96a1cb:88-103:
+/-- `utf8_length_from_utf16` per unit (src/rvv/rvv_length_from.inl.cpp:97-125:
 1, plus 1 above 0x7F, plus 1 above 0x7FF outside the surrogates). -/
 abbrev w8 : Nat → Nat := Arch.Icelake.w8
 
@@ -947,7 +947,7 @@ theorem utf32to8_safe (validate : Bool) (pick : Nat → Nat) (xs : List Nat) {a 
 
 /-! ## UTF-8 → Latin-1 (src/rvv/rvv_utf8_to.inl.cpp:272-360)
 
-The buffer holds `latin1_length_from_utf8` bytes (src/rvv/rvv_length_from.inl.cpp@0c96a1cb:21-38:
+The buffer holds `latin1_length_from_utf8` bytes (src/rvv/rvv_length_from.inl.cpp:2-12, :21-24:
 one per byte that is not a continuation byte, `w01`). The kernels store the
 ASCII and continuation bytes of a block, so the cursor lags `L` of the consumed
 bytes by one when the last consumed byte is a lead byte: the lag `g last` of
@@ -1156,8 +1156,8 @@ and reads the three bytes after each block (`next0..2`, :56-58), all inside
 the input; then the reparse step and the scalar tail (:251-267).
 
 The buffer holds `utf16_length_from_utf8` units (`w16`: 0 for a continuation
-byte, 2 from 0xF0, else 1; src/rvv/rvv_length_from.inl.cpp@0c96a1cb:137-149) or
-`utf32_length_from_utf8` units (`w01`, :28-38). Every output lane comes from a
+byte, 2 from 0xF0, else 1; src/rvv/rvv_length_from.inl.cpp:159-171) or
+`utf32_length_from_utf8` units (`w01`, :28-31). Every output lane comes from a
 non-continuation byte of the block (`m`, rvv_utf8_to.inl.cpp:105-107; `vcompress`, :110-111,
 :137, :166-167), so the output of a block is a sum over those bytes. A lane
 writes at most the weight of its byte: one unit, or for UTF-16 on the 4-byte

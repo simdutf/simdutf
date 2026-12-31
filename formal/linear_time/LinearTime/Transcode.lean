@@ -151,7 +151,7 @@ theorem convert16_spec (p cap : Nat) : Spec16 n p 6 6 (convert16 s n p cap) := b
 
 /-- `convert_utf16_to_utf8_with_errors` on `l` units at `p`: `none`, or `some c` for an error at
 `p + c`. The model charges `c + 1` for an error: the kernel must stop near the first error, and
-not read all its input. `check_kernels.cpp` tests this. -/
+not read all its input, or `via` below would be quadratic. `check_kernels.cpp` tests this. -/
 structure Kernel16 where
   err : (p l : Nat) → Option Nat
   out : (p l : Nat) → Nat
@@ -255,70 +255,116 @@ theorem utf16_linear (valid : Nat → Nat → Bool) (out : Nat → Nat → Nat) 
 
 /-! ## UTF-16 with replacement -/
 
-/-- The unit at `p` is a surrogate without its pair. -/
-def unpaired (p : Nat) : Bool :=
-  s p = .lo || (s p = .hi && (p + 1 = n || s (p + 1) ≠ .lo))
-
-/-- The loop of `scalar::utf16_to_utf8::convert_with_replacement_safe`. -/
-def replTail (p cap : Nat) : Nat :=
-  if _h : p < n then
-    let r := convert16 s n p cap
-    let c := r.cost + 4
-    if r.err = .ok then c
-    else if r.err = .small ∧ (cap - r.out < 3 ∨ unpaired s n r.pos = false) then c
-    else if cap - r.out < 3 then c
-    else replTail (r.pos + 1) (cap - r.out - 3) + c
+/-- The loop of `scalar::utf16_to_utf8::convert_with_replacement_safe` with `cap` bytes left.
+`ascii4 p` is the test on four units. Each step is charged 6, as in `conv`, and four more units
+when that test passes. -/
+def replTail (ascii4 : Nat → Bool) (p cap : Nat) : Nat :=
+  if _h : p < n ∧ 0 < cap then
+    let emit := fun w d => if cap < w then 6 else replTail ascii4 (p + (d + 1)) (cap - w) + 6
+    match s p with
+    | .one =>
+      if 4 ≤ n - p ∧ 4 ≤ cap ∧ ascii4 p = true then replTail ascii4 (p + 4) (cap - 4) + 10
+      else emit 1 0
+    | .two => emit 2 0
+    | .three => emit 3 0
+    | .hi => if 2 ≤ n - p ∧ s (p + 1) = .lo then emit 4 1 else emit 3 0
+    | .lo => emit 3 0
   else 1
 termination_by n - p
-decreasing_by
-  have : p ≤ r.pos := (convert16_spec s n p cap).pos.1
-  change n - (r.pos + 1) < n - p
-  omega
 
-theorem replTail_spec : ∀ k p cap, n - p < k → replTail s n p cap ≤ 16 * (n - p) + 1 := by
+theorem replTail_spec (ascii4 : Nat → Bool) :
+    ∀ k p cap, n - p < k → replTail s n ascii4 p cap ≤ 6 * (n - p) + 1 := by
   intro k
   induction k with
   | zero => intro p cap h; omega
   | succ k ih =>
     intro p cap hk
     unfold replTail
-    simp only
     split
     · rename_i hp
-      have h := convert16_spec s n p cap
-      have h1 := h.pos
-      have h2 := h.cost
-      have h3 := h.stopped hp
-      generalize convert16 s n p cap = r at *
-      split
-      · omega
-      · rename_i he
-        have h4 := h3 he
+      have emit : ∀ w d, p + (d + 1) ≤ n →
+          (if cap < w then 6 else replTail s n ascii4 (p + (d + 1)) (cap - w) + 6) ≤
+            6 * (n - p) + 1 := by
+        intro w d hd
         split
         · omega
-        · split
-          · omega
-          · have := ih (r.pos + 1) (cap - r.out - 3) (by omega)
-            omega
+        · have := ih (p + (d + 1)) (cap - w) (by omega)
+          omega
+      simp only
+      split
+      · split
+        · have := ih (p + 4) (cap - 4) (by omega)
+          omega
+        · exact emit 1 0 (by omega)
+      · exact emit 2 0 (by omega)
+      · exact emit 3 0 (by omega)
+      · split
+        · exact emit 4 1 (by omega)
+        · exact emit 3 0 (by omega)
+      · exact emit 3 0 (by omega)
     · omega
 
-/-- `convert_utf16_to_utf8_with_replacement_safe`: it starts again after each lone surrogate. -/
-def repl (p cap : Nat) : Nat :=
-  if _h : p < n then
-    let r := safe16 s n K p cap
-    let c := r.cost + 4
-    if r.err = .ok then c
-    else if r.err = .small then replTail s n r.pos (cap - r.out) + c
-    else if cap - r.out < 3 then c
-    else repl (r.pos + 1) (cap - r.out - 3) + c
+/-- `convert_with_replacement_via` (`src/generic/utf16_to_utf8/utf16_to_utf8_with_replacement.h`)
+on `l` units at `p`: it calls the kernel again after each lone surrogate. `Kernel16` charges
+`c + 1` for an error at `c`, and the replacement character is charged 1. -/
+def via (p l : Nat) : Nat :=
+  if _h : 0 < l then
+    match K.err p l with
+    | some c => via (p + (c + 1)) (l - (c + 1)) + (c + 2)
+    | none => l + 1
   else 1
+termination_by l
+
+theorem via_spec : ∀ k p l, l < k → via K p l ≤ 2 * l + 1 := by
+  intro k
+  induction k with
+  | zero => intro p l h; omega
+  | succ k ih =>
+    intro p l hk
+    unfold via
+    split
+    · split
+      · rename_i c he
+        have := K.err_lt _ _ _ he
+        have := ih (p + (c + 1)) (l - (c + 1)) (by omega)
+        omega
+      · omega
+    · omega
+
+/-- `convert_utf16_to_utf8_with_replacement` on `l` units at `p`: some kernels have a scalar path
+below 28 units, which looks at the units by groups of four and goes on with the scalar loop from
+the first group that is not ASCII. It is charged 7 per unit, plus one. -/
+def replKernel (short : Bool) (p l : Nat) : Nat :=
+  if short = true ∧ l < 28 then 7 * l + 1 else via K p l
+
+theorem replKernel_spec (short : Bool) (p l : Nat) : replKernel K short p l ≤ 7 * l + 1 := by
+  unfold replKernel
+  split
+  · omega
+  · have := via_spec K _ p l (Nat.lt_succ_self _)
+    omega
+
+theorem cut_spec' {p l : Nat} (h : ¬ l < 16) : 15 ≤ cut s n p l ∧ cut s n p l ≤ l := by
+  unfold cut; split <;> omega
+
+/-- `convert_utf16_to_utf8_with_replacement_safe`. `out p l` is the number of bytes that the
+kernel writes for `l` units at `p`. -/
+def repl (short : Bool) (ascii4 : Nat → Bool) (out : Nat → Nat → Nat) (p cap : Nat) : Nat :=
+  let l := min (n - p) (cap / 3)
+  if _h : l < 16 then replTail s n ascii4 p cap + 1
+  else
+    let l' := cut s n p l
+    repl short ascii4 out (p + l') (cap - out p l') + (replKernel K short p l' + 2)
 termination_by n - p
 decreasing_by
-  have : p ≤ r.pos := (utf16_details_spec s n K _ p cap (Nat.lt_succ_self _)).pos.1
-  change n - (r.pos + 1) < n - p
+  have h1 : 15 ≤ l' := (cut_spec' s n _h).1
+  have h2 : l ≤ n - p := Nat.min_le_left _ _
+  change n - (p + l') < n - p
+  clear_value l' l
   omega
 
-theorem repl_spec : ∀ k p cap, n - p < k → repl s n K p cap ≤ 17 * (n - p) + 12 := by
+theorem repl_spec (short : Bool) (ascii4 : Nat → Bool) (out : Nat → Nat → Nat) :
+    ∀ k p cap, n - p < k → repl s n K short ascii4 out p cap ≤ 8 * (n - p) + 2 := by
   intro k
   induction k with
   | zero => intro p cap h; omega
@@ -327,27 +373,18 @@ theorem repl_spec : ∀ k p cap, n - p < k → repl s n K p cap ≤ 17 * (n - p)
     unfold repl
     simp only
     split
-    · rename_i hp
-      have h := utf16_details_spec s n K _ p cap (Nat.lt_succ_self _)
-      have h1 := h.pos
-      have h2 := h.cost
-      have h3 := h.stopped hp
-      generalize safe16 s n K p cap = r at *
-      split
-      · omega
-      · rename_i he
-        have h4 := h3 he
-        split
-        · have := replTail_spec s n _ r.pos (cap - r.out) (Nat.lt_succ_self _)
-          omega
-        · split
-          · omega
-          · have := ih (r.pos + 1) (cap - r.out - 3) (by omega)
-            omega
-    · omega
+    · have := replTail_spec s n ascii4 _ p cap (Nat.lt_succ_self _)
+      omega
+    · rename_i hl
+      have hc := cut_spec' s n (p := p) hl
+      have h1 := replKernel_spec K short p (cut s n p (min (n - p) (cap / 3)))
+      have h2 := ih (p + cut s n p (min (n - p) (cap / 3)))
+        (cap - out p (cut s n p (min (n - p) (cap / 3)))) (by omega)
+      omega
 
 /-- `convert_utf16_to_utf8_with_replacement_safe` takes linear time, for every input. -/
-theorem replacement_linear (cap : Nat) : repl s n K 0 cap ≤ 17 * n + 12 :=
-  repl_spec s n K _ 0 cap (Nat.lt_succ_self _)
+theorem replacement_linear (short : Bool) (ascii4 : Nat → Bool) (out : Nat → Nat → Nat)
+    (cap : Nat) : repl s n K short ascii4 out 0 cap ≤ 8 * n + 2 :=
+  repl_spec s n K short ascii4 out _ 0 cap (Nat.lt_succ_self _)
 
 end LinearTime
