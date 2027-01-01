@@ -3,7 +3,7 @@ cmake_minimum_required(VERSION 3.18)
 project(simdutf
   DESCRIPTION "Fast Unicode validation, transcoding and processing"
   LANGUAGES C CXX
-  VERSION 9.6.0
+  VERSION 9.7.0
 )
 
 include (TestBigEndian)
@@ -23,8 +23,8 @@ include(GNUInstallDirs)
 include(CTest)
 include(cmake/simdutf-flags.cmake)
 
-set(SIMDUTF_LIB_VERSION "40.0.0" CACHE STRING "simdutf library version")
-set(SIMDUTF_LIB_SOVERSION "40" CACHE STRING "simdutf library soversion")
+set(SIMDUTF_LIB_VERSION "41.0.0" CACHE STRING "simdutf library version")
+set(SIMDUTF_LIB_SOVERSION "41" CACHE STRING "simdutf library soversion")
 option(SIMDUTF_TESTS "Whether the tests are included as part of the CMake Build." ON)
 option(SIMDUTF_FAST_TESTS "Whether parameters to the tests are adapted to make them execute quicker" OFF)
 option(SIMDUTF_TOOL_TESTS "Whether to tests the tools" OFF)
